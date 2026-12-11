@@ -1,0 +1,1273 @@
+"""机构与四状态机专用入口。通信复用原面板，写入必须ACK后回读。"""
+import csv
+import json
+import math
+from pathlib import Path
+import re
+import shutil
+import sys
+import time
+
+from PyQt5 import QtCore, QtGui, QtWidgets as W
+import pyqtgraph as pg
+import dbg_panel
+from numeric_inputs import unlimit_numeric_input
+from agv_observe_panel import KINDS, STEP_TEXT
+from agv_setup_panel import STATIONS
+from mission_panel import WAIT_TEXT, STATION_ZONES
+from action_tuning_data import (HELP, MECHANICS, APPROACH, COMMON, MOTOR_GROUPS,
+                                TARGETS, MEASURE_FIELDS, CASE_HELP, description)
+
+ROOT = Path(__file__).resolve().parents[1]
+# 眼在手上固件(eye_station.c)：站内四动作状态/视觉/定位字段名，全部来自 USER/eye_debug_table.inc。
+MECHANISM_LIVE = [
+    'arm_ext_now', 'arm_lift_now', 'arm_yaw_now', 'eye_tray_soft', 'eye_claw_soft']
+FAST = MECHANISM_LIVE + [
+    'eye_active', 'eye_step', 'eye_substep', 'eye_station', 'eye_error', 'eye_disk_u', 'eye_disk_v']
+# 机构与圆心优先进入R/B；剩余字段由后台Q持续读回。
+LIVE = FAST + [
+    'eye_disk_count', 'arm_feedback_ok', 'eye_ext_error', 'eye_lift_error', 'eye_yaw_target_legacy',
+    'eye_tray_target', 'eye_claw_target', 'eye_wait', 'eye_done', 'eye_missing', 'eye_batch',
+    'eye_slot', 'eye_ring', 'eye_label', 'eye_stable', 'eye_du', 'eye_dv', 'loc_x', 'loc_y',
+    'loc_yaw', 'loc_valid', 'loc_age_ms', 'loc_src', 'eye_wire_count', 'eye_wire_x', 'eye_wire_y',
+    'eye_target_type', 'eye_target_label', 'eye_rx_reason', 'eye_cmd', 'eye_item', 'eye_home_done',
+    'eye_teach_mask', 'eye_state_ms', 'eye_complete_count', 'eye_rx_count', 'eye_rx_bad',
+    'eye_rx_old', 'eye_tx26_count', 'eye_obs_seq', 'eye_obs_job', 'eye_obs_flags', 'eye_obs_u',
+    'eye_obs_v', 'eye_queue_drops', 'arm_zeroed', 'loc_zeroed', 'loc_result', 'field_reverse_x',
+    'field_reverse_y', 'field_axes_confirmed', 'zone2_x', 'zone2_y', 'zone2_yaw', 'eye_yaw_error',
+    'eye_wire_color', 'eye_wire_slot', 'eye_wire_ring', 'eye_wire_job', 'eye_wire_station',
+    'eye_qr_count', 'eye_qr_bad', 'eye_qr_result', 'arm_work_yaw']
+FLOW_FIELDS = ['eye_active', 'eye_station', 'eye_batch', 'eye_cmd', 'eye_step', 'eye_substep',
+               'eye_wait', 'eye_error', 'eye_done', 'eye_missing']
+GUARD = ['eye_active', 'eye_step', 'eye_wait', 'eye_error', 'loc_valid']
+SERVO_JOG_GUARD = ['eye_active', 'eye_step', 'eye_wait', 'loc_valid', 'arm_feedback_ok']
+
+# kind -> eye_station 值；eye_station 1抓取 2放置 3抓回 4平放 5码垛。平放(4)与放置同算法。
+KIND_STATION = {1: 1, 2: 2, 3: 5, 4: 3}
+STATION_KIND = {1: 1, 2: 2, 3: 4, 4: 2, 5: 3}
+KIND_FAMILY = {1: 'grab', 2: 'place', 3: 'stack', 4: 'back'}
+
+
+def local_catalog():
+    """断开时只预览源码初值，不冒充板上实测值。ID/名称从本工程枚举与 *.inc 解析。"""
+    header = (ROOT / 'USER/dbg_link.h').read_text(encoding='utf-8-sig')
+    ids, value = {}, -1
+    enum = re.search(r'typedef enum\s*\{([^{}]*)\}\s*DbgId;', header, re.S)
+    if enum:
+        block = re.sub(r'/\*.*?\*/|//[^\n]*', '', enum[1], flags=re.S)
+        for part in block.split(','):
+            match = re.fullmatch(r'\s*(DBG_\w+)(?:\s*=\s*(\d+))?\s*', part)
+            if match:
+                value = int(match[2]) if match[2] else value + 1
+                ids[match[1]] = value
+    result = {}
+    # 眼在手上固件的参数表拆在多个 .inc 里(dbg_link.c 逐个 #include)，逐个解析。
+    sources = [ROOT / 'USER/dbg_link.c', ROOT / 'USER/eye_debug_table.inc',
+               ROOT / 'USER/route_debug_table.inc', ROOT / 'USER/mech_cal_debug_table.inc']
+    for path in sources:
+        if not path.is_file():
+            continue
+        source = path.read_text(encoding='utf-8-sig')
+        for match in re.finditer(r'^\s*(F32RW|F32RO|U8RW|U8RO|U32RO|U32RW)\s*\(([^\n]+)\),?', source, re.M):
+            args = next(csv.reader([match[2]], skipinitialspace=True))
+            if len(args) not in (6, 8):
+                continue
+            ident = int(args[0]) if args[0].isdigit() else ids.get(args[0])
+            if ident is None:
+                continue
+            rw = match[1].endswith('RW')
+            result[args[1]] = dict(id=ident, name=args[1], ptr=args[2], rw=rw,
+                type='f32' if match[1].startswith('F32') else 'u8',
+                min=float(args[3].rstrip('fFuU')) if rw else 0,
+                max=float(args[4].rstrip('fFuU')) if rw else 0,
+                unit=args[5] if rw else args[3], scope=(args[6] if rw else args[4]).strip("'"),
+                desc=args[7] if rw else args[5])
+    return result
+
+
+def case_comments(kind):
+    """读取 USER/eye_station.c 的 EyeStation_<Grab/Place/Back/Stack> 全部 case。"""
+    name = {1: 'Grab', 2: 'Place', 3: 'Stack', 4: 'Back'}[kind]
+    source = (ROOT / 'USER/eye_station.c').read_text(encoding='utf-8-sig')
+    block = source.split('void EyeStation_' + name + '(void)', 1)[1].split('\nvoid ', 1)[0]
+    result = []
+    for m in re.finditer(r'case\s+(\d+)\s*:\s*(?:/\*\s*(.*?)\s*\*/)?', block):
+        step, text = int(m[1]), (m[2] or '').strip()
+        result.append((step, CASE_HELP.get(kind, {}).get(step) or text or
+                       'EyeStation_%s 步骤 %d（见 USER/eye_station.c）' % (name, step)))
+    return result
+
+
+class ParameterCard(dbg_panel.TuningParam):
+    def __init__(self, item, workspace, online):
+        super().__init__(item, workspace.host, workspace.host.log)
+        self.workspace, self.online = workspace, online
+        title, help_text = description(item['name'], item['desc'])
+        self.layout().itemAt(0).widget().setText(title + ('  ' + item['unit'] if item['unit'] else ''))
+        variable = W.QLabel(item['name'] + '  ｜  ' + title)
+        variable.setStyleSheet('color:#697786;font-size:12px')
+        self.layout().insertWidget(1, variable)
+        self.lbl_desc.setText(help_text)
+        self.setMinimumWidth(300)
+        self.lbl_desc.setStyleSheet("font-size:14px;color:#5a6570")
+        self.actual.setStyleSheet("font-size:15px")
+        self.ed.setMinimumHeight(38)
+        self.ed.setStyleSheet("font-size:18px;font-weight:bold")
+        self.layout().itemAt(0).widget().setStyleSheet("font-size:16px;font-weight:bold")
+        self.setStyleSheet('ParameterCard{border:1px solid #d9e0e6;border-radius:5px;background:#fff;}')
+        for button in self.findChildren(W.QPushButton):
+            button.setEnabled(online)
+            if button.text() == '写入':
+                button.setText('应用并回读')
+        default = workspace.host.code.get(item.get('ptr', workspace.host.n2v.get(item['name'], '')))
+        if default is not None:
+            self.ed.setText(str(default))
+        if not online:
+            self.actual.setText('源码初值：%s（未读取板子）' % (default if default is not None else '--'))
+        draft = workspace.drafts.get(item['name'])
+        if draft is not None:
+            self.ed.setText(draft)
+            self.dirty = True
+
+    def do_write(self):
+        self.workspace.apply_values({self.item['name']: self.ed.text()})
+
+    def update_age(self, now, disconnected=False):
+        if getattr(self, 'online', True):
+            super().update_age(now, disconnected)
+
+
+class ActionWorkspace(W.QWidget):
+    def __init__(self, host):
+        super().__init__()
+        self.host, self.panel = host, host.setup_panel
+        self.catalog = local_catalog()
+        self.drafts, self.cards, self.baseline = {}, {}, None
+        self.confirmed = {}
+        self.last_actual_kind = 0
+        self.last_plot = 0
+        self.plot_points = 0
+        layout = W.QVBoxLayout(self)
+        from start_area_panel import StartAreaSelector
+        self.area_selector=StartAreaSelector(host)
+        layout.addWidget(self.area_selector)
+        self.summary = W.QLabel('未连接：可以查看源码参数和每个Case说明；连接后显示实际值。')
+        self.summary.setWordWrap(True)
+        self.summary.setStyleSheet('font-size:18px;font-weight:bold;color:#176276')
+        layout.addWidget(self.summary)
+        self.mechanism = W.QLabel('机构反馈：伸缩 -- mm ｜ 升降 -- mm ｜ 云台 --°\n舵机软件角：料盘 --° ｜ 夹爪 --°\n圆心：相机X向下 -- mm ｜ 相机Y向右 -- mm')
+        self.mechanism.setWordWrap(True)
+        self.mechanism.setStyleSheet('font-size:17px')
+        layout.addWidget(self.mechanism)
+        self.close_diagnosis = W.QLabel("闭爪核查：等待新数据")
+        self.close_diagnosis.setWordWrap(True)
+        self.close_diagnosis.setStyleSheet("color:#8a5300;font-size:15px")
+        layout.addWidget(self.close_diagnosis)
+        self.close_diagnosis.hide()
+        self.visual = W.QLabel('眼在手上：站内四动作 G/P/B/S 用例；参数取自 eye_debug_table.inc（G0~G9 / P0~P4 / B0~B6 / S0~S5）。')
+        self.visual.setWordWrap(True)
+        layout.addWidget(self.visual)
+        # 眼在手上入口：站/轮次/命令 + 实时状态 + 收帧摘要（常驻，不随“展开设置”收起）
+        self._build_eye_entry(layout)
+        flow = W.QHBoxLayout()
+        self.flow_start_button = self.button(flow, '启动本站（eye_cmd=1）', self.eye_start)
+        self.flow_start_button.setToolTip('先写 eye_setup_ready/eye_task_valid(见勾选) + eye_station + eye_batch，再写 eye_cmd=1。运行中重复启动不重置。')
+        self.button(flow, '停止（eye_cmd=2）', self.eye_stop)
+        self.button(flow, '复位（eye_cmd=3）', self.eye_reset)
+        self.button(flow, '回读眼状态', self.read_eye_status)
+        layout.addLayout(flow)
+        self.flow_status = W.QLabel('眼状态：启动后由 eye_station/eye_batch 推进；当前未连接。')
+        self.flow_status.setWordWrap(True)
+        self.flow_status.setStyleSheet('color:#176276')
+        layout.addWidget(self.flow_status)
+        bar = W.QHBoxLayout()
+        bar.addWidget(W.QLabel('本次要调：'))
+        self.kind = W.QComboBox()
+        for kind in (1, 2, 4, 3):
+            self.kind.addItem(KINDS[kind], kind)
+        bar.addWidget(self.kind)
+        self.follow = W.QCheckBox('跟随正在运行的状态机')
+        self.follow.setChecked(True)
+        bar.addWidget(self.follow)
+        self.skip_align = W.QCheckBox('本次只调机构，跳过逼近')
+        self.skip_align.setToolTip('眼状态机不支持跳过逼近（不伪造视觉）；此选项保留但无效。')
+        self.skip_align.setVisible(False)
+        bar.addWidget(self.skip_align)
+        self.freeze_start = W.QCheckBox('到所选Case先暂停')
+        self.freeze_start.setToolTip('眼状态机不支持按 Case 暂停；用“停止/复位”控制。此项无效。')
+        self.freeze_start.setVisible(False)
+        bar.addWidget(self.freeze_start)
+        self.button(bar, '启动所选动作（eye_cmd=1）', self.start_batch)
+        self.button(bar, '停止（eye_cmd=2）', self.eye_stop)
+        layout.addLayout(bar)
+        quick = W.QHBoxLayout()
+        self.batch_buttons = {}
+        for value, name, code in [(1, '抓取', '站1'), (2, '放置', '站2'), (4, '抓回', '站3'), (3, '码垛', '站5')]:
+            self.batch_buttons[value] = self.button(quick, name + '三件（' + code + '）',
+                lambda checked=False, k=value: self.start_kind(k))
+        self.reset_button = self.button(quick, '复位（eye_cmd=3）', self.eye_reset)
+        self.points_button = self.button(quick, '清状态（eye_cmd=3）', self.eye_reset)
+        layout.addLayout(quick)
+        row = W.QHBoxLayout()
+        self.button(row, '停止（eye_cmd=2）', self.eye_stop)
+        self.button(row, '复位（eye_cmd=3）', self.eye_reset)
+        self.button(row, '停止 H（保持位置）', self.panel.stop)
+        self.button(row, '回读当前页参数', self.read_visible)
+        self.button(row, '应用本页改动', self.apply_dirty)
+        self.page_source_button = self.button(row, '本页改动写回源码', self.write_page_source)
+        self.button(row, '保存已回读参数 JSON', self.save_parameters)
+        self.button(row, '加载参数到输入框', self.load_parameters)
+        layout.addLayout(row)
+        save_row = W.QHBoxLayout()
+        self.button(save_row, '将本窗口已确认改动写回源码（需重编烧录）', self.write_confirmed_source)
+        save_row.addWidget(W.QLabel('本页可存待写值；全窗口只存已确认项。自动备份，重编烧录生效。'), 1)
+        layout.addLayout(save_row)
+        self.notice = W.QLabel('应用只改板上RAM；断电会恢复源码值。参数在对应Case下发时读取：改等待步里的参数不会重发已下发的目标。')
+        self.notice.setWordWrap(True)
+        self.notice.setStyleSheet('color:#8a5300')
+        layout.addWidget(self.notice)
+        self.pages = W.QTabWidget()
+        layout.addWidget(self.pages, 1)
+        mechanics_page = W.QWidget()
+        mechanics_layout = W.QVBoxLayout(mechanics_page)
+        mechanics_layout.setContentsMargins(2, 2, 2, 2)
+        self.case_splitter = W.QSplitter(QtCore.Qt.Horizontal)
+        self.case_splitter.setChildrenCollapsible(False)
+        self.case_splitter.setHandleWidth(8)
+        mechanics_layout.addWidget(self.case_splitter)
+        left_widget = W.QWidget()
+        left = W.QVBoxLayout(left_widget)
+        left.setContentsMargins(2, 2, 5, 2)
+        left.addWidget(W.QLabel('选择Case查看右侧参数；中间竖条可拖动。'))
+        self.steps = W.QTableWidget(0, 2)
+        self.steps.setHorizontalHeaderLabels(['Case', '实际代码步骤 / 等待条件'])
+        self.steps.setEditTriggers(W.QAbstractItemView.NoEditTriggers)
+        self.steps.setSelectionBehavior(W.QAbstractItemView.SelectRows)
+        self.steps.setWordWrap(True)
+        self.steps.setTextElideMode(QtCore.Qt.ElideNone)
+        self.steps.horizontalHeader().setStretchLastSection(True)
+        self.steps.horizontalHeader().sectionResized.connect(lambda: self.steps.resizeRowsToContents())
+        self.steps.setColumnWidth(0, 55)
+        self.steps.setMinimumWidth(320)
+        self.steps.setStyleSheet("QTableWidget{font-size:16px;} QHeaderView::section{font-size:15px;padding:6px;}")
+        self.steps.verticalHeader().setMinimumSectionSize(52)
+        self.case_splitter.splitterMoved.connect(lambda *args: QtCore.QTimer.singleShot(0, self.steps.resizeRowsToContents))
+        left.addWidget(self.steps, 1)
+        self.step_detail = W.QLabel('选择Case后在这里查看完整步骤说明。')
+        self.step_detail.setWordWrap(True)
+        self.step_detail.setMinimumHeight(70)
+        self.step_detail.setStyleSheet("font-size:15px")
+        self.step_detail.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
+        left.addWidget(self.step_detail)
+        self.case_splitter.addWidget(left_widget)
+        self.mechanics_area = self.area()
+        from case_servo_panel import CaseServoPanel
+        self.mechanics_tabs = W.QTabWidget()
+        self.case_servos = CaseServoPanel(self)
+        self.mechanics_tabs.addTab(self.case_servos, "所选Case相关参数（直接改）")
+        self.mechanics_tabs.addTab(self.mechanics_area, "全部机构参数")
+        self.mechanics_tabs.setMinimumWidth(650)
+        self.case_splitter.addWidget(self.mechanics_tabs)
+        self.case_splitter.setStretchFactor(0, 2)
+        self.case_splitter.setStretchFactor(1, 3)
+        self.case_splitter.setSizes([560, 900])
+        self.pages.addTab(mechanics_page, '①机构步骤 / 回盘放料')
+        self.approach_area = self.area()
+        self.pages.addTab(self.approach_area, '②逼近终点 / 响应')
+        self.build_jog()
+        self.motor_area = self.area()
+        self.pages.addTab(self.motor_area, '④伸缩升降PID')
+        records = self.area()
+        records.setWidget(host.observe_panel)
+        self.pages.addTab(records, '⑤视觉HEX / 卡步记录')
+        self.plot = pg.PlotWidget(title='伸缩 / 升降：实际与目标（mm）')
+        self.plot.addLegend()
+        self.plot.showGrid(x=True, y=True, alpha=.25)
+        self.plot.setLabel('left', '机构位置', units='mm')
+        self.plot.setLabel('bottom', '时间', units='s')
+        self.lines = {name: self.plot.plot(name=name, pen=pg.mkPen(color, width=2)) for name, color in
+                      [('伸缩实际', '#1768b8'), ('伸缩目标', '#76b1e6'), ('升降实际', '#c44e34'), ('升降目标', '#e6ac71')]}
+        self.history = {name: [] for name in self.lines}
+        self.plot_times = []
+        self.pages.addTab(self.plot, '⑥机构曲线')
+        help_page = W.QTextBrowser()
+        help_page.setHtml('''<h2>眼在手上 · 建议顺序</h2><ol>
+        <li>先“应用任务码”：输入 15 字符任务码（如 452+321+254+312 = 批1色·批1环·批2色·批2环），
+        会写 eye_colors/eye_rings(批1/批2)+eye_task_valid=1；若真实扫码走 0x81，固件会自行填好。</li>
+        <li>入口选定“站/轮次”，勾选“已核对零位方向”，点“启动”即可自动写 eye_station/eye_batch/eye_cmd=1，无需逐项手填。</li>
+        <li>抓取：调 eye_grab_observe_lift/approach_lift/contact_lift/safe_lift 与窗口 eye_grab_window_u/v、增益 eye_grab_gain_u/v；
+        静止后固定伸出可把 eye_grab_fixed_mode=1 并设 eye_grab_extend_mm。</li>
+        <li>放置/平放(P/T)：eye_place_* 与 eye_temp_*；码垛(S)：eye_stack_* + 示教 eye_taught_*；抓回(B)：eye_back_*。</li>
+        <li>回盘：eye_grab_place/ring 角 + 料盘 tray_id1/2/3_deg + eye_tray_* 示教点；夹爪 eye_open/close/release_deg 与 eye_claw_close_ms。</li></ol>
+        <h3>状态与视觉</h3><p>状态看 eye_active/eye_step/eye_substep/eye_wait/eye_error/eye_done/eye_missing；
+        收帧看 eye_rx_count/bad/old、eye_obs_seq/job/flags/u/v、eye_disk_u/v（圆心X/Y），rx_count 2 秒不涨显示“停”。</p>
+        <h3>全场定位</h3><p>loc_* 实时；field_reverse_x/y 与 field_axes_confirmed 决定车体X/Y翻转与方向确认；
+        loc_request(1Action/2G431)、loc_zero_cmd(1停区1清零/2停区2对齐)、zone2_x/y/yaw。</p>
+        <h3>点动与保存</h3><p>点动需眼状态机空闲或停在等待步；停止用 eye_cmd=2，复位用 eye_cmd=3。
+        应用并回读=写板上RAM；保存JSON=备份已回读参数；加载JSON仅填输入框；写回源码需重编烧录。</p>''')
+        self.pages.addTab(help_page, '怎么调 / 参数保存')
+        self.build_collapsed_tools(layout, flow, quick, save_row, bar, row)
+        self.kind.setMinimumWidth(140)
+        self.kind.setMaximumWidth(220)
+        self.kind.currentIndexChanged.connect(self.rebuild)
+        self.steps.itemSelectionChanged.connect(self.select_step)
+        self.steps.cellClicked.connect(lambda *_: self.mechanics_tabs.setCurrentWidget(self.case_servos))
+        self.eye_station_box.currentIndexChanged.connect(self.select_step)
+        self.timer = QtCore.QTimer(self)
+        self.timer.timeout.connect(self.tick)
+        self.timer.start(150)
+        self.rebuild()
+
+    def build_collapsed_tools(self, layout, flow, quick, save_row, bar, actions):
+        """常用暂停/改参常驻，启动、视觉通知和文件操作收起，让Case与参数占主区域。"""
+        self.tools_toggle = W.QToolButton()
+        self.tools_toggle.setText('展开启动 / 视觉发送 / 保存 / 启停区设置')
+        self.tools_toggle.setCheckable(True)
+        self.tools_toggle.setToolButtonStyle(QtCore.Qt.ToolButtonTextBesideIcon)
+        self.tools_toggle.setArrowType(QtCore.Qt.RightArrow)
+        self.tools_toggle.setMinimumHeight(30)
+        self.tools_toggle.setStyleSheet('font-size:14px')
+        self.tools_area = self.area()
+        self.tools_area.setMaximumHeight(250)
+        self.tools_area.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
+        body = W.QWidget()
+        tools = W.QVBoxLayout(body)
+        for widget in (self.area_selector, self.visual, self.flow_status, self.notice):
+            layout.removeWidget(widget)
+            tools.addWidget(widget)
+        for source in (flow, quick):
+            layout.removeItem(source)
+            source.setParent(None)
+            grid = W.QGridLayout()
+            index = 0
+            while source.count():
+                item = source.takeAt(0)
+                if item.widget():
+                    grid.addWidget(item.widget(), index // 3, index % 3)
+                    index += 1
+            tools.addLayout(grid)
+        options = W.QHBoxLayout()
+        bar.removeWidget(self.skip_align)
+        options.addWidget(self.skip_align)
+        options.addStretch(1)
+        tools.addLayout(options)
+        files = W.QHBoxLayout()
+        for index in reversed(range(actions.count())):
+            item = actions.itemAt(index)
+            button = item.widget()
+            if isinstance(button, W.QPushButton) and any(word in button.text() for word in ('JSON', '加载参数')):
+                actions.removeWidget(button)
+                files.insertWidget(0, button)
+        tools.addLayout(files)
+        layout.removeItem(save_row)
+        save_row.setParent(None)
+        tools.addLayout(save_row)
+        for label in body.findChildren(W.QLabel): label.setWordWrap(True)
+        self.tools_area.setWidget(body)
+        self.tools_area.hide()
+        def toggle(expanded):
+            self.tools_area.setVisible(expanded)
+            self.tools_toggle.setText("收起设置（扩大Case / 参数区）" if expanded else "展开启动 / 视觉发送 / 保存 / 启停区设置")
+            self.tools_toggle.setArrowType(QtCore.Qt.DownArrow if expanded else QtCore.Qt.RightArrow)
+        self.tools_toggle.toggled.connect(toggle)
+        layout.insertWidget(0, self.tools_toggle)
+        layout.insertWidget(1, self.tools_area)
+
+    @staticmethod
+    def button(layout, text, callback):
+        button = W.QPushButton(text)
+        button.setMinimumHeight(31)
+        button.clicked.connect(callback)
+        layout.addWidget(button)
+        return button
+
+    @staticmethod
+    def area():
+        area = W.QScrollArea()
+        area.setWidgetResizable(True)
+        return area
+
+    # ---------- 眼在手上入口 / 状态 / 收帧 ----------
+    def _build_eye_entry(self, layout):
+        row = W.QHBoxLayout()
+        row.addWidget(W.QLabel('站'))
+        self.eye_station_box = W.QComboBox()
+        for n in range(1, 6):
+            self.eye_station_box.addItem('站%d' % n, n)
+        row.addWidget(self.eye_station_box)
+        row.addWidget(W.QLabel('轮次'))
+        self.eye_batch_box = W.QComboBox()
+        for n in (1, 2):
+            self.eye_batch_box.addItem('%d' % n, n)
+        row.addWidget(self.eye_batch_box)
+        self.button(row, '写站', lambda: self.eye_write([('eye_station', self.eye_station_box.currentData())]))
+        self.button(row, '写轮次', lambda: self.eye_write([('eye_batch', self.eye_batch_box.currentData())]))
+        self.button(row, '启动', self.eye_start)
+        self.button(row, '停止', self.eye_stop)
+        self.button(row, '复位', self.eye_reset)
+        self.eye_setup_chk = W.QCheckBox('已核对零位方向(eye_setup_ready=1)')
+        self.eye_setup_chk.setToolTip('勾选后启动会同时写 eye_setup_ready=1（现场已核对机械零位/方向/姿态）。')
+        row.addWidget(self.eye_setup_chk)
+        self.eye_task_chk = W.QCheckBox('任务码有效(eye_task_valid=1)')
+        self.eye_task_chk.setToolTip('勾选后启动会同时写 eye_task_valid=1（颜色/环已手填或已扫码）。')
+        row.addWidget(self.eye_task_chk)
+        row.addStretch(1)
+        if hasattr(layout, 'addLayout'):
+            layout.addLayout(row)
+        # 任务码：15字符 "CCC+RRR+CCC+RRR"（批1颜色+批1环+批2颜色+批2环）。
+        code_row = W.QHBoxLayout()
+        code_row.addWidget(W.QLabel('任务码'))
+        self.eye_code_edit = W.QLineEdit()
+        self.eye_code_edit.setPlaceholderText('如 452+321+254+312（批1色·批1环·批2色·批2环）')
+        self.eye_code_edit.setMinimumWidth(260)
+        code_row.addWidget(self.eye_code_edit)
+        self.button(code_row, '应用任务码', self.apply_task_code)
+        code_row.addWidget(W.QLabel('优先走 0x81 扫码路径；调试口无 0x81 注入时等效写 eye_colors/eye_rings/eye_task_valid=1。'))
+        code_row.addStretch(1)
+        layout.addLayout(code_row)
+        self.eye_status = W.QLabel('眼状态：未连接')
+        self.eye_status.setWordWrap(True)
+        self.eye_status.setStyleSheet('font-size:15px;font-weight:bold;color:#167')
+        layout.addWidget(self.eye_status)
+        self.eye_vision = W.QLabel('视觉收帧：--')
+        self.eye_vision.setWordWrap(True)
+        self.eye_vision.setStyleSheet('font-size:14px;color:#06c')
+        layout.addWidget(self.eye_vision)
+        self._eye_rx_last = None
+        self._eye_rx_at = 0.0
+
+    def eye_write(self, values, note=''):
+        """写眼入口命令：只发 W 并等 OK W，不强行回读(eye_cmd 是瞬时命令，读回会被固件清零)。"""
+        if not self.panel.begin_operation():
+            return False
+        try:
+            self.panel.transact(self.panel.commands(values), self.panel.end_operation)
+            self.host.log('眼入口(%s)：' % note + '、'.join('%s=%g' % (n, float(v)) for n, v in values))
+            return True
+        except ValueError as error:
+            self.panel.fail(str(error))
+            return False
+
+    def eye_start(self):
+        values = []
+        if getattr(self, 'eye_setup_chk', None) is not None and self.eye_setup_chk.isChecked():
+            values.append(('eye_setup_ready', 1))
+        if getattr(self, 'eye_task_chk', None) is not None and self.eye_task_chk.isChecked():
+            values.append(('eye_task_valid', 1))
+        values += [('eye_station', self.eye_station_box.currentData()),
+                   ('eye_batch', self.eye_batch_box.currentData()), ('eye_cmd', 1)]
+        self.eye_write(values, '启动')
+
+    def eye_stop(self):
+        self.eye_write([('eye_cmd', 2)], '停止')
+
+    def eye_reset(self):
+        self.eye_write([('eye_cmd', 3)], '复位')
+
+    def read_eye_status(self):
+        if not self.panel.begin_operation():
+            return
+        wanted = ['eye_active', 'eye_step', 'eye_substep', 'eye_error', 'eye_wait', 'eye_done', 'eye_missing',
+                  'eye_station', 'eye_batch', 'loc_valid', 'arm_feedback_ok',
+                  'eye_rx_count', 'eye_rx_bad', 'eye_rx_old', 'eye_obs_seq', 'eye_obs_job', 'eye_obs_flags',
+                  'eye_obs_u', 'eye_obs_v', 'eye_disk_u', 'eye_disk_v', 'eye_wire_count', 'eye_rx_reason',
+                  'eye_wire_color', 'eye_wire_slot', 'eye_wire_ring', 'eye_wire_x', 'eye_wire_y',
+                  'eye_wire_job', 'eye_wire_station', 'eye_target_type', 'eye_target_label']
+        wanted += MECHANISM_LIVE
+        present = {item['name'] for item in self.host.table.values()}
+        names = [name for name in wanted if name in present]
+        try:
+            self.panel.transact(self.panel.queries(list(dict.fromkeys(names))), self.panel.end_operation)
+        except ValueError as error:
+            self.panel.fail(str(error))
+
+    @staticmethod
+    def _parse_task_code(text):
+        """解析 15字符任务码 "CCC+RRR+CCC+RRR"；也接受 12 位纯数字。返回 (批1色,批1环,批2色,批2环)。"""
+        raw = (text or '').strip().replace(' ', '')
+        if len(raw) == 12 and raw.isdigit():
+            raw = raw[0:3] + '+' + raw[3:6] + '+' + raw[6:9] + '+' + raw[9:12]
+        if len(raw) != 15 or raw[3] != '+' or raw[7] != '+' or raw[11] != '+':
+            raise ValueError('任务码应为15字符 CCC+RRR+CCC+RRR，例如 452+321+254+312')
+        groups = raw.split('+')
+        if len(groups) != 4 or any(len(g) != 3 or not g.isdigit() for g in groups):
+            raise ValueError('任务码每组须为3位数字')
+        colors1 = [int(c) for c in groups[0]]
+        rings1 = [int(c) for c in groups[1]]
+        colors2 = [int(c) for c in groups[2]]
+        rings2 = [int(c) for c in groups[3]]
+        if any(c < 1 or c > 6 for c in colors1 + colors2):
+            raise ValueError('颜色须为1~6')
+        if any(r < 1 or r > 3 for r in rings1 + rings2):
+            raise ValueError('环号须为1~3')
+        for batch, rings in ((1, rings1), (2, rings2)):
+            if len(set(rings)) != 3:
+                raise ValueError('批%d 三个环号必须互不相同' % batch)
+        if len(set(colors1)) != 3 or len(set(colors2)) != 3 or set(colors1) != set(colors2):
+            raise ValueError('每批三种颜色不能重复，两批必须是相同三种颜色；与视觉任务码规则一致')
+        return colors1, rings1, colors2, rings2
+
+    def apply_task_code(self):
+        """应用任务码：优先发 0x81 二维码帧；无注入路径时等效写 eye_colors/eye_rings/eye_task_valid=1。"""
+        text = self.eye_code_edit.text().strip() if hasattr(self, 'eye_code_edit') else ''
+        try:
+            colors1, rings1, colors2, rings2 = self._parse_task_code(text)
+        except ValueError as error:
+            self.host.log(str(error))
+            return
+        values = []
+        for i in range(3):
+            values.append(('eye_colors_1_%d' % (i + 1), colors1[i]))
+            values.append(('eye_rings_1_%d' % (i + 1), rings1[i]))
+            values.append(('eye_colors_2_%d' % (i + 1), colors2[i]))
+            values.append(('eye_rings_2_%d' % (i + 1), rings2[i]))
+        values.append(('eye_task_valid', 1))
+        # 调试口无法把 0x81 帧转发到视觉 USART6（固件只收不注入）；直接按扫码结果写参数，等价 EyeStation_OnQr。
+        self.eye_write(values, '任务码')
+        self.host.log('任务码 %s 已写入 eye_colors/eye_rings(批1/批2)+eye_task_valid=1（0x81 扫码路径结果等效）。' % text)
+
+    def _update_eye_status(self, d, now):
+        """实时状态 + 视觉收帧摘要；eye_rx_count 2 秒不涨显示“停”，否则“在收”。"""
+        if not hasattr(self, 'eye_status'):
+            return
+        def num(name, dec=0):
+            if name not in d:
+                return '--'
+            return ('%.*f' % (dec, d[name])) if dec else ('%d' % int(round(d[name])))
+        self.eye_status.setText(
+            '眼状态：active %s  step %s  substep %s  wait %s  done %s  missing %s  error %s'
+            '  ｜  站 %s 轮 %s  ｜  loc_valid %s  arm_feedback_ok %s' % (
+                num('eye_active'), num('eye_step'), num('eye_substep'), num('eye_wait'),
+                num('eye_done'), num('eye_missing'), num('eye_error'),
+                num('eye_station'), num('eye_batch'), num('loc_valid'), num('arm_feedback_ok')))
+        rx = d.get('eye_wire_count', d.get('eye_rx_count'))
+        state = '--'
+        if rx is not None:
+            if self._eye_rx_last is None or rx != self._eye_rx_last:
+                self._eye_rx_last = rx
+                self._eye_rx_at = now
+            state = '在收' if (now - self._eye_rx_at) <= 2.0 else '停'
+        reasons = {0: '已采用', 1: '未启动，仅记录', 2: '字段/范围错误', 3: '还没任务码',
+                   4: 'job不符', 5: '站号不符', 6: 'type不符', 7: '槽号/环号不符',
+                   8: '重复或旧帧', 9: '任务码映射失败'}
+        reason = reasons.get(int(d.get('eye_rx_reason', -1)), '等待回读')
+        self.eye_vision.setText(
+            '35原始收帧：%s / %s帧；动作采用%s帧；%s\n'
+            '线上站%s / job%s；任务码查出颜色%s → 车盘槽%s → 地面环%s；'
+            '相机X向下=%s，Y向右=%s mm；MCU当前等type%s / label%s' % (
+                state, num('eye_wire_count'), num('eye_rx_count'), reason,
+                num('eye_wire_station'), num('eye_wire_job'), num('eye_wire_color'),
+                num('eye_wire_slot'), num('eye_wire_ring'), num('eye_wire_x', 2), num('eye_wire_y', 2),
+                num('eye_target_type'), num('eye_target_label')))
+
+    def selected_kind(self):
+        return self.kind.currentData()
+
+    def remember_drafts(self):
+        for name, cards in self.cards.items():
+            for card in cards:
+                if card.dirty:
+                    self.drafts[name] = card.ed.text()
+
+    def fill_groups(self, area, groups, show_all=False):
+        old = area.widget()
+        if old:
+            for name, cards in list(self.cards.items()):
+                removed = [card for card in cards if old.isAncestorOf(card)]
+                for card in removed:
+                    registered = self.host.tab.get(card.item["id"], [])
+                    if card in registered: registered.remove(card)
+                self.cards[name] = [card for card in cards if card not in removed]
+                if not self.cards[name]: del self.cards[name]
+        page = W.QWidget()
+        outer = W.QVBoxLayout(page)
+        online_items = {item['name']: item for item in self.host.table.values()}
+        if not groups:
+            outer.addStretch(1)
+            old = area.takeWidget()
+            area.setWidget(page)
+            if old:
+                old.deleteLater()
+            return
+
+        def drop_box(box):
+            if box is None:
+                return
+            for name, cards in list(self.cards.items()):
+                removed = [card for card in cards if box.isAncestorOf(card)]
+                for card in removed:
+                    registered = self.host.tab.get(card.item["id"], [])
+                    if card in registered: registered.remove(card)
+                cards = [card for card in cards if card not in removed]
+                if cards:
+                    self.cards[name] = cards
+                else:
+                    self.cards.pop(name, None)
+
+        combo = None
+        if not show_all:
+            combo = W.QComboBox()
+            for heading, _names in groups:
+                combo.addItem(heading)
+            outer.addWidget(combo)
+        holder = W.QWidget()
+        holder_layout = W.QVBoxLayout(holder)
+        outer.addWidget(holder)
+        outer.addStretch(1)
+        state = {}
+
+        def show_group(index):
+            if not show_all:
+                box = state.pop('box', None)
+                if box is not None:
+                    drop_box(box)
+                    holder_layout.removeWidget(box)
+                    box.deleteLater()
+            heading, names = groups[index]
+            box = W.QGroupBox(heading if show_all else '')
+            if show_all:
+                box.setStyleSheet('QGroupBox{font-size:15px;font-weight:bold;margin-top:10px;padding-top:12px;}')
+            grid = W.QGridLayout(box)
+            for item_index, name in enumerate(names):
+                item = online_items.get(name) or self.catalog.get(name)
+                if item is None:
+                    continue
+                online = name in online_items and self.host.parameters_loaded
+                card = ParameterCard(item, self, online)
+                self.cards.setdefault(name, []).append(card)
+                if online:
+                    self.host.tab.setdefault(item['id'], []).append(card)
+                    if name in self.host.mission_values:
+                        card.set_value(self.host.mission_values[name])
+                        card.last_value_time = self.host.value_times.get(name)
+                span = 2 if item_index == len(names)-1 and item_index % 2 == 0 else 1
+                grid.addWidget(card, item_index // 2, item_index % 2, 1, span)
+                card.ed.textEdited.connect(lambda text, n=name, c=card: self.parameter_edited(n, text, c))
+                if self.host.parameters_loaded and not online:
+                    card.actual.setText('板端缺少本参数：需烧录本次固件')
+            grid.setColumnStretch(0, 1)
+            grid.setColumnStretch(1, 1)
+            holder_layout.addWidget(box)
+            state['box'] = box
+
+        if show_all:
+            for index in range(len(groups)):
+                show_group(index)
+        else:
+            combo.currentIndexChanged.connect(show_group)
+            show_group(0)
+        old = area.takeWidget()
+        area.setWidget(page)
+        if old:
+            old.deleteLater()
+
+    def parameter_edited(self, name, text, source):
+        self.drafts[name] = text
+        for card in self.cards.get(name, []):
+            if card is not source:
+                card.ed.setText(text)
+                card.dirty = True
+
+    def rebuild(self):
+        self.remember_drafts()
+        self.host.tab.clear()
+        self.cards = {}
+        kind = self.selected_kind()
+        self.steps.blockSignals(True)
+        comments = case_comments(kind)
+        self.steps.setRowCount(len(comments))
+        for row, (step, text) in enumerate(comments):
+            self.steps.setItem(row, 0, W.QTableWidgetItem(str(step)))
+            description_item = W.QTableWidgetItem(text)
+            description_item.setToolTip(text)
+            self.steps.setItem(row, 1, description_item)
+        self.steps.resizeRowsToContents()
+        self.steps.blockSignals(False)
+        self.fill_groups(self.mechanics_area, MECHANICS[kind] + COMMON)
+        self.fill_groups(self.approach_area, APPROACH[kind])
+        self.fill_groups(self.motor_area, MOTOR_GROUPS)
+        self.measure_field.clear()
+        for name, axis, mode in MEASURE_FIELDS[kind]:
+            title = description(name)[0]
+            self.measure_field.addItem(title + ' · ' + name, (name, axis, mode))
+        self.gim_field.clear()
+        fam = KIND_FAMILY[kind]
+        suffixes = ('ring_yaw_1', 'ring_yaw_2', 'ring_yaw_3') if kind in (2, 3) else ()
+        for suffix in suffixes:
+            name = 'eye_%s_%s' % (fam, suffix)
+            self.gim_field.addItem(description(name)[0] + ' · ' + name, name)
+        defaults = {1: 5, 2: 2, 3: 2, 4: 4}
+        row = next((i for i, (step, _) in enumerate(comments) if step == defaults.get(kind)), 0)
+        if comments:
+            self.steps.selectRow(row)
+        self.host._qpending = []
+
+    def select_step(self):
+        row = self.steps.currentRow()
+        if row < 0:
+            return
+        self.steps.setToolTip('Case%s流程说明；选择这一行不会执行或暂停动作。%s' %
+                              (self.steps.item(row, 0).text(), self.steps.item(row, 1).text()))
+        self.step_detail.setText('所选Case%s（说明与参数；不代表单步执行）：\n%s' %
+                                (self.steps.item(row, 0).text(), self.steps.item(row, 1).text()))
+        step = int(self.steps.item(row, 0).text())
+        self.case_servos.render(self.selected_kind(), step)
+        self.mechanics_tabs.setCurrentWidget(self.case_servos)
+
+    def scroll_to_parameter(self, name):
+        if name not in self.cards:
+            return
+        page = self.mechanics_area.widget()
+        cards = [card for card in self.cards[name] if page.isAncestorOf(card)]
+        if not cards:
+            return  # 所选Case子面板也有同名卡片，不能跨无关父控件mapTo。
+        card = cards[0]
+        y = card.mapTo(page, QtCore.QPoint(0, 0)).y()
+        self.mechanics_area.verticalScrollBar().setValue(max(0, y - 35))
+
+    def apply_values(self, values):
+        items = {item['name']: item for item in self.host.table.values()}
+        try:
+            parsed = []
+            for name, value in values.items():
+                item = items.get(name)
+                value = float(value)
+                if item is None or not item['rw']:
+                    raise ValueError('板端缺少可写参数：' + name)
+                if not math.isfinite(value):
+                    raise ValueError(name + '请输入有限数值')
+                if (item['type'] in ('u8', 'u32') and value != int(value)) or (name.endswith('_dir') and value not in (-1, 1)):
+                    raise ValueError(name + '需要填写有效整数方向或枚举值')
+                if name in ('ext_k', 'lift_k') and abs(value) < 1e-6:
+                    raise ValueError(name + '不能为0')
+                parsed.append((name, value))
+            if not parsed or not self.panel.begin_operation():
+                return
+            names = [name for name, _ in parsed]
+            def confirmed():
+                errors = [name for name, value in parsed if not math.isclose(self.panel.cache.get(name, math.nan), value, rel_tol=1e-5, abs_tol=1e-6)]
+                if errors:
+                    self.panel.fail('回读值不一致：' + '、'.join(errors))
+                    return
+                for name, value in parsed:
+                    self.confirmed[name] = value
+                    self.drafts.pop(name, None)
+                    for card in self.cards.get(name, []):
+                        card.dirty = False
+                        card.set_value(value)
+                self.panel.end_operation()
+                self.host.log('已应用并回读：' + '、'.join(names) + '（RAM，断电恢复源码值）')
+                self.notice.setText('已应用并回读：' + '、'.join(names) + '。已下发的机构目标不自动重发，下轮进入对应Case时使用新值。')
+            self.panel.transact(self.panel.commands(parsed) + self.panel.queries(names), confirmed)
+            return True
+        except (ValueError, TypeError) as error:
+            self.host.log(str(error))
+
+    def read_visible(self):
+        if not self.panel.begin_operation():
+            return
+        names = [self.host.table[i]['name'] for i in self.host.visible_parameters() if i in self.host.table]
+        self.panel.transact(self.panel.queries(list(dict.fromkeys(names))), self.panel.end_operation)
+
+    def apply_dirty(self):
+        page = self.pages.currentWidget()
+        dirty = {name: card.ed.text() for name, cards in self.cards.items() for card in cards
+                 if page.isAncestorOf(card) and card.dirty}
+        if dirty:
+            self.apply_values(dirty)
+        else:
+            self.host.log('当前页没有改动项；修改后点本项“应用并回读”。')
+
+    def start_batch(self):
+        """启动所选动作对应 eye_station：1抓取 2放置 5码垛 3抓回（写 eye_station/eye_batch/eye_cmd=1）。"""
+        kind = self.selected_kind()
+        station = KIND_STATION.get(kind, 1)
+        self.eye_station_box.setCurrentIndex(self.eye_station_box.findData(station))
+        self.eye_start()
+
+    def start_kind(self, kind):
+        self.kind.setCurrentIndex(self.kind.findData(kind))
+        self.start_batch()
+
+    def reset_progress(self):
+        self.eye_reset()
+
+    def return_points(self):
+        self.eye_reset()
+
+    def start_visual_flow(self):
+        self.eye_start()
+
+    def send_visual_response(self, code):
+        self.host.log('眼在手上固件无 test_send_resp；请用入口的 eye_cmd 启动/停止/复位。')
+
+    def hold_selected(self):
+        self.eye_reset()
+
+    def visual_flow_text(self):
+        d, now = self.host.mission_values, time.monotonic()
+        station = int(d.get('eye_station', 0)); batch = int(d.get('eye_batch', 0))
+        active = int(d.get('eye_active', 0)); step = int(d.get('eye_step', 0)); sub = int(d.get('eye_substep', 0))
+        wait = int(d.get('eye_wait', 0)); err = int(d.get('eye_error', 0))
+        done = int(d.get('eye_done', 0)); miss = int(d.get('eye_missing', 0))
+        fam = {1: '抓取', 2: '放置', 3: '抓回', 4: '平放', 5: '码垛'}.get(station, '未启动')
+        fresh = now - self.host.value_times.get('eye_step', 0) <= 3
+        return ('%s眼状态｜站%d(%s) 轮%d｜Case %d 子步 %d｜完成 %d 缺 %d｜等待 %d 错误 %d｜%s' % (
+            '' if fresh else '【状态待回传/过期】', station, fam, batch, step, sub,
+            done, miss, wait, err, '运行中' if active else '空闲'))
+
+    def hold_current(self):
+        self.eye_stop()
+
+    def guarded_command(self, command, *, idle_only=False):
+        """回读眼状态后再尝试点动：空闲(eye_active=0)或停在等待步(eye_wait!=0)才放行。"""
+        if not self.panel.begin_operation():
+            return
+
+        def checked():
+            d = self.panel.cache
+            active = int(d.get('eye_active', 0))
+            wait = int(d.get('eye_wait', 0))
+            error = int(d.get('eye_error', 0))
+            allowed = (not active) or bool(wait) or error > 0
+            if not allowed:
+                self.panel.fail('眼状态机运行中且未停在等待步；先在入口“停止(eye_cmd=2)”后再点动')
+                return
+            self.panel.end_operation()
+            if self.host.send(command):
+                self.host.log('已发送点动 ' + command + '。请核对位置变化。')
+
+        try:
+            self.panel.transact(self.panel.queries(SERVO_JOG_GUARD if idle_only else GUARD), checked)
+        except ValueError as error:
+            self.panel.fail(str(error))
+
+    def build_jog(self):
+        page = W.QWidget()
+        layout = W.QVBoxLayout(page)
+        note = W.QLabel('相对伸缩、升降从编码器位置计算。伸缩正向为伸出，升降正向为上升。\n'
+                        '云台当前角来自RM2006编码器；料盘、夹爪显示软件角。')
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        self.jog_fields = {}
+        for axis, title, command in [('ext', '伸缩', 'JD'), ('lift', '升降', 'JK')]:
+            box = W.QGroupBox(title + '相对点动（毫米）')
+            row = W.QHBoxLayout(box)
+            step = W.QDoubleSpinBox()
+            unlimit_numeric_input(step)
+            step.setDecimals(2)
+            step.setValue(5)
+            step.setSuffix(' mm')
+            self.jog_fields[axis] = step
+            row.addWidget(step)
+            self.button(row, title + ' +（' + ('伸出' if axis == 'ext' else '上升') + '）',
+                        lambda _, c=command, e=step: self.guarded_command('%s %.6f' % (c, e.value())))
+            self.button(row, title + ' −（' + ('收回' if axis == 'ext' else '下降') + '）',
+                        lambda _, c=command, e=step: self.guarded_command('%s %.6f' % (c, -e.value())))
+            layout.addWidget(box)
+        servo_box = W.QGroupBox('舵机点动')
+        servo_grid = W.QGridLayout(servo_box)
+        servo_grid.addWidget(W.QLabel('绝对角度'), 0, 1)
+        servo_grid.addWidget(W.QLabel('相对步长'), 0, 3)
+        for index, (title, code) in enumerate([('云台', 'G'), ('料盘', 'T'), ('夹爪', 'C')], 1):
+            servo_grid.addWidget(W.QLabel(title), index, 0)
+            value = W.QDoubleSpinBox()
+            unlimit_numeric_input(value)
+            value.setValue(30 if code == 'G' else 0)
+            value.setSuffix(' °')
+            if code == 'G':
+                self.gim_angle = value
+            servo_grid.addWidget(value, index, 1)
+            absolute = W.QPushButton('转到填写角度')
+            absolute.clicked.connect(lambda _, c=code, e=value: self.guarded_command('A%s %.6f' % (c, e.value())))
+            servo_grid.addWidget(absolute, index, 2)
+
+            step = W.QDoubleSpinBox()
+            step.setObjectName('servo_step_' + code)
+            step.setDecimals(2)
+            unlimit_numeric_input(step)
+            step.setValue(5)
+            step.setSuffix(' °')
+            servo_grid.addWidget(step, index, 3)
+            for col, sign, direction in ((4, 1, 'plus'), (5, -1, 'minus')):
+                relative = W.QPushButton('相对 +' if sign > 0 else '相对 −')
+                relative.setObjectName('servo_jog_%s_%s' % (code, direction))
+                relative.clicked.connect(lambda _, c=code, e=step, s=sign:
+                    self.guarded_command('J%s %.6f' % (c, s * e.value()), idle_only=True))
+                servo_grid.addWidget(relative, index, col)
+        note = W.QLabel('相对点动从当前软件角计算。请在任务空闲时操作，按 H 后需先复位进度。')
+        note.setWordWrap(True)
+        servo_grid.addWidget(note, 4, 0, 1, 6)
+        layout.addWidget(servo_box)
+        row = W.QHBoxLayout()
+        self.button(row, '读取当前伸缩/升降/云台 → 单料盘姿态并写源码', self.record_tray)
+        layout.addLayout(row)
+        row = W.QHBoxLayout()
+        self.gim_field = W.QComboBox()
+        row.addWidget(self.gim_field, 1)
+        self.button(row, '将试好的云台角填入参数（暂不写板）', self.copy_gimbal)
+        layout.addLayout(row)
+        row = W.QHBoxLayout()
+        self.button(row, '记录现在位置为本步起点', self.record_baseline)
+        self.measure_field = W.QComboBox()
+        row.addWidget(self.measure_field, 1)
+        self.button(row, '将测量填入参数（暂不写板）', self.copy_measurement)
+        layout.addLayout(row)
+        self.measurement = W.QLabel('尚未记录起点；记录后显示伸缩、升降实际位移差。')
+        self.measurement.setWordWrap(True)
+        self.measurement.setStyleSheet('font-size:18px;color:#176276')
+        layout.addWidget(self.measurement)
+        layout.addStretch(1)
+        area = self.area()
+        area.setWidget(page)
+        self.pages.addTab(area, '③机构点动 / 测距离')
+
+    def position(self, axis):
+        """眼固件直接回传 arm_ext_now / arm_lift_now（mm），不再用转子度换算。"""
+        d = self.host.mission_values
+        key = {'ext': 'arm_ext_now', 'lift': 'arm_lift_now', 'yaw': 'arm_yaw_now'}.get(axis)
+        if key is None:
+            return None
+        if not self.host.link or time.monotonic() - self.host.value_times.get(key, 0) > 3:
+            return None
+        return d.get(key)
+
+    def record_baseline(self):
+        positions = {axis: self.position(axis) for axis in ('ext', 'lift')}
+        if None in positions.values():
+            self.host.log('位置或标定值未回传/过期，不能记录起点')
+            return
+        self.baseline = positions
+        self.host.log('已记录实际起点：伸缩%.3fmm，升降%.3fmm' % (positions['ext'], positions['lift']))
+
+    def draft_value(self, name, value):
+        self.drafts[name] = '%.6g' % value
+        for card in self.cards.get(name, []):
+            card.ed.setText(self.drafts[name])
+            card.dirty = True
+        self.notice.setText('已填入 %s = %.6g；尚未写板，请到参数页点“应用并回读”。' % (name, value))
+
+    def copy_gimbal(self):
+        name = self.gim_field.currentData()
+        if not name:
+            self.host.log('本动作没有按地面环粗转的参数：原料固定作业角，抓回靠视觉微调。')
+            return
+        work = self.host.mission_values.get('arm_work_yaw')
+        if work is None or time.monotonic() - self.host.value_times.get('arm_work_yaw', 0) > 3:
+            self.host.log('请先回读arm_work_yaw；记录绝对角时需要减去作业角，不能直接填入偏移参数。')
+            return
+        self.draft_value(name, self.gim_angle.value() - work)
+
+    def copy_measurement(self):
+        name, axis, mode = self.measure_field.currentData()
+        now = self.position(axis)
+        if now is None or (mode != 'absolute' and self.baseline is None):
+            self.host.log('请先连接并记录起点，再点动测量')
+            return
+        value = now if mode == 'absolute' else now - self.baseline[axis]
+        if mode == 'down':
+            value = -value
+        self.draft_value(name, value)
+
+    def record_tray(self):
+        values = {axis: self.position(axis) for axis in ('yaw', 'ext', 'lift')}
+        if not bool(self.host.mission_values.get('arm_feedback_ok', 0)):
+            self.host.log('料盘记录失败：三轴反馈未就绪')
+            return
+        if None in values.values():
+            self.host.log('料盘记录失败：arm_yaw_now / arm_ext_now / arm_lift_now 不新鲜')
+            return
+        for axis, value in values.items():
+            self.draft_value('eye_tray_%s' % axis, value)
+        try:
+            path = ROOT / 'USER' / 'eye_params.c'
+            data = path.read_bytes()
+            line = ('volatile ArmPose eye_tray_pose = {%.6g, %.6g, %.6g};' % (
+                values['yaw'], values['ext'], values['lift'])).encode('ascii')
+            data2, count = re.subn(rb'volatile\s+ArmPose\s+eye_tray_pose[^;\r\n]*;', line, data, count=1)
+            if count:
+                path.write_bytes(data2)
+                self.notice.setText('已写入源码 eye_tray_pose={%.3f, %.3f, %.3f}；请重编固件' % (
+                    values['yaw'], values['ext'], values['lift']))
+            else:
+                self.notice.setText('已填入参数卡；源码未找到 eye_tray_pose，未写源码')
+        except Exception as error:
+            self.host.log('写源码失败: %s' % error)
+
+    def save_parameters(self):
+        names = {name for groups in list(MECHANICS.values()) + list(APPROACH.values()) + [COMMON, MOTOR_GROUPS]
+                 for _, fields in groups for name in fields}
+        values = {name: self.host.mission_values[name] for name in names if name in self.host.value_times and name in self.host.mission_values}
+        if not values:
+            self.host.log('还没有板端回读值；源码预览不当作实车参数保存')
+            return
+        path, _ = W.QFileDialog.getSaveFileName(self, '保存板端已回读参数', '四状态机参数.json', 'JSON (*.json)')
+        if path:
+            Path(path).write_text(json.dumps(dict(schema=1, parameters=values), ensure_ascii=False, indent=2), encoding='utf-8')
+            self.host.log('已保存回读参数：' + path)
+
+    def persist_source(self, values, title):
+        from source_defaults import write_defaults
+        try:
+            saved, missing = write_defaults(ROOT, self.catalog, values)
+        except (ValueError, OSError) as error:
+            self.host.log('写源码失败：' + str(error))
+            return
+        self.host.code = self.host.load_code_vals()
+        if saved:
+            text = title + '已写回源码：' + '、'.join(saved) + '。已备份原文件；需重新编译烧录，不自动下发RAM。'
+            self.host.log(text)
+            self.notice.setText(text)
+        if missing:
+            self.host.log('源码初值无法唯一定位，未写入：' + '、'.join(missing))
+
+    def write_page_source(self):
+        """当前Case/参数子页，保存待写改动或本窗口已应用的对应参数。"""
+        page = self.pages.currentWidget()
+        if page and page.isAncestorOf(self.mechanics_tabs):
+            page = self.mechanics_tabs.currentWidget()
+        values = {}
+        for name, cards in self.cards.items():
+            current = [card for card in cards if page and page.isAncestorOf(card) and card.item['rw']]
+            if not current:
+                continue
+            dirty = next((card for card in current if card.dirty), None)
+            if dirty:
+                try:
+                    values[name] = float(dirty.ed.text())
+                except ValueError:
+                    self.host.log(name + '：请输入有限数值')
+                    return
+            elif name in self.confirmed:
+                values[name] = self.confirmed[name]
+        if not values:
+            self.host.log('本页没有修改的可写参数。')
+            return
+        self.persist_source(values, '本页')
+
+    def write_confirmed_source(self):
+        """保留原有全窗口入口；同样支持结构体字段及数组初值。"""
+        allowed = {name for groups in list(MECHANICS.values()) + list(APPROACH.values()) + [COMMON, MOTOR_GROUPS]
+                   for _, fields in groups for name in fields}
+        values = {name: value for name, value in self.confirmed.items() if name in allowed}
+        if not values:
+            self.host.log('本窗口还没有成功应用并回读的调参改动')
+            return
+        self.persist_source(values, '本窗口')
+
+    def load_parameters(self):
+        path, _ = W.QFileDialog.getOpenFileName(self, '加载到待写输入框', '', 'JSON (*.json)')
+        if not path:
+            return
+        try:
+            data = json.loads(Path(path).read_text(encoding='utf-8-sig'))
+            if data.get('schema') != 1:
+                raise ValueError('参数文件版本不符')
+            allowed = {name for groups in list(MECHANICS.values()) + list(APPROACH.values()) + [COMMON, MOTOR_GROUPS]
+                       for _, fields in groups for name in fields}
+            for name, value in data['parameters'].items():
+                if name in allowed and math.isfinite(float(value)):
+                    self.draft_value(name, float(value))
+            self.notice.setText('参数已填入待写框，尚未下发；切到相应页面核对，再应用本页改动。')
+        except (ValueError, KeyError, TypeError, OSError) as error:
+            self.host.log('参数未加载：' + str(error))
+
+    def approach_difference_text(self):
+        """显示所选动作的像点目标/接触点、当前 du/dv 误差与窗口（eye_debug_table.inc）。"""
+        kind, d = self.selected_kind(), self.host.mission_values
+        tx, ty = TARGETS[kind]
+        fam = KIND_FAMILY[kind]
+        def val(name, dec=3):
+            return '--' if name not in self.host.value_times else ('%.*f' % (dec, d.get(name, 0.0)))
+        text = '%s：相机目标 X向下=%s / Y向右=%s mm｜当前Y误差=%s / X误差=%s mm' % (
+            KINDS[kind], val(ty), val(tx), val('eye_du'), val('eye_dv'))
+        if kind == 2:
+            text += '\nP0/P1共用eye_align_x/y；距离容差%s mm，平移增益%s；各环姿态另看ring_yaw/ext。' % (
+                val('eye_align_dead'), val('eye_align_gain'))
+        else:
+            text += '\nX/Y窗口=%s/%s mm；X修伸缩增益=%s；Y修正增益=%s。' % (
+                val('eye_%s_window_v' % fam), val('eye_%s_window_u' % fam),
+                val('eye_%s_gain_v' % fam), val('eye_%s_gain_u' % fam))
+        if 'arm_ext_now' in self.host.value_times:
+            text += '\n机构：伸缩相对原点 %s mm，升降相对原点 %s mm，云台 %s°' % (
+                val('arm_ext_now', 2), val('arm_lift_now', 2), val('arm_yaw_now', 2))
+        return text
+
+    def mechanism_status_text(self, d, now):
+        """每项独立标注刷新时间；显示板端反馈/软件角，不拿源码初值充当实测。"""
+        def value(name):
+            if name in ('eye_disk_u', 'eye_disk_v') and d.get('eye_disk_count') == 0:
+                return '--〔尚未收到圆心帧〕'
+            if name not in d or not math.isfinite(d[name]):
+                return '--'
+            text = '%.2f' % d[name]
+            age = now - self.host.value_times.get(name, 0)
+            if not self.host.link:
+                return text + '〔断开〕'
+            if age > 1.5:
+                return text + '〔%.1fs前〕' % age
+            return text
+        return ('机构反馈：伸缩 %s mm ｜ 升降 %s mm ｜ 云台 %s°\n'
+                '舵机软件角：料盘 %s° ｜ 夹爪 %s°\n'
+                '圆心：相机X向下 %s mm ｜ 相机Y向右 %s mm') % (
+                    value('arm_ext_now'), value('arm_lift_now'), value('arm_yaw_now'),
+                    value('eye_tray_soft'), value('eye_claw_soft'),
+                    value('eye_disk_u'), value('eye_disk_v'))
+
+    def tick(self):
+        d, now = self.host.mission_values, time.monotonic()
+        self._update_eye_status(d, now)
+        self.mechanism.setText(self.mechanism_status_text(d, now))
+        fresh = bool(self.host.link) and now - self.host.value_times.get('eye_step', 0) <= 1.5
+        self.close_diagnosis.hide()
+        if self.host.link and self.host.parameters_loaded:
+            self.flow_status.setText(self.visual_flow_text())
+            station = int(d.get('eye_station', 0))
+            kind = STATION_KIND.get(station, 0)
+            if self.follow.isChecked() and kind in KINDS and kind and kind != self.last_actual_kind:
+                self.kind.setCurrentIndex(self.kind.findData(kind))
+            self.last_actual_kind = kind
+            if kind == 2 and self.follow.isChecked() and self.case_servos.current:
+                wanted_station = 4 if station == 4 else 2
+                if self.case_servos.current[0] == 2 and self.case_servos.display_station != wanted_station:
+                    self.case_servos.render(2, self.case_servos.current[1])
+            def num(name, dec=2):
+                return '--' if name not in d else ('%.*f' % (dec, d[name]))
+            summary = ('%s 站%d 轮%d｜Case %s 子步 %s｜完成 %s 缺 %s｜等待 %s 错误 %s' % (
+                KINDS.get(kind, '空闲'), station, int(d.get('eye_batch', 0)),
+                num('eye_step', 0), num('eye_substep', 0), num('eye_done', 0), num('eye_missing', 0),
+                num('eye_wait', 0), num('eye_error', 0)))
+            self.summary.setText(('' if fresh else '【状态已过期】') + summary)
+            self.visual.setText(self.approach_difference_text())
+            actual_ext, actual_lift = self.position('ext'), self.position('lift')
+            err_ext, err_lift = d.get('eye_ext_error'), d.get('eye_lift_error')
+            def target(actual, error):
+                if actual is not None and isinstance(error, (int, float)) and math.isfinite(error):
+                    return actual + error
+                return actual
+            values = {'ext': (actual_ext, target(actual_ext, err_ext)),
+                      'lift': (actual_lift, target(actual_lift, err_lift))}
+            fmt = lambda value: '--' if value is None or not math.isfinite(value) else '%.2f' % value
+            if self.baseline and actual_ext is not None and actual_lift is not None:
+                self.measurement.setText('从记录起点到现在：伸缩 Δ%.3fmm，升降 Δ%.3fmm（下降为负）' %
+                                         (actual_ext - self.baseline['ext'], actual_lift - self.baseline['lift']))
+            if self.pages.currentWidget() is self.plot and now - self.last_plot >= .1 and fresh:
+                self.last_plot = now
+                self.plot_times = (self.plot_times + [now])[-500:]
+                feeds = [values['ext'][0], values['ext'][1], values['lift'][0], values['lift'][1]]
+                for name, value in zip(self.lines, feeds):
+                    good = value if (value is not None and math.isfinite(value)) else math.nan
+                    self.history[name] = (self.history[name] + [good])[-500:]
+                    self.lines[name].setData([t - self.plot_times[0] for t in self.plot_times], self.history[name])
+        elif not self.host.link:
+            self.summary.setText('未连接：当前是源码参数预览；点应用或启动不会操作板子。')
+            self.flow_status.setText('眼在手上：连接后在顶部选择站/轮次并“启动”，会自动写 eye_station/eye_batch/eye_cmd。')
+
+
+def configure_action_window(host):
+    """四状态机主面板复用完整跑点页；共用一条串口和同一套确认回读事务。"""
+    from mission_panel import configure_mission_window
+    host.task_only = True
+    host.fixed_telemetry = True
+    host.telemetry_names = LIVE
+    host.fast_telemetry_names = FAST
+    blocked = host.tabs.blockSignals(True)
+    navigation = configure_mission_window(host)
+    host.tabs.setTabText(host.tabs.indexOf(navigation), '跑点与全流程')
+    mission_visible = host.visible_parameters
+    workspace = ActionWorkspace(host)
+    host.action_workspace = workspace
+    scroll = W.QScrollArea()
+    scroll.setWidgetResizable(True)
+    scroll.setVerticalScrollBarPolicy(QtCore.Qt.ScrollBarAsNeeded)
+    scroll.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAsNeeded)
+    scroll.setWidget(workspace)
+    host.action_scroll = scroll
+    avail = W.QApplication.primaryScreen().availableGeometry()
+    if avail.width() > 0:
+        host.resize(min(1280, max(900, avail.width() - 40)),
+                    min(820, max(600, avail.height() - 80)))
+    host.tabs.insertTab(0, scroll, '四状态机与机构调参')
+    host.tabs.setCurrentWidget(scroll)
+    host.cmb_curve_group.hide()
+    original_fill = host.fill_params
+    def fill():
+        was_case_view = workspace.mechanics_tabs.currentWidget() is workspace.case_servos
+        row = workspace.steps.currentRow()
+        step = workspace.steps.item(row, 0).text() if row >= 0 else None
+        choices = [(box, box.currentData()) for box in (workspace.measure_field, workspace.gim_field)]
+        original_fill()
+        workspace.rebuild()
+        if step is not None:
+            for row in range(workspace.steps.rowCount()):
+                if workspace.steps.item(row, 0).text() == step:
+                    workspace.steps.selectRow(row)
+                    break
+        for box, value in choices:
+            index = box.findData(value)
+            if index >= 0:
+                box.setCurrentIndex(index)
+        if not was_case_view:
+            workspace.mechanics_tabs.setCurrentWidget(workspace.mechanics_area)
+    host.fill_params = fill
+    def visible_parameters():
+        if host.tabs.currentWidget() not in (workspace, scroll):
+            return mission_visible()
+        visible = [ident for ident, cards in host.tab.items()
+                   if any(card.isVisibleTo(workspace) for card in cards)]
+        targets = set(TARGETS[workspace.selected_kind()]) | set(FLOW_FIELDS) | {'loc_x', 'loc_y', 'mis_loc_age_ms', 'dbg_err', 'ring_shift_id', 'ring_shift_state', 'ring_shift_reason', 'ring_shift_wait_cause', 'ring_shift_wait_ms'}
+        byname = {item['name']: ident for ident, item in host.table.items()}
+        return list(set(visible) | {byname[name] for name in targets if name in byname})
+    host.visible_parameters = visible_parameters
+
+    # 按可见页面切换遥测；导航页与机构页各自保留高速字段，不增加无线通道上限。
+    nav_fast = MECHANISM_LIVE + ['loc_x', 'loc_y', 'loc_yaw', 'mis_phase', 'mis_wait', 'mis_nav_point', 'mis_nav_running']
+    nav_live = nav_fast + ['eye_disk_u', 'eye_disk_v', 'mis_station', 'act_kind', 'act_step', 'act_slot', 'act_wait',
+                'mis_target_x', 'mis_target_y', 'mis_target_yaw', 'nav_command_x', 'nav_command_y', 'nav_command_yaw',
+                'nav_fault', 'nav_stage', 'nav_conflict', 'nav_conflict_hit', 'field_fault', 'field_hit', 'field_limit',
+                'field_guard_enabled', 'field_warn_only', 'mis_loc_age_ms', 'mis_skip_vision', 'mis_auto_nav',
+                'mis_nav_speed', 'mis_nav_turn_speed', 'nav_yaw_P', 'nav_yaw_error', 'nav_turn_first', 'nav_start_area',
+                'mis_rx_zone', 'mis_rx_code', 'mis_rx_slot', 'mis_rx_x', 'mis_rx_y', 'mis_rx_yaw', 'mis_vision_age_ms',
+                'mis_tx39_count', 'act_tx43_count', 'mis_stop', 'mis_allowed', 'base_rel_state', 'base_rel_active', 'hold_case']
+    host.navigation_fast_names = nav_fast
+    host.navigation_live_names = nav_live
+    host.action_navigation_profile = False
+    def select_telemetry(index):
+        action_page = host.tabs.currentWidget() in (workspace, scroll, host.observe_panel, host.vision_commands, host.screen_uart4_panel)
+        use_navigation = not action_page
+        if use_navigation == host.action_navigation_profile:
+            return
+        host.action_navigation_profile = use_navigation
+        host.telemetry_names = nav_live if use_navigation else LIVE
+        host.fast_telemetry_names = nav_fast if use_navigation else FAST
+        if host.parameters_loaded:
+            host.fill_params()  # 仅重配R/B和控件；不启动、不复位，也不新建串口。
+    host.tabs.currentChanged.connect(select_telemetry)
+    host.tabs.blockSignals(blocked)
+    if host.parameters_loaded:
+        host.fill_params()
+    W.QApplication.instance().aboutToQuit.connect(navigation.close_trace)
+    host.setWindowTitle('AGV · 四状态机调参 / 跑点与全流程')
+    screen = host.screen() or W.QApplication.primaryScreen()
+    bounds = screen.availableGeometry() if screen else None
+    if bounds and bounds.width() >= 1100 and bounds.height() >= 700:
+        host.resize(min(1550, bounds.width()-24), min(980, bounds.height()-40))
+    else:
+        host.resize(1550, 980)
+    return workspace
+
+
+def main():
+    app = W.QApplication(sys.argv)
+    font_id = QtGui.QFontDatabase.addApplicationFont('C:/Windows/Fonts/msyh.ttc')
+    families = QtGui.QFontDatabase.applicationFontFamilies(font_id)
+    app.setFont(QtGui.QFont(families[0] if families else 'Microsoft YaHei', 10))
+    pg.setConfigOptions(antialias=False)
+    host = dbg_panel.Main()
+    configure_action_window(host)
+    host.show()
+    sys.exit(app.exec_())
+
+
+if __name__ == '__main__':
+    main()

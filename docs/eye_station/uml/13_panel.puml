@@ -1,0 +1,30 @@
+@startuml
+hide empty description
+skinparam shadowing false
+skinparam state {
+  BackgroundColor White
+  BorderColor #64748b
+}
+state "打开新面板" as U0
+U0 : start.bat；读本地元数据；USART1 460800
+state "连接 / 按ID读数" as U1
+U1 : P用于双向诊断；Q id仅回读当前页/监控，不拉完整参数表
+state "校准 / 任务码" as U2
+U2 : 定位源与零点；三轴反馈；像点/姿态；setup_ready/task_valid
+state "选择作业 / 轮次" as U3
+U3 : 按钮写station/batch/cmd=1；每次三件；H停止，复位再重启
+state "跑点副面板" as U4
+U4 : 切控制权、编辑/采点、复制旧点、JSON导入导出
+state "先只跑点再自动作业" as U5
+U5 : 取消auto_work只跑点；确认线路后再开启到站自动作业
+state "实时核对" as U6
+U6 : Case/子步/时间/视觉seq与job/机构反馈/夹爪命令与软件角
+[*] --> U0
+U0 --> U1
+U1 --> U2
+U2 --> U3 : 独立动作
+U2 --> U4 : 导航联调
+U4 --> U5
+U3 --> U6
+U5 --> U6
+@enduml

@@ -1,0 +1,9 @@
+{
+  "note": "Case parameter view only; firmware unchanged; raw-grab lateral coordinate direction remains pending.",
+  "files": {
+    "pid_tuner/action_tuner.py": "da6cbbc485bcd034e99c4c074e1252649029ee3c54d927b3166d8b9bda2cefa4",
+    "pid_tuner/action_tuning_data.py": "4b999ce353446a3602bf12820d4226e7529c75dc6a0ec32b2e4bd015a16d0463",
+    "pid_tuner/case_servo_panel.py": "f47e18db8081fd449cff5bae5d2378668cc19823563cb5b5eebceea949fbaa71"
+  },
+  "test": "test_action_calibration_panel.py passed; all cases/groups, drafts, station2/4 switch; GUI preview checked with Microsoft YaHei"
+}

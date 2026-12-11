@@ -1,0 +1,39 @@
+@startuml
+hide empty description
+skinparam shadowing false
+skinparam state {
+  BackgroundColor White
+  BorderColor #64748b
+}
+state "0x45 启动视觉流程" as L0
+L0 : 原43/45等4字节响应不改；交给视觉，清旧序列，等待21
+state "扫码区 zone1" as L1
+L1 : 旧点1；到站39；扫码点是否必须独立仍待讨论
+state "第一轮原料 zone2" as L2
+L2 : 旧点2；到站39，自动抓取三件
+state "第一轮粗加工 zone3" as L3
+L3 : 旧点3过渡→点4；39后放三件，再自动抓回
+state "第一轮暂存 zone4" as L4
+L4 : 旧点5；39后平放三件；轮次转2
+state "第二轮原料 zone2" as L5
+L5 : 旧点6；39后抓取三件
+state "第二轮粗加工 zone3" as L6
+L6 : 旧点7过渡→点8；39后放三件、抓回
+state "第二轮暂存 zone4" as L7
+L7 : 旧点9；39后示教并码垛三件
+state "返回 zone0" as L8
+L8 : 旧点10过渡→点11；仅终点发39
+state "0x22 搜索" as LS
+LS : 仍是场地dx/dy、time_ds与保留字节；扫码或原料高位小步；完成39
+[*] --> L0
+L0 --> L1 : 21请求
+L1 --> L2 : 21请求
+L2 --> L3 : 作业完整结束后
+L3 --> L4 : 完整结束后
+L4 --> L5
+L5 --> L6
+L6 --> L7
+L7 --> L8
+L1 --> LS : 找码
+L2 --> LS : 找料
+@enduml

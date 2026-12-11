@@ -1,0 +1,25 @@
+{
+  "change": "云台首组有效反馈记为0度，初始化目标及作业角默认-155度。采集模式保持0度。",
+  "files": {
+    "USER/arm_motor.c": {
+      "size": 6898,
+      "sha256": "7bfb93fff9e9857834fa8f29f5956f6865d453024bc7ef7e248ea8cfb62d3e85"
+    },
+    "pid_tuner/action_tuning_data.py": {
+      "size": 41570,
+      "sha256": "f39bd939ecddfd232bfb5440a01a8391b5ebfa9f50a2518458953f18fe9f6b56"
+    },
+    "tests/eye_station/test_arm_startup_c.py": {
+      "size": 5692,
+      "sha256": "8e2a85fc052a7465934be1a23d901a7e0e35d8aed11dfadd93476f589858d4cf"
+    },
+    "OBJ/F407Practice.hex": {
+      "size": 631481,
+      "sha256": "745e7c219c209fcc8c9040cde6b5052a72fcf930cb7d2cf6c9486f6903363319"
+    },
+    "USER/build_yaw_start_minus155.log": {
+      "size": 316,
+      "sha256": "0006a36a630ea3df02cbc116696efe568b52d489794b2d7e83e4aaeb723bc670"
+    }
+  }
+}

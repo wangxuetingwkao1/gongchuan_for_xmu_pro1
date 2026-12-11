@@ -1,0 +1,148 @@
+#include "arm_motor.h"
+#include "coord_tf.h"
+#include "mech_calibration.h"
+#include "rcs.h"
+Motor_Ctrl_Node gimbal_motor;
+PID_Struct gimbal_spd_pid, gimbal_ang_pid;
+
+/* 转子度 / 云台输出度：RM2006内部减速36，电机主动41齿、云台从动69齿。 */
+volatile float arm_yaw_ratio = 36.0f * 69.0f / 41.0f; /* ≈60.585 转子度/输出度 */
+volatile float arm_yaw_dir   = 1.0f; /* 正=逆时针（实车实测） */
+volatile float arm_yaw_min   = -10000.0f; /* 仅采集点动限幅；正常云台不再夹 */
+volatile float arm_yaw_max   =  10000.0f;
+volatile float arm_yaw_now, arm_ext_now, arm_lift_now;
+volatile float arm_yaw_error, arm_ext_error, arm_lift_error;
+volatile uint8_t arm_zeroed, arm_feedback_ok;
+volatile uint8_t arm_ext_zeroed, arm_lift_zeroed;
+volatile float arm_work_yaw = -155.0f; /* 相对上电0位；初始化转到此角，四状态机作业共用。 */
+volatile float arm_ext_zero, arm_lift_zero;
+/* 三轴共用分段PID参数：云台单位为输出deg，伸缩/升降为mm。 */
+volatile float seg_near = 10.0f, seg_mid = 25.0f;
+volatile float seg_near_scale = 0.20f, seg_mid_scale = 0.50f;
+
+/* 连续分段倍率：近段(near_scale) → 中段(mid_scale) → 远段(1.0)线性过渡。 */
+float ArmSegScale(float ae)
+{
+    if (seg_mid <= seg_near)
+        return (ae <= seg_near) ? seg_near_scale : 1.0f;
+    if (ae <= seg_near)
+        return seg_near_scale;
+    if (ae < seg_mid) {
+        float t = (ae - seg_near) / (seg_mid - seg_near);
+        return seg_near_scale + t * (seg_mid_scale - seg_near_scale);
+    }
+    if (ae < 2.0f * seg_mid) {
+        float t = (ae - seg_mid) / seg_mid;
+        return seg_mid_scale + t * (1.0f - seg_mid_scale);
+    }
+    return 1.0f;
+}
+static float yaw_origin;
+static const uint8_t arm_ids[3] = {5, 6, ARM_GIMBAL_CAN_ID};
+
+void ArmMotor_Init(void)
+{
+    gimbal_motor.Motor_Type = RMESC_M2006;
+    MotorNode_Init_C610(CAN_GROUP_1, ARM_GIMBAL_CAN_ID, &gimbal_motor);
+    gimbal_spd_pid = PID_Get_RM2006_Speed_Pid();
+    gimbal_ang_pid = PID_Get_RM3508_Angle_Pid();
+    /* 起调值。速度环电流上限与位置环输出转速上限分别调。 */
+    gimbal_spd_pid.P            = 8.0f;
+    gimbal_spd_pid.I            = 0.1f;
+    gimbal_spd_pid.D            = 0.2f;
+    gimbal_spd_pid.Limit_Output = 8000;
+    gimbal_ang_pid.P            = 12.0f;
+    gimbal_ang_pid.I            = 0.1f;
+    gimbal_ang_pid.D            = 0.5f;
+    gimbal_ang_pid.Limit_Output = 4000;
+    MotorNode_Add_SpeedPid(&gimbal_motor, &gimbal_spd_pid);
+    MotorNode_Add_AnglePid(&gimbal_motor, &gimbal_ang_pid);
+    MotorNode_Add(CAN_GROUP_1, &gimbal_motor);
+    gimbal_motor.Use_Mech_PID = 1;
+}
+
+uint8_t ArmMotor_Ready(void)
+{
+    uint32_t now = RTOS_Get_RealTime_Us();
+    for (uint8_t i = 0; i < 3; i++)
+        if (rm1_rx_count[arm_ids[i]] < 3 || (uint32_t)(now - rm1_rx_us[arm_ids[i]]) > 100000U)
+            return 0;
+    return arm_zeroed && arm_ext_zeroed && arm_lift_zeroed && arm_feedback_ok;
+}
+
+void ArmMotor_Update(void)
+{
+    uint32_t now    = RTOS_Get_RealTime_Us();
+    arm_feedback_ok = 1;
+    for (uint8_t i = 0; i < 3; i++)
+        if (rm1_rx_count[arm_ids[i]] < 3 || (uint32_t)(now - rm1_rx_us[arm_ids[i]]) > 100000U)
+            arm_feedback_ok = 0;
+    /* 各轴首组有效反馈分别记录上电初始位置，不执行机械寻零。 */
+    if (!arm_ext_zeroed && rm1_rx_count[6] >= 3 && (uint32_t)(now - rm1_rx_us[6]) <= 100000U)
+        ArmMotor_SetZero(1);
+    if (!arm_lift_zeroed && rm1_rx_count[5] >= 3 && (uint32_t)(now - rm1_rx_us[5]) <= 100000U)
+        ArmMotor_SetZero(2);
+    if (!arm_zeroed && rm1_rx_count[ARM_GIMBAL_CAN_ID] >= 3 && (uint32_t)(now - rm1_rx_us[ARM_GIMBAL_CAN_ID]) <= 100000U) {
+        /* 云台同样以上电初始位置为0度；不使用PWM软件角。 */
+        yaw_origin = MotorNode_Get_Angle(&gimbal_motor);
+        arm_zeroed = 1;
+        /* 四状态机版上电即到作业角；采集版仍保持0，避免上电自动动云台。 */
+        gimbal_tar = MECH_COLLECTION_ONLY ? 0.0f : arm_work_yaw;
+    }
+    arm_ext_now              = (MotorNode_Get_Angle(&ext_motor) - arm_ext_zero) * ext_k / ext_dir;
+    arm_lift_now             = (MotorNode_Get_Angle(&lift_motor) - arm_lift_zero) * lift_k / lift_dir;
+    arm_yaw_now              = (MotorNode_Get_Angle(&gimbal_motor) - yaw_origin) / arm_yaw_ratio / arm_yaw_dir;
+    gimbal_servo.Servo_angle = arm_yaw_now; /* 兼容原面板名称，值来自实际反馈 */
+    float desired = gimbal_tar;
+    gimbal_motor.Out_Angle = yaw_origin + desired * arm_yaw_ratio * arm_yaw_dir;
+    arm_yaw_error          = desired - arm_yaw_now; /* 用户目标误差，用于显示/到位 */
+    arm_ext_error            = (ext_motor.Out_Angle - arm_ext_zero) * ext_k / ext_dir - arm_ext_now;
+    arm_lift_error           = (lift_motor.Out_Angle - arm_lift_zero) * lift_k / lift_dir - arm_lift_now;
+    float base_p    = gimbal_ang_pid.P;
+    gimbal_ang_pid.P = base_p * ArmSegScale(fabsf(arm_yaw_error));
+    if (arm_zeroed && rm1_rx_count[ARM_GIMBAL_CAN_ID] >= 3 && (uint32_t)(now - rm1_rx_us[ARM_GIMBAL_CAN_ID]) <= 100000U) {
+        if (!MechCal_DriveSpeed(3))
+            MotorNode_Update_Angle(gimbal_motor.Out_Angle, &gimbal_motor);
+    } else
+        MotorNode_Update_Current(0, &gimbal_motor);
+    gimbal_ang_pid.P = base_p;
+}
+
+uint8_t ArmMotor_Settled(void)
+{
+    return ArmMotor_Ready() && fabsf(gimbal_tar - arm_yaw_now) < 0.6f &&
+           fabsf((ext_motor.Out_Angle - arm_ext_zero) * ext_k / ext_dir - arm_ext_now) < 1.5f &&
+           fabsf((lift_motor.Out_Angle - arm_lift_zero) * lift_k / lift_dir - arm_lift_now) < 1.5f &&
+           abs(MotorNode_Get_Speed(&gimbal_motor)) < 80 &&
+           abs(MotorNode_Get_Speed(&ext_motor)) < 80 && abs(MotorNode_Get_Speed(&lift_motor)) < 80;
+}
+void ArmMotor_Hold(void)
+{
+    ext_motor.Out_Angle    = MotorNode_Get_Angle(&ext_motor);
+    lift_motor.Out_Angle   = MotorNode_Get_Angle(&lift_motor);
+    arm_yaw_now            = (MotorNode_Get_Angle(&gimbal_motor) - yaw_origin) / arm_yaw_ratio / arm_yaw_dir;
+    gimbal_tar             = arm_yaw_now;
+    gimbal_motor.Out_Angle = MotorNode_Get_Angle(&gimbal_motor);
+}
+
+void ArmMotor_SetZero(uint8_t axis)
+{
+    if (axis == 1) {
+        arm_ext_zero        = MotorNode_Get_Angle(&ext_motor);
+        ext_motor.Out_Angle = arm_ext_zero;
+        arm_ext_now         = 0;
+        arm_ext_zeroed      = 1;
+    }
+    if (axis == 2) {
+        arm_lift_zero        = MotorNode_Get_Angle(&lift_motor);
+        lift_motor.Out_Angle = arm_lift_zero;
+        arm_lift_now         = 0;
+        arm_lift_zeroed      = 1;
+    }
+    if (axis == 3) {
+        yaw_origin  = MotorNode_Get_Angle(&gimbal_motor);
+        gimbal_tar  = 0;
+        arm_yaw_now = 0;
+        arm_zeroed  = 1;
+    }
+}

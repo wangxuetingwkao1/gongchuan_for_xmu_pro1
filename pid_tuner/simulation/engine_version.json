@@ -1,0 +1,18 @@
+{
+  "source_sha256": "a2a1ce3ea2187003203ba380f696f75039586af1e544d3879e6e33ee23c15576",
+  "sources": [
+    "agv_route_profiles.c",
+    "agv_mission.c",
+    "agv_actions.c",
+    "agv_navigation.c",
+    "action_localization.c",
+    "vision_cmd.c",
+    "vision_comm.c",
+    "coord_tf.c",
+    "agv_observe.c",
+    "mcu_heartbeat.c",
+    "RCS_BaseMove.c"
+  ],
+  "parameters": 398,
+  "executable": "agv_sim_a2a1ce3ea218.exe"
+}

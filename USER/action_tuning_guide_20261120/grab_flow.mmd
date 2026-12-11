@@ -1,0 +1,35 @@
+stateDiagram-v2
+    direction TB
+    [*] --> GrabStart
+    state "等待有效视觉与槽ID" as GrabStart
+    state "Case1 记录原位，准备抓取" as Grab1
+    GrabStart --> Grab1
+    state "Case2 视觉逼近＋全场定位锁0°" as Grab2
+    Grab1 --> Grab2
+    state "Case3 伸出并下降" as Grab3
+    Grab2 --> Grab3
+    state "Case4 等待伸缩与升降到位" as Grab4
+    Grab3 --> Grab4
+    state "Case5 闭爪抓物" as Grab5
+    Grab4 --> Grab5
+    state "Case6 等待闭爪，再开始计时" as Grab6
+    Grab5 --> Grab6
+    state "Case7 闭爪延时后，收回并抬升" as Grab7
+    Grab6 --> Grab7
+    state "Case8 等料盘、收回与抬升，再转云台" as Grab8
+    Grab7 --> Grab8
+    state "Case9 等待云台，再降到料盘放料高度" as Grab9
+    Grab8 --> Grab9
+    state "Case10 等待升降到位" as Grab10
+    Grab9 --> Grab10
+    state "Case11 直接张爪100°，开始计时" as Grab11
+    Grab10 --> Grab11
+    state "Case13 张爪及延时到位，回本轮原位" as Grab13
+    Grab11 --> Grab13
+    state "Case14 等待机构回原位，再回云台" as Grab14
+    Grab13 --> Grab14
+    state "Case15 等待云台，进入公共完成确认" as Grab15
+    Grab14 --> Grab15
+    Grab15 --> GrabTail
+    state "公共完整收尾，再计件" as GrabTail
+    GrabTail --> [*]

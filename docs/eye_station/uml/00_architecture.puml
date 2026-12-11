@@ -1,0 +1,35 @@
+@startuml
+hide empty description
+skinparam shadowing false
+skinparam state {
+  BackgroundColor White
+  BorderColor #64748b
+}
+state "视觉上位机" as nx
+nx : 维护边表、障碍和规划；下发路径，不发送底层速度
+state "USART3协议层" as wire
+wire : vision_comm中断收帧 → 队列 → vision_cmd限额解析
+state "RouteExec路径/粗移调度" as route
+route : 0x21旧路线；0x36新路径；0x22搜索；0x23排队粗移
+state "EyeStation四函数" as eye
+eye : Grab / Place / Back / Stack；一个周期只有一方控制底盘
+state "Loc统一定位" as loc
+loc : Action或G431，互斥USART2；统一Loc_Get位姿
+state "机构执行层" as arm
+arm : CAN1升降5、伸缩6、云台7；夹爪和料盘PWM
+state "USART1调试面板" as ui
+ui : 本地元数据；按ID回读，不请求完整Q表
+state "UART4串口屏" as screen
+screen : 启动按钮沿用原4字节0x45；先准备视觉控制权
+[*] --> nx
+nx --> wire : 观测/路径/请求
+wire --> route : 导航与粗移
+wire --> eye : 31/33/35缓存
+route --> eye : 空闲时运行 / 到站启动
+loc --> route : 位姿
+loc --> eye : 位姿
+eye --> arm : 反馈闭环
+ui --> route : 参数/入口
+ui --> eye : 参数/入口
+screen --> route : 启动
+@enduml

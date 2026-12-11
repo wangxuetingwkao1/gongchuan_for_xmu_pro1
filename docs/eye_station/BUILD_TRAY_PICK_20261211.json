@@ -1,0 +1,52 @@
+{
+  "change": "回盘存料30/147/268；放置、码垛取车盘物料1槽下降后转0，2槽下降前转117，3槽保持268；修正从命令计时eye_tray_ms并检查软件角。",
+  "tests": [
+    "actual C tray ordering and wait, release unchanged; all five stations",
+    "actual C route",
+    "Qt Case calibration panel",
+    "Keil 0 errors 0 warnings"
+  ],
+  "flashed": false,
+  "files": {
+    "USER/agv_actions.c": {
+      "size": 47676,
+      "sha256": "f189e8df0448ef67f3060bc34d229a69a47ee752ba8cf3062d76acb206e759de"
+    },
+    "USER/arm_preset.c": {
+      "size": 5430,
+      "sha256": "1afffaa194f8ffc58d469fa16d9cb64d3b157fe06f7fb8826f90e6a706b48b12"
+    },
+    "USER/eye_params.c": {
+      "size": 9835,
+      "sha256": "75d56122a2b12bfd9733f1d624580be545d1fd952adbdd22088d6c4c4159627d"
+    },
+    "USER/eye_station.h": {
+      "size": 2635,
+      "sha256": "213b19fe18d813d9eee6334f4c0ddfe543356a80e8034b8efa122f37cec6ed7b"
+    },
+    "USER/eye_debug_table.inc": {
+      "size": 25421,
+      "sha256": "c73636056e9621ecdabe84d3c56433c850d725be673646040219ff7acf8517f2"
+    },
+    "pid_tuner/action_tuning_data.py": {
+      "size": 42328,
+      "sha256": "57acdf111df66bd3bf4d4a18638a5abe6294159456df871569c42ef7833e193f"
+    },
+    "tests/eye_station/test_actual_c.py": {
+      "size": 13131,
+      "sha256": "007f50d461ab622154ff68a52b9991973731be7ef1356fc83ea88e3535a20a0a"
+    },
+    "tests/eye_station/test_route_c.py": {
+      "size": 14748,
+      "sha256": "060c343deafe46941f8f757a4763f531e3c4191d689d052459a7f5c2301fef0d"
+    },
+    "OBJ/F407Practice.hex": {
+      "size": 632786,
+      "sha256": "fddc569e24e90625f10622f0359d72cca9990d7224062acc09d3e889940bc3a3"
+    },
+    "USER/build_tray_pick_angles_20261211.log": {
+      "size": 619,
+      "sha256": "2d7d6c80b6860340994c0e308f8cd508f84c8038627ace44c434db65a020bc5b"
+    }
+  }
+}

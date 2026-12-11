@@ -1,0 +1,670 @@
+classDiagram
+  class ParamGroup0["原有兼容表项"] {
+    +U8 mis_next
+    +U8 mis_reset
+    +U8 mis_stop
+    +U8 mis_auto_nav
+    +U8 mis_debug_station
+    +U8 mis_debug_enter
+    +U8 mis_debug_action
+    +U8 mis_debug_slot read_only
+    +U8 mis_debug_start
+    +U8 nav_edit_point
+    +U8 nav_edit_cmd
+    +F32 nav_edit_x
+    +F32 nav_edit_y
+    +F32 nav_edit_yaw
+    +F32 mis_nav_speed
+    +F32 mis_nav_turn_speed
+    +U8 mis_station read_only
+    +U8 mis_batch read_only
+    +U8 mis_phase read_only
+    +U8 mis_zone read_only
+    +U8 mis_allowed read_only
+    +U8 mis_count read_only
+    +U8 mis_wait read_only
+    +U8 mis_pending_station read_only
+    +U8 mis_rx_code read_only
+    +U8 mis_rx_zone read_only
+    +U8 mis_rx_slot read_only
+    +U8 mis_nav_point read_only
+    +U8 mis_nav_running read_only
+    +U8 act_kind read_only
+    +U8 act_slot read_only
+    +U8 act_step read_only
+    +U8 act_wait read_only
+    +U32 mis_rx_count read_only
+    +U32 mis_nav_rx_count read_only
+    +U32 mis_nav_accept_count read_only
+    +U32 mis_duplicate_count read_only
+    +U32 mis_reject_count read_only
+    +U32 mis_tx39_count read_only
+    +U32 mis_vision_age_ms read_only
+    +U32 mis_loc_age_ms read_only
+    +U32 act_done_count read_only
+    +U32 act_tx43_count read_only
+    +U32 vision_rx_queue_drops read_only
+    +F32 mis_rx_x read_only
+    +F32 mis_rx_y read_only
+    +F32 mis_rx_yaw read_only
+    +F32 mis_target_x read_only
+    +F32 mis_target_y read_only
+    +F32 mis_target_yaw read_only
+    +U8 mis_qr_valid read_only
+    +U32 mis_qr_rx_count read_only
+    +U8 dbg_skip_align
+    +U8 test_send_resp
+    +U32 manual_tx39_count read_only
+    +U32 manual_tx43_count read_only
+    +U8 nav_edit_kind
+    +U8 nav_edit_order
+    +U8 nav_edit_ready
+    +U8 nav_edit_result read_only
+    +U32 nav_edit_seq read_only
+    +U8 field_edit_index
+    +U8 field_edit_cmd
+    +U8 field_edit_ready
+    +F32 field_edit_x_min
+    +F32 field_edit_x_max
+    +F32 field_edit_y_min
+    +F32 field_edit_y_max
+    +U8 field_edit_result read_only
+    +U32 field_edit_seq read_only
+    +F32 field_body_length_mm
+    +F32 field_body_width_mm
+    +F32 field_margin_mm
+    +F32 field_edge_margin_mm
+    +F32 field_lookahead_s
+    +U8 field_axes_confirmed
+    +U8 field_guard_enabled
+    +U8 field_fault read_only
+    +U8 field_hit read_only
+    +U8 field_clear_fault
+    +U8 nav_phase read_only
+    +U8 nav_axis read_only
+    +U8 nav_fault read_only
+    +F32 grab_sp_P
+    +F32 grab_sp_I
+    +F32 grab_sp_D
+    +F32 grab_yaw_P
+    +F32 grab_yaw_I
+    +F32 grab_yaw_D
+    +F32 grab_yaw_dead
+    +F32 grab_yaw_max
+    +F32 grab_servo_scale
+    +U32 act_elapsed_ms read_only
+    +U8 mis_debug_grabback
+    +U8 mis_debug_visual_start
+    +U8 field_local_debug read_only
+    +U8 field_reverse_x
+    +U8 field_reverse_y
+    +F32 place_sp_P
+    +F32 place_sp_I
+    +F32 place_sp_D
+    +F32 place_xy_I
+    +F32 place_xy_D
+    +F32 place_yaw_P
+    +F32 place_yaw_I
+    +F32 place_yaw_D
+    +F32 place_yaw_dead
+    +F32 place_yaw_max
+    +F32 place_yaw_limit
+    +F32 place_yaw_dir
+    +F32 back_sp_P
+    +F32 back_sp_I
+    +F32 back_sp_D
+    +F32 back_xy_P
+    +F32 back_xy_I
+    +F32 back_xy_D
+    +F32 back_vmax
+    +F32 back_yaw_P
+    +F32 back_yaw_I
+    +F32 back_yaw_D
+    +F32 back_yaw_max
+    +F32 back_yaw_limit
+    +F32 back_yaw_dir
+    +U32 dbg_rx_bytes read_only
+    +U32 dbg_rx_lines read_only
+    +U32 dbg_rx_drops read_only
+    +U32 dbg_rx_errors read_only
+    +U32 dbg_loop_count read_only
+    +U32 dbg_ping_count read_only
+    +U32 agv_stop_cnt read_only
+    +F32 ext.can_current read_only
+    +F32 lift.can_current read_only
+    +F32 base_rel_dx
+    +F32 base_rel_dy
+    +F32 base_rel_dyaw
+    +F32 base_rel_speed
+    +F32 base_rel_turn_speed
+    +F32 base_rel_timeout_s
+    +U8 base_rel_unmapped
+    +U8 base_rel_cmd
+    +U8 base_rel_state read_only
+    +U8 base_rel_active read_only
+    +F32 base_rel_target_x read_only
+    +F32 base_rel_target_y read_only
+    +F32 base_rel_target_yaw read_only
+    +F32 field_edge_tolerance_mm
+    +U8 mis_skip_vision
+    +U8 mis_search_state read_only
+    +U8 field_limit read_only
+    +U8 nav_simple_version read_only
+    +U8 field_center_mode read_only
+    +F32 nav_yaw_P
+    +F32 nav_yaw_error read_only
+    +U8 field_warn_only
+    +U8 nav_stage read_only
+    +U8 nav_conflict read_only
+    +U8 nav_conflict_hit read_only
+    +F32 nav_command_x read_only
+    +F32 nav_command_y read_only
+    +F32 nav_command_yaw read_only
+    +U8 act_tray_next read_only
+    +U8 dbg_transport_bt04 read_only
+    +U32 dbg_tx_bytes read_only
+    +U32 dbg_tx_skipped read_only
+    +U32 dbg_state_skipped read_only
+    +U32 dbg_event_skipped read_only
+    +U32 dbg_update_us read_only
+    +U32 dbg_update_max_us read_only
+    +U32 dbg_loop_gap_us read_only
+    +U32 dbg_loop_gap_max_us read_only
+    +F32 place_tx
+    +F32 place_ty
+    +U8 mcu_heartbeat_state read_only
+    +U32 mcu_boot_id read_only
+    +U32 mcu_heartbeat_sequence read_only
+    +U8 mcu_boot_error read_only
+    +U32 mcu_heartbeat_tx_count read_only
+    +U32 vision_tx_queue_drops read_only
+    +U8 manual_send_state read_only
+    +U32 manual_tx45_count read_only
+    +F32 grab_gimbal_wait_ms read_only
+    +F32 stack_ext_mm
+    +U8 nav_turn_first
+    +U8 nav_turning read_only
+    +U8 nav_start_area read_only
+    +U8 nav_area_request
+    +U8 nav_area_cmd
+    +U8 nav_area_result read_only
+    +U32 nav_area_seq read_only
+    +U8 nav_start_area_boot read_only
+    +F32 grab_claw_open
+    +F32 grab_claw_close
+    +F32 grab_claw_release
+    +F32 place_claw_open
+    +F32 place_claw_close
+    +F32 place_claw_release
+    +F32 stack_claw_open
+    +F32 stack_claw_close
+    +F32 stack_claw_release
+    +F32 back_claw_open
+    +F32 back_claw_close
+    +F32 back_claw_release
+    +F32 stack_pick_gim
+    +F32 stack_place_gim
+    +F32 back_place_gim
+    +F32 back_home_gim
+    +F32 claw_servo_scale
+  }
+  class ParamGroup1["路线"] {
+    +U8 route_snapshot_version read_only
+    +U8 route_config_estimated read_only
+    +U8 route_cmd
+    +U8 route_owner_request
+    +U8 route_owner_cmd
+    +U8 route_auto_work
+    +U8 route_batch
+    +U8 route_panel_id
+    +U8 route_panel_count
+    +U8 route_owner read_only
+    +U8 route_state read_only
+    +U8 route_stage read_only
+    +U8 route_busy read_only
+    +U8 route_error read_only
+    +U8 route_phase read_only
+    +U8 route_path_id read_only
+    +U8 route_count read_only
+    +U8 route_index read_only
+    +U8 route_node_now read_only
+    +U8 route_node_next read_only
+    +U8 route_station_owned read_only
+    +U8 route_estop read_only
+    +U8 route_panel_node_1
+    +U8 route_panel_node_2
+    +U8 route_panel_node_3
+    +U8 route_panel_node_4
+    +U8 route_panel_node_5
+    +U8 route_panel_node_6
+    +U8 route_panel_node_7
+    +U8 route_panel_node_8
+    +F32 route_speed
+    +F32 route_turn_speed
+    +F32 route_accel
+    +F32 route_node_radius
+    +F32 route_final_dead
+    +F32 route_yaw_dead
+    +F32 route_timeout_s
+    +F32 route_safe_lift
+    +F32 route_park_ext
+    +F32 route_park_yaw
+    +F32 route_target_x read_only
+    +F32 route_target_y read_only
+    +F32 route_target_yaw read_only
+    +U32 route_event_drops read_only
+    +U32 route_rx_us read_only
+    +U8 route_edit_node
+    +U8 route_edit_cmd
+    +U8 route_edit_ready
+    +U8 route_import_point
+    +U8 route_edit_result read_only
+    +F32 route_edit_x
+    +F32 route_edit_y
+    +F32 route_edit_yaw
+    +F32 route_node_1_x read_only
+    +F32 route_node_1_y read_only
+    +F32 route_node_1_yaw read_only
+    +U8 route_node_1_ready read_only
+    +F32 route_node_2_x read_only
+    +F32 route_node_2_y read_only
+    +F32 route_node_2_yaw read_only
+    +U8 route_node_2_ready read_only
+    +F32 route_node_3_x read_only
+    +F32 route_node_3_y read_only
+    +F32 route_node_3_yaw read_only
+    +U8 route_node_3_ready read_only
+    +F32 route_node_4_x read_only
+    +F32 route_node_4_y read_only
+    +F32 route_node_4_yaw read_only
+    +U8 route_node_4_ready read_only
+    +F32 route_node_5_x read_only
+    +F32 route_node_5_y read_only
+    +F32 route_node_5_yaw read_only
+    +U8 route_node_5_ready read_only
+    +F32 route_node_6_x read_only
+    +F32 route_node_6_y read_only
+    +F32 route_node_6_yaw read_only
+    +U8 route_node_6_ready read_only
+    +F32 route_node_7_x read_only
+    +F32 route_node_7_y read_only
+    +F32 route_node_7_yaw read_only
+    +U8 route_node_7_ready read_only
+    +F32 route_node_8_x read_only
+    +F32 route_node_8_y read_only
+    +F32 route_node_8_yaw read_only
+    +U8 route_node_8_ready read_only
+    +F32 route_node_9_x read_only
+    +F32 route_node_9_y read_only
+    +F32 route_node_9_yaw read_only
+    +U8 route_node_9_ready read_only
+    +F32 route_node_10_x read_only
+    +F32 route_node_10_y read_only
+    +F32 route_node_10_yaw read_only
+    +U8 route_node_10_ready read_only
+    +F32 route_node_11_x read_only
+    +F32 route_node_11_y read_only
+    +F32 route_node_11_yaw read_only
+    +U8 route_node_11_ready read_only
+    +F32 route_node_12_x read_only
+    +F32 route_node_12_y read_only
+    +F32 route_node_12_yaw read_only
+    +U8 route_node_12_ready read_only
+    +F32 route_node_13_x read_only
+    +F32 route_node_13_y read_only
+    +F32 route_node_13_yaw read_only
+    +U8 route_node_13_ready read_only
+    +F32 route_node_14_x read_only
+    +F32 route_node_14_y read_only
+    +F32 route_node_14_yaw read_only
+    +U8 route_node_14_ready read_only
+    +F32 route_node_15_x read_only
+    +F32 route_node_15_y read_only
+    +F32 route_node_15_yaw read_only
+    +U8 route_node_15_ready read_only
+    +F32 route_node_16_x read_only
+    +F32 route_node_16_y read_only
+    +F32 route_node_16_yaw read_only
+    +U8 route_node_16_ready read_only
+    +F32 route_node_17_x read_only
+    +F32 route_node_17_y read_only
+    +F32 route_node_17_yaw read_only
+    +U8 route_node_17_ready read_only
+    +F32 route_node_18_x read_only
+    +F32 route_node_18_y read_only
+    +F32 route_node_18_yaw read_only
+    +U8 route_node_18_ready read_only
+  }
+  class ParamGroup2["0x23"] {
+    +U8 ring_shift_id read_only
+    +U8 ring_shift_state read_only
+    +U8 ring_shift_reason read_only
+    +U8 ring_shift_zone read_only
+    +F32 ring_shift_target_x read_only
+    +F32 ring_shift_target_y read_only
+    +F32 ring_shift_target_yaw read_only
+    +F32 ring_shift_speed
+    +F32 ring_shift_vmax
+    +F32 ring_shift_max_mm
+    +F32 ring_shift_dead_mm
+    +U32 ring_shift_queue_ms read_only
+    +U8 ring_shift_reject_id read_only
+    +U8 ring_shift_reject_reason read_only
+    +F32 ring_shift_test_dx
+    +F32 ring_shift_test_dy
+    +U8 ring_shift_test_time
+    +U8 ring_shift_test_id
+    +U8 ring_shift_test_cmd
+    +U32 ring_shift_tx_count read_only
+    +U8 ring_shift_wait_cause read_only
+    +U32 ring_shift_wait_ms read_only
+  }
+  class ParamGroup3["机构"] {
+    +F32 gimbal_servo_scale
+    +F32 gimbal_soft_wait_ms
+    +F32 arm_yaw_now read_only
+    +F32 arm_ext_now read_only
+    +F32 arm_lift_now read_only
+    +U8 arm_feedback_ok read_only
+    +U8 arm_zeroed read_only
+    +F32 arm_yaw_ratio
+    +F32 arm_yaw_dir
+    +F32 arm_yaw_min
+    +F32 arm_yaw_max
+    +F32 gimbal_spd_P
+    +F32 gimbal_spd_I
+    +F32 gimbal_spd_D
+    +F32 gimbal_spd_Limit_Output
+    +F32 gimbal_ang_P
+    +F32 gimbal_ang_I
+    +F32 gimbal_ang_D
+    +F32 gimbal_ang_Limit_Output
+    +F32 ext_spd_P
+    +F32 ext_spd_I
+    +F32 ext_spd_D
+    +F32 ext_spd_Limit_Output
+    +F32 ext_ang_P
+    +F32 ext_ang_I
+    +F32 ext_ang_D
+    +F32 ext_ang_Limit_Output
+    +F32 lift_spd_P
+    +F32 lift_spd_I
+    +F32 lift_spd_D
+    +F32 lift_spd_Limit_Output
+    +F32 lift_ang_P
+    +F32 lift_ang_I
+    +F32 lift_ang_D
+    +F32 lift_ang_Limit_Output
+    +U32 arm_rx_5 read_only
+    +U32 arm_rx_6 read_only
+    +U32 arm_rx_7 read_only
+  }
+  class ParamGroup4["定位"] {
+    +U8 loc_recovery_state read_only
+    +U8 loc_recovery_result read_only
+    +U32 loc_recovery_count read_only
+    +U8 loc_lost_point read_only
+    +U8 loc_lost_phase read_only
+    +U8 loc_lost_axis read_only
+    +U8 loc_lost_stage read_only
+    +U32 loc_gap_ms read_only
+    +F32 loc_lost_x read_only
+    +F32 loc_lost_y read_only
+    +F32 loc_lost_yaw read_only
+    +F32 loc_received_x read_only
+    +F32 loc_received_y read_only
+    +F32 loc_received_yaw read_only
+    +F32 loc_resumed_x read_only
+    +F32 loc_resumed_y read_only
+    +F32 loc_resumed_yaw read_only
+    +U8 loc_recovery_clear
+    +U8 loc_request
+    +U8 loc_zero_cmd
+    +U8 loc_src read_only
+    +U8 loc_valid read_only
+    +U8 loc_zeroed read_only
+    +U8 loc_result read_only
+    +U8 g431_status read_only
+    +U8 g431_rx_format
+    +U32 loc_age_ms read_only
+    +U32 g431_rx_count read_only
+    +U32 g431_bad_frames read_only
+    +F32 zone2_x
+    +F32 zone2_y
+    +F32 zone2_yaw
+    +F32 g431_dir_x
+    +F32 g431_dir_y
+    +F32 g431_yaw_dir
+    +F32 g431_yaw_off
+    +F32 loc_x read_only
+    +F32 loc_y read_only
+    +F32 loc_yaw read_only
+  }
+  class ParamGroup5["入口 / 公共监控"] {
+    +U8 eye_cmd
+    +U8 eye_station
+    +U8 eye_batch
+    +U8 eye_setup_ready
+    +U8 eye_task_valid
+    +U8 eye_active read_only
+    +U8 eye_step read_only
+    +U8 eye_substep read_only
+    +U8 eye_item read_only
+    +U8 eye_done read_only
+    +U8 eye_missing read_only
+    +U8 eye_error read_only
+    +U8 eye_wait read_only
+    +U8 eye_job read_only
+    +U8 eye_slot read_only
+    +U8 eye_label read_only
+    +U8 eye_ring read_only
+    +U8 eye_stable read_only
+    +U8 eye_teach_mask read_only
+    +U32 eye_state_ms read_only
+    +U32 eye_complete_count read_only
+    +U32 eye_rx_count read_only
+    +U32 eye_rx_bad read_only
+    +U32 eye_rx_old read_only
+    +U32 eye_tx26_count read_only
+    +F32 eye_du read_only
+    +F32 eye_dv read_only
+    +F32 eye_timeout_ms
+    +F32 eye_lost_ms
+    +F32 eye_ext_min
+    +F32 eye_ext_max
+    +F32 eye_ext_margin
+    +F32 eye_base_feed_speed
+    +F32 eye_base_hold_speed
+    +F32 eye_base_dead
+    +U8 eye_colors_1_1
+    +U8 eye_rings_1_1
+    +U8 eye_colors_1_2
+    +U8 eye_rings_1_2
+    +U8 eye_colors_1_3
+    +U8 eye_rings_1_3
+    +U8 eye_colors_2_1
+    +U8 eye_rings_2_1
+    +U8 eye_colors_2_2
+    +U8 eye_rings_2_2
+    +U8 eye_colors_2_3
+    +U8 eye_rings_2_3
+    +F32 eye_claw_target read_only
+    +F32 eye_claw_soft read_only
+    +F32 eye_yaw_target_legacy read_only
+    +F32 eye_ext_error read_only
+    +F32 eye_lift_error read_only
+    +F32 eye_yaw_error read_only
+    +F32 eye_obs_u read_only
+    +F32 eye_obs_v read_only
+    +U8 eye_obs_seq read_only
+    +U8 eye_obs_job read_only
+    +U8 eye_obs_flags read_only
+    +F32 eye_disk_v read_only
+    +U32 eye_queue_drops read_only
+  }
+  class ParamGroup6["公共参数"] {
+    +U8 eye_auto_back
+    +U8 eye_second_align
+    +U8 eye_min_frames
+    +F32 eye_open_deg
+    +F32 eye_close_deg
+    +F32 eye_release_deg
+    +F32 eye_claw_close_ms
+    +F32 eye_claw_open_ms
+    +F32 eye_frame_ms
+    +F32 eye_circle_stop_v
+    +F32 eye_circle_mm_px
+    +F32 eye_circle_margin
+    +F32 eye_teach_drift
+  }
+  class ParamGroup7["盘槽 / 示教"] {
+    +F32 eye_tray_ms
+    +F32 eye_tray_1_yaw
+    +F32 eye_taught_1_yaw read_only
+    +F32 eye_tray_1_ext
+    +F32 eye_taught_1_ext read_only
+    +F32 eye_tray_1_lift
+    +F32 eye_taught_1_lift read_only
+    +F32 eye_tray_2_yaw
+    +F32 eye_taught_2_yaw read_only
+    +F32 eye_tray_2_ext
+    +F32 eye_taught_2_ext read_only
+    +F32 eye_tray_2_lift
+    +F32 eye_taught_2_lift read_only
+    +F32 eye_tray_3_yaw
+    +F32 eye_taught_3_yaw read_only
+    +F32 eye_tray_3_ext
+    +F32 eye_taught_3_ext read_only
+    +F32 eye_tray_3_lift
+    +F32 eye_taught_3_lift read_only
+    +F32 eye_tray_target read_only
+    +F32 eye_tray_soft read_only
+  }
+  class ParamGroup8["抓取"] {
+    +F32 eye_grab_lateral_max
+    +F32 eye_grab_back_max
+    +F32 eye_grab_forward_max
+    +F32 eye_grab_observe_lift
+    +F32 eye_grab_approach_lift
+    +F32 eye_grab_contact_lift
+    +F32 eye_grab_safe_lift
+    +F32 eye_grab_observe_ext
+    +F32 eye_grab_target_u
+    +F32 eye_grab_target_v
+    +F32 eye_grab_contact_u
+    +F32 eye_grab_contact_v
+    +F32 eye_grab_window_u
+    +F32 eye_grab_window_v
+    +F32 eye_grab_gain_u
+    +F32 eye_grab_gain_v
+    +F32 eye_grab_max_step_mm
+  }
+  class ParamGroup9["精定位"] {
+    +F32 eye_align_x
+    +F32 eye_align_y
+    +F32 eye_align_dead
+    +F32 eye_align_yaw_dead
+    +F32 eye_align_gain
+    +F32 eye_align_yaw_gain
+  }
+  class ParamGroup10["预留未读"] {
+    +F32 eye_grab_max_step_deg
+    +F32 eye_grab_ring_yaw_1
+    +F32 eye_grab_ring_ext_1
+    +F32 eye_grab_ring_yaw_2
+    +F32 eye_grab_ring_ext_2
+    +F32 eye_grab_ring_yaw_3
+    +F32 eye_grab_ring_ext_3
+    +F32 eye_place_target_u
+    +F32 eye_place_target_v
+    +F32 eye_place_contact_u
+    +F32 eye_place_contact_v
+    +F32 eye_place_window_u
+    +F32 eye_place_window_v
+    +F32 eye_place_gain_u
+    +F32 eye_place_gain_v
+    +F32 eye_place_max_step_mm
+    +F32 eye_place_max_step_deg
+    +F32 eye_temp_target_u
+    +F32 eye_temp_target_v
+    +F32 eye_temp_contact_u
+    +F32 eye_temp_contact_v
+    +F32 eye_temp_window_u
+    +F32 eye_temp_window_v
+    +F32 eye_temp_gain_u
+    +F32 eye_temp_gain_v
+    +F32 eye_temp_max_step_mm
+    +F32 eye_temp_max_step_deg
+    +F32 eye_back_observe_lift
+    +F32 eye_back_observe_ext
+    +F32 eye_stack_observe_lift
+  }
+  class ParamGroup11["放置"] {
+    +F32 eye_place_observe_lift
+    +F32 eye_place_approach_lift
+    +F32 eye_place_contact_lift
+    +F32 eye_place_safe_lift
+    +F32 eye_place_observe_ext
+    +F32 eye_place_ring_yaw_1
+    +F32 eye_place_ring_ext_1
+    +F32 eye_place_ring_yaw_2
+    +F32 eye_place_ring_ext_2
+    +F32 eye_place_ring_yaw_3
+    +F32 eye_place_ring_ext_3
+  }
+  class ParamGroup12["暂存平放"] {
+    +F32 eye_temp_observe_lift
+    +F32 eye_temp_approach_lift
+    +F32 eye_temp_contact_lift
+    +F32 eye_temp_safe_lift
+    +F32 eye_temp_observe_ext
+    +F32 eye_temp_ring_yaw_1
+    +F32 eye_temp_ring_ext_1
+    +F32 eye_temp_ring_yaw_2
+    +F32 eye_temp_ring_ext_2
+    +F32 eye_temp_ring_yaw_3
+    +F32 eye_temp_ring_ext_3
+  }
+  class ParamGroup13["抓回"] {
+    +F32 eye_back_approach_lift
+    +F32 eye_back_contact_lift
+    +F32 eye_back_safe_lift
+    +F32 eye_back_target_u
+    +F32 eye_back_target_v
+    +F32 eye_back_contact_u
+    +F32 eye_back_contact_v
+    +F32 eye_back_window_u
+    +F32 eye_back_window_v
+    +F32 eye_back_gain_u
+    +F32 eye_back_gain_v
+    +F32 eye_back_max_step_mm
+    +F32 eye_back_max_step_deg
+    +F32 eye_back_ring_yaw_1
+    +F32 eye_back_ring_ext_1
+    +F32 eye_back_ring_yaw_2
+    +F32 eye_back_ring_ext_2
+    +F32 eye_back_ring_yaw_3
+    +F32 eye_back_ring_ext_3
+  }
+  class ParamGroup14["码垛"] {
+    +F32 eye_stack_approach_lift
+    +F32 eye_stack_contact_lift
+    +F32 eye_stack_safe_lift
+    +F32 eye_stack_observe_ext
+    +F32 eye_stack_target_u
+    +F32 eye_stack_target_v
+    +F32 eye_stack_contact_u
+    +F32 eye_stack_contact_v
+    +F32 eye_stack_window_u
+    +F32 eye_stack_window_v
+    +F32 eye_stack_gain_u
+    +F32 eye_stack_gain_v
+    +F32 eye_stack_max_step_mm
+    +F32 eye_stack_max_step_deg
+    +F32 eye_stack_ring_yaw_1
+    +F32 eye_stack_ring_ext_1
+    +F32 eye_stack_ring_yaw_2
+    +F32 eye_stack_ring_ext_2
+    +F32 eye_stack_ring_yaw_3
+    +F32 eye_stack_ring_ext_3
+  }

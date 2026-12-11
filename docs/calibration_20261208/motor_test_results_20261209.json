@@ -1,0 +1,36 @@
+{
+  "version": "CAL16 v1.2",
+  "tests": [
+    {
+      "name": "test_calibration_c.py",
+      "exit_code": 0,
+      "output": "PASS actual C: mm conversion, bounds, feedback settling, H/rearm, timeout latching, actual current, 16B metric35, station/job gating, missing/stale frames, speed bypass/deadline, four-wheel isolation and loss stop"
+    },
+    {
+      "name": "test_arm_startup_c.py",
+      "exit_code": 0,
+      "output": "PASS actual arm/Mech_Update: 41:69 ratio, independent first-feedback zeros, no auto rezero after dropout, relative travel, hold, unselected-axis targets unchanged"
+    },
+    {
+      "name": "test_wire_c.py",
+      "exit_code": 0,
+      "output": "PASS: legacy21/22/23/31/33/43/45 formats, FF inside payload, XOR failure, exact four-byte39/40/43/45, unchanged24 framing, additive35/36"
+    },
+    {
+      "name": "test_business35_c.py",
+      "exit_code": 0,
+      "output": "PASS actual VisCmd: deleted38 ignored before keepalive/dispatch, 16B35 passed intact, legacy14B31/33 preserve slot and coordinates"
+    },
+    {
+      "name": "test_coord_calibration_c.py",
+      "exit_code": 0,
+      "output": "PASS actual coord_tf: fixed camera/grip offset, no double rack compensation, down-positive lift, measured work-yaw reference"
+    },
+    {
+      "name": "test_calibration_panel.py",
+      "exit_code": 0,
+      "output": "PASS panel: real Tk construction, bounded log, fragmented ASCII RX, no motion/full-table on connect, CSV actual current + blank unsupported temperature, per-trial summary"
+    }
+  ],
+  "note": "Panel test additionally rerun after adding the wheel RPM limit editor; passed."
+}

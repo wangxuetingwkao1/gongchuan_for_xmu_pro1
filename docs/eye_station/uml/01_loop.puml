@@ -1,0 +1,31 @@
+@startuml
+hide empty description
+skinparam shadowing false
+skinparam state {
+  BackgroundColor White
+  BorderColor #64748b
+}
+state "应用底盘PID / 启停区配置" as l1
+l1 : AgvAction_ApplyBasePid；AgvRouteProfiles_Update
+state "刷新定位和视觉" as l2
+l2 : Loc_Update；每周期最多解析8帧；处理串口屏按钮
+state "机构闭环与调试链路" as l3
+l3 : Mech_Update先发送上周期目标；DbgLink_Update处理本轮输入
+state "RouteExec_Update" as l4
+l4 : 发布28/2A/2B、地图编辑、停机、粗移、路径执行
+state "本周期是否占用底盘?" as l5
+l5 : 路径/搜索/运行粗移占用；粗移仅排队时让机构继续收尾
+state "EyeStation_Update" as l6
+l6 : 仅上一步返回0才调用；解析eye_cmd并执行当前Case
+state "回传与等待" as l7
+l7 : 0x29状态、观察记录、原0x25心跳；delay_ms(5)
+[*] --> l1
+l1 --> l2
+l2 --> l3
+l3 --> l4
+l4 --> l5
+l5 --> l6 : 未占用
+l5 --> l7 : 占用：跳过Eye
+l6 --> l7
+l7 --> l1 : 下一周期
+@enduml

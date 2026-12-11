@@ -1,0 +1,35 @@
+stateDiagram-v2
+    direction TB
+    [*] --> BackStart
+    state "等待有效视觉与槽ID" as BackStart
+    state "Case1 准备抓回：张爪20°" as Back1
+    BackStart --> Back1
+    state "Case2 视觉逼近待抓回物块" as Back2
+    Back1 --> Back2
+    state "Case3 伸出并下降" as Back3
+    Back2 --> Back3
+    state "Case4 等待伸缩与升降到位" as Back4
+    Back3 --> Back4
+    state "Case5 闭爪抓回物块" as Back5
+    Back4 --> Back5
+    state "Case6 等待闭爪，再开始计时" as Back6
+    Back5 --> Back6
+    state "Case7 闭爪延时后，收回并抬升" as Back7
+    Back6 --> Back7
+    state "Case8 等料盘、收回与抬升，再转云台" as Back8
+    Back7 --> Back8
+    state "Case9 等待云台，再降到料盘放料高度" as Back9
+    Back8 --> Back9
+    state "Case10 等待升降，直接跳到Case12" as Back10
+    Back9 --> Back10
+    state "Case12 确认夹爪后直接张100°，开始计时" as Back12
+    Back10 --> Back12
+    state "Case13 张爪及延时到位，回绝对0" as Back13
+    Back12 --> Back13
+    state "Case14 立即让云台回位，动作并行" as Back14
+    Back13 --> Back14
+    state "Case15 云台到位先发43，再等公共收尾" as Back15
+    Back14 --> Back15
+    Back15 --> BackTail
+    state "公共完整收尾，再计件" as BackTail
+    BackTail --> [*]

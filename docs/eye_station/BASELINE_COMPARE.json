@@ -1,0 +1,71 @@
+{
+  "mother": "C:\\Users\\16844\\Desktop\\agv_stm32_v1.0_0x42grab",
+  "date": "2026-12-07",
+  "modified_existing_files": [
+    {
+      "path": "USER/action_localization.c",
+      "mother_sha256": "f4fabc0d371b9f5c585d034c5a99e0d4ca5443a7e0a1542012c21f6ea5dbcaf7",
+      "new_sha256": "88e807f6f3ab3b0f6353ccc722d29aa23a5e558fa1fbe068846b0cd195f83157"
+    },
+    {
+      "path": "USER/agv_mission.c",
+      "mother_sha256": "5920da19a784a2097e8324f34e8fec24ea1072bdca4bda43052668bdff3a0d21",
+      "new_sha256": "93e18a2f4000ac847d5382c859dd89ab703009f55ffc22f04dbdb62c7d0887a7"
+    },
+    {
+      "path": "USER/agv_navigation.c",
+      "mother_sha256": "ceb9b8d6c9a9536d07aa631f7453404f2331d2f8b87cb9c2662c19a1e8f419e4",
+      "new_sha256": "7ecbf0f4b25496cd1082c372a0a29f77fe82f237ef388971a16c5bd1d192b10d"
+    },
+    {
+      "path": "USER/dbg_link.c",
+      "mother_sha256": "31d536e33b0b8c772a588f5de144fbbf841135f4b5e141402c3485fe1f0a18af",
+      "new_sha256": "789f018396f08da78ff2d5bed580e17727d374d4c704686ef1ed62b7dd93b171"
+    },
+    {
+      "path": "USER/F407Practice.uvprojx",
+      "mother_sha256": "40dc452f30800cdf22adf21df471d37b762b9b344a39e2b995280e54caa821dd",
+      "new_sha256": "bff57064be579c6b439426fb092982c663e1bcce43860cf4d3cb6f37fe35e61c"
+    },
+    {
+      "path": "USER/mechanism_control.c",
+      "mother_sha256": "d0b8e071da813a1d8f10c1b6c000dd35dc188085f06b63223cf2a26ceca2b56b",
+      "new_sha256": "22b9e877b1298966ed56a2997e36248c2e9568b298445a28e021c1be94c9c65a"
+    },
+    {
+      "path": "USER/UpctrlTask.c",
+      "mother_sha256": "aad7773f077325afd59706c64556c983886ac9b763d0008cc5e3ed966286d018",
+      "new_sha256": "a76a7aa5f38d849e4452420ffa56743d1d8a1e360c8d019808bf134142ed908b"
+    },
+    {
+      "path": "USER/vision_cmd.c",
+      "mother_sha256": "a96f09ca79e9b4816b15b9a4dec39e2c1a644ef0d49e7795ba2b4e92bcf219fc",
+      "new_sha256": "2e99b3f2cd8a43e16e9d3182dc34942ba6e543d6bf090f889d21bafd70ab4aba"
+    },
+    {
+      "path": "USER/vision_comm.c",
+      "mother_sha256": "838d6e2d5d8b8e930a9e3c527ac56729bf2cabeaf315831e46580ebe89c96f5f",
+      "new_sha256": "64809a1c1f9fa7bb06d26d8446ba9f8a7bd54d3ff5a8e789fc39831795d84b22"
+    },
+    {
+      "path": "USER/vision_comm.h",
+      "mother_sha256": "ecb62ad7f833afd35729d32632e6c36d4643be2b205cee4b081bde57e3cf3114",
+      "new_sha256": "0331d7099a6cbdfe675191f4f98cd67a195b22768fa647dc94d5b84a1b13c983"
+    },
+    {
+      "path": "RCSLIB/G431_GPS.c",
+      "mother_sha256": "112278c5b902c14f6a693999899136e2c9ca61bff366934a0ab202cbfebf82a3",
+      "new_sha256": "df2c5bed6251a93853993e4a498ad9d49dcee08818cff9a99e0298805d1934ae"
+    },
+    {
+      "path": "RCSLIB/G431_GPS.h",
+      "mother_sha256": "42d37ca312c15c6795d086346336ea1d3465d0b436d0535f0d494e6e875d5250",
+      "new_sha256": "9fea7e8dd660336c00627c78b731805c45c60e75f0be9249cdadcae6f2ce47b9"
+    },
+    {
+      "path": "RCSLIB/RCS_MOTOR.c",
+      "mother_sha256": "eca9705eb13a07adfda8457834846e82eebd542a0895e1d73cfb39661a765941",
+      "new_sha256": "6cd4996a70112607ce4596573bbe2efa308bb2440f0cfcb17273fe8dc1487b25"
+    }
+  ]
+}

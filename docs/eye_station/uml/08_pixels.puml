@@ -1,0 +1,32 @@
+@startuml
+hide empty description
+skinparam shadowing false
+skinparam state {
+  BackgroundColor White
+  BorderColor #64748b
+}
+state "完整14B帧校验" as V0
+V0 : 39 35 +10载荷+XOR+FF；相同图像可有物块和圆心两种帧
+state "job / type / label匹配" as V1
+V1 : 当前站已运行；物块匹配当前任务；圆心单独分流
+state "seq与可见性" as V2
+V2 : 各流独立去重；差值1~127；visible且未截边/未歧义；年龄≤frame_ms
+state "计算高度对应爪心" as V3
+V3 : f=clamp((lift-approach)/(contact-approach),0,1)
+state "计算du / dv" as V4
+V4 : 目标像点按target→contact插值，再减当前u/v
+state "每新帧修正一次" as V5
+V5 : 抓取：底盘横向+伸缩；抓回/示教：云台横向+伸缩
+state "新帧窗口累计" as V6
+V6 : du/dv都在窗口才累计；主循环重复同一帧不增加
+state "不可用或丢失" as VL
+VL : 不拿旧坐标追目标；抓取短丢停车保持、长丢回高位
+[*] --> V0
+V0 --> V1 : 校验通过
+V1 --> V2 : 任务匹配
+V2 --> V3 : 有效可见
+V3 --> V4
+V4 --> V5
+V5 --> V6
+V2 --> VL : 重复/旧/无效
+@enduml

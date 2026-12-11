@@ -1,0 +1,41 @@
+@startuml
+hide empty description
+skinparam shadowing false
+skinparam state {
+  BackgroundColor White
+  BorderColor #64748b
+}
+state "B0 粗到当前环" as B0
+B0 : ring_yaw/ext和approach_lift；安全转移到位后张爪
+state "B1 横向正对" as B1
+B1 : type3目标颜色；gain_u×du修云台，每新帧限max_step_deg
+state "B2 径向对准" as B2
+B2 : gain_v×dv修伸缩；限max_step_mm与ext_min/max
+state "B3 两轴复核" as B3
+B3 : 横向出窗回B1，纵向出窗回B2；新帧稳定且机构静稳
+state "B4 仅Z下探 / 闭爪 / 抬起" as B4
+B4 : 锁已对准云台伸缩；实际接触到位才闭爪；等待后抬净空
+state "B5 公共流程放回槽" as B5
+B5 : 抬起、收缩、转云台、伸降到位、张爪等待、抬起
+state "B6 完成 / 下一件" as B6
+B6 : 成功发一次43；未满3件回B0
+state "欠件分支" as BM
+BM : B0~3超时且空爪：记missing位，跳件，不伪造43
+state "本站结束" as BDONE
+BDONE : 三件处理完成；退出本站，交回调度控制
+[*] --> B0
+B0 --> B1 : 到位
+B1 --> B2 : u在窗
+B2 --> B3 : v在窗
+B3 --> B1 : u出窗
+B3 --> B2 : v出窗
+B3 --> B4 : 连续新帧+三轴静稳
+B4 --> B5 : 闭爪等待+抬起
+B5 --> B6 : 放回完成
+B6 --> B0 : 下一件
+B3 --> BM : 找料超时
+BM --> B0 : 下一件
+B6 --> BDONE : 第三件完成
+BM --> BDONE : 第三件欠件
+BDONE --> [*]
+@enduml

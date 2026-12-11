@@ -1,0 +1,30 @@
+{
+  "tests": [
+    {
+      "name": "wire",
+      "exit_code": 0,
+      "output": "PASS: legacy21/22/23/31/33/43/45 formats, FF inside payload, XOR failure, exact four-byte39/40/43/45, unchanged24 framing, additive35/36"
+    },
+    {
+      "name": "business",
+      "exit_code": 0,
+      "output": "PASS actual VisCmd: deleted38 ignored before keepalive/dispatch, 16B35 passed intact, legacy14B31/33 preserve slot and coordinates"
+    },
+    {
+      "name": "calibration",
+      "exit_code": 0,
+      "output": "PASS actual C: mm conversion, bounds, feedback settling, H/rearm, timeout latching, actual current, 16B metric35, station/job gating, missing/stale frames"
+    },
+    {
+      "name": "coordinates",
+      "exit_code": 0,
+      "output": "PASS actual coord_tf: fixed camera/grip offset, no double rack compensation, down-positive lift, measured work-yaw reference"
+    },
+    {
+      "name": "panel",
+      "exit_code": 0,
+      "output": "PASS panel: real Tk construction, bounded log, fragmented ASCII RX, no motion/full-table on connect, CSV actual current + blank unsupported temperature, per-trial summary"
+    }
+  ],
+  "note": "Coordinate-transform regression was additionally rerun after matching the supplied initial camera matrix; passed. No hardware port was opened by these tests."
+}

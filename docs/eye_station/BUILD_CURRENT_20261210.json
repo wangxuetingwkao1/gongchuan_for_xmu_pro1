@@ -1,0 +1,61 @@
+{
+  "USER/eye_station.c": {
+    "sha256": "4bb3a46fae366dcc700cc6ab4a76dd34d978af2865ec4490c574f3e2c7520201",
+    "size": 37949
+  },
+  "USER/eye_station.h": {
+    "sha256": "81c210e4b0a2837e7b003c5dbd9544db75cb4e338c2b5e5be9e47d84aa9186cb",
+    "size": 2572
+  },
+  "USER/eye_params.c": {
+    "sha256": "568f2e14f5b807f78bf5728db7f02a58c1c8904b8d7d6bc82cea90ba7bc948e8",
+    "size": 9602
+  },
+  "USER/eye_link.c": {
+    "sha256": "98d9e4d94e54c026b94c27cc5bc6433e23b0ab906e604e7b867b481635c51421",
+    "size": 4666
+  },
+  "USER/eye_link.h": {
+    "sha256": "c3d477f24f1a5d5abf7c635efefbbb8b9067c014440d7d759a25a539b0f1f162",
+    "size": 910
+  },
+  "USER/eye_debug_table.inc": {
+    "sha256": "4aa931fd8501738988c2e1aa508a26ab4ae89c296522274daa7d79553f8d06cb",
+    "size": 25191
+  },
+  "USER/route_exec.c": {
+    "sha256": "34ff2f93e22139f8129befe294026c847353d99239b65ff52477387650d6ed5a",
+    "size": 31884
+  },
+  "pid_tuner/action_tuner.py": {
+    "sha256": "56103e761e514be9f8b32c3300ff7de7ccd2c59bbc63903a007a3690514504f9",
+    "size": 68389
+  },
+  "pid_tuner/action_tuning_data.py": {
+    "sha256": "87e4bab09742eeeea2057baa8079e85b2408dd945a22e8f38d2009962ed418f6",
+    "size": 33986
+  },
+  "pid_tuner/case_servo_panel.py": {
+    "sha256": "ca0cc5536833688a12a9f3d05864dc6160a5733c96a8b76f722a2e9b2e26f706",
+    "size": 6456
+  },
+  "pid_tuner/agv_observe_panel.py": {
+    "sha256": "e2595a4fcaa40c1b4109804665ca4b854211310476a6c9bc9f4dbf2ae3cb5ce5",
+    "size": 22154
+  },
+  "OBJ/F407Practice.hex": {
+    "sha256": "722dd69ac608d9103eefbea2af74cadb68e8642a77e70da77232c00df9982aac",
+    "size": 631481
+  },
+  "validation": {
+    "keil": "0 errors / 0 warnings; build_stations_protocol_20261210.log",
+    "actual_c_station": "passed",
+    "actual_c_route": "passed",
+    "actual_c_wire": "passed",
+    "actual_c_dispatch": "passed",
+    "qt_observe": "7 tests passed",
+    "qt_calibration": "all pages/groups/cases passed",
+    "flashed": false,
+    "vehicle_tested": false
+  }
+}

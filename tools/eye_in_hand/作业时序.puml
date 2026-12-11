@@ -1,0 +1,41 @@
+@startuml
+skinparam defaultFontName Microsoft YaHei
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam sequenceMessageAlign center
+title 眼在手上 · 一件物料的观测、到位与收尾（拟议接口）
+participant "NX\n腕部相机" as NX
+participant "STM32\n四个状态机" as STM
+participant "底盘、云台、伸缩、升降\n实测反馈" as AX
+participant "夹爪、料盘\nPWM" as PWM
+STM -> NX: 进入本站与本件，给出顺序、工位、车槽
+STM -> PWM: 净空时预转料盘
+opt 放置或码垛：完成本区观察后先从车槽取物
+ STM -> AX: 到本件车槽的取料位，等三轴实测停稳
+ STM -> PWM: 闭爪并计时
+ STM -> AX: 提升到净空，转向工位观察姿态
+end
+loop 寻找或精对准
+ NX -> STM: 带曝光时间、目标身份的观测或丢失
+ STM -> STM: 对时、换算爪心误差
+ alt 目标可靠且可达
+  STM -> AX: 分配同一个水平修正量给底盘和机构
+  AX --> STM: 位姿、速度、反馈年龄
+ else 丢失、过期或身份不符
+  STM -> AX: 退出追踪速度，按阶段重新观察
+ end
+end
+STM -> AX: 制动并稳住水平轴，再到接触高度
+AX --> STM: 反馈新鲜、误差及速度合格
+alt 取料
+ STM -> PWM: 闭爪，保持到标定时间
+ STM -> AX: 提升到净空；转到本件车槽、下降并停稳
+ STM -> PWM: 张爪入槽，等待放料结束
+else 放料
+ STM -> PWM: 张爪，等待放料结束
+end
+STM -> NX: 本件完成，凭本件编号去重
+STM -> AX: 收回到转移净空位
+AX --> STM: 机构退出完成
+STM -> NX: 允许下一次运动
+@enduml

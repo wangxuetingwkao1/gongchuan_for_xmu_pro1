@@ -1,0 +1,34 @@
+@startuml
+!pragma layout smetana
+skinparam defaultFontName Microsoft YaHei
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam stateBackgroundColor #F0F8F7
+skinparam stateBorderColor #34635E
+hide empty description
+title 两轮搬运 · 站点与动作
+[*] --> 扫码
+扫码 : 读取两批颜色顺序与工位映射
+扫码 --> 原料 : 进入本批
+原料 : 抓取 ×3，每件存入车槽
+原料 --> 过渡点 : 三件均上车、机构收妥
+过渡点 --> 粗加工 : 使用所选启停区的路线
+state 粗加工 {
+  [*] --> 工位建图
+  工位建图 --> 粗加工放置
+  粗加工放置 : 按任务工位放三件，每件后复测
+  粗加工放置 --> 抓回 : 三件放完
+  抓回 : 按序对准实际物块，每件回车槽
+}
+粗加工 --> 暂存 : 三件均上车、机构收妥
+state 暂存 {
+  [*] --> 选择层次
+  选择层次 --> 平放 : 第一批
+  选择层次 --> 码垛 : 第二批
+  平放 : 三个工位，记底层颜色与位置
+  码垛 : 三次复测同色下层顶面
+}
+暂存 --> 原料 : 第一批完成
+暂存 --> 返回启停区 : 第二批完成
+返回启停区 --> [*]
+@enduml

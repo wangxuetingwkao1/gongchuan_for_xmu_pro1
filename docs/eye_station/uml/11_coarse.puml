@@ -1,0 +1,37 @@
+@startuml
+hide empty description
+skinparam shadowing false
+skinparam state {
+  BackgroundColor White
+  BorderColor #64748b
+}
+state "接收原0x23" as C0
+C0 : 场地dx/dy int16、time_ds、request_id；字段全部不改
+state "合法性 / 幂等" as C1
+C1 : 粗加工只Y，暂存只X；同id重发状态，不叠加位移
+state "24 WAIT_TAIL=1" as C2
+C2 : 允许在取放主体忙时登记一条；继续原动作，等待空爪窗口
+state "空爪收纳与定位等待" as C3
+C3 : 无holding/preset；允许的等待Case；抬净空、收缩、保持云台
+state "锁定一次场地目标" as C4
+C4 : target=开始时LocXY+dx/dy；按time_ds算速并受vmax限制
+state "24 RUNNING=2" as C5
+C5 : 本周期只粗移占底盘；站内状态机暂停，不覆盖速度
+state "连续新定位确认" as C6
+C6 : 误差≤dead、yaw达标、≥3新帧且保持100ms
+state "24 DONE=3 / 重入视觉" as C7
+C7 : 停车；刷新home、清示教和旧缓存、换job，从本件Case0恢复
+state "其他终态" as CX
+CX : 4拒绝/5执行失败/6取消；换站或作业结束不执行残留请求
+[*] --> C0
+C0 --> C1
+C1 --> C2 : 接受
+C1 --> CX : 非法/冲突
+C2 --> C3 : 空爪窗口
+C3 --> C4 : 机构就绪+新定位
+C4 --> C5 : 锁目标
+C5 --> C6 : 进入死区
+C6 --> C7 : 确认完成
+C2 --> CX : 换站/停止
+C5 --> CX : 定位失效/超时
+@enduml

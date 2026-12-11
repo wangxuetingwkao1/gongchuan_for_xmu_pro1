@@ -1,0 +1,3607 @@
+{
+  "date": "2026-11-20",
+  "actual_root": "C:\\Users\\16844\\Desktop\\agv_stm32_v1.0_0x42grab",
+  "source_sha256": {
+    "USER/agv_actions.c": "2665fe35a51f2acb8c77fe7454e029fb1bb7f6984485228779c31b4b095235da",
+    "USER/action_localization.c": "c5cf4f2fceefadd75ee6e82f368a00ec6919e9b28061aee7b10c37b8e0b819b4",
+    "USER/UpctrlTask.c": "560d06d196ad0c87cc8f54e99bbf2bfb0edad9f00bb050a219afff398a6f2490",
+    "USER/mechanism_control.c": "18f0aee0e6e19ffa7237202e80b66e06ee4d34c10785a987f118a65a7893437d",
+    "USER/coord_tf.c": "f986a857efe810b1622f0371fbd6fbf700fd4be3e9bea041e33267d092331332",
+    "USER/agv_mission.c": "514649bda4cdaf419643fdbe47d8fe384d7fe5d80f2175876c7f0f4a6f733c64",
+    "USER/dbg_link.c": "79c082eb5d2e6658827bd00363a6ab600caf440b92f68941afcdf44ab59e52fc",
+    "pid_tuner/action_tuner.py": "6f00147c3f04a2a8f3dd3b97b748266b7cdc2ada4bac6f42fa8be6e11694f801",
+    "pid_tuner/action_tuning_data.py": "0ba3b940e93a700a397aa7f4922755bb607819a67603266fd6d164ee4e792f58",
+    "pid_tuner/agv_tuning_panel.py": "be7533c96b8269b6a998af5c3b045ca47c82e3ff8e839c707a6195f34af9b137"
+  },
+  "kinds": {
+    "1": {
+      "key": "grab",
+      "name": "抓取",
+      "code": "0x33",
+      "func": "Grab",
+      "steps": [
+        {
+          "step": 1,
+          "title": "记录原位，准备抓取",
+          "body": [
+            "记录伸缩、升降当前转子角",
+            "夹爪张至40°"
+          ],
+          "params": [],
+          "note": "原位只读：grab_ext_origin / grab_lift_origin"
+        },
+        {
+          "step": 2,
+          "title": "视觉逼近＋全场定位锁0°",
+          "body": [
+            "0x33坐标对准相机目标，槽号须与本件一致",
+            "XY及全场定位航向到位，累计连续新帧"
+          ],
+          "params": [
+            "servo_target_x",
+            "servo_target_y",
+            "servo_dead",
+            "servo_stable"
+          ],
+          "note": "完整XY、轮速及航向参数见②；抓取不采用视觉yaw"
+        },
+        {
+          "step": 3,
+          "title": "伸出并下降",
+          "body": [
+            "相对伸出grab_ext_mm",
+            "同时相对下降grab_down_mm"
+          ],
+          "params": [
+            "grab_ext_mm",
+            "grab_down_mm"
+          ],
+          "note": ""
+        },
+        {
+          "step": 4,
+          "title": "等待伸缩与升降到位",
+          "body": [
+            "两路转子角误差都小于dbg_err"
+          ],
+          "params": [
+            "dbg_err"
+          ],
+          "note": ""
+        },
+        {
+          "step": 5,
+          "title": "闭爪抓物",
+          "body": [
+            "夹爪目标0°，转到Case6等闭爪"
+          ],
+          "params": [],
+          "note": "夹爪角为代码常量，不是本页可调参数"
+        },
+        {
+          "step": 6,
+          "title": "等待闭爪，再开始计时",
+          "body": [
+            "软件夹爪角到位后记录延时起点"
+          ],
+          "params": [
+            "claw_open_delay_ms"
+          ],
+          "note": "延时在Case7判断"
+        },
+        {
+          "step": 7,
+          "title": "闭爪延时后，收回并抬升",
+          "body": [
+            "等待claw_open_delay_ms",
+            "伸缩/升降分别到绝对回盘准备位置"
+          ],
+          "params": [
+            "claw_open_delay_ms",
+            "grab_ext_pos_mm",
+            "grab_lift_top"
+          ],
+          "note": ""
+        },
+        {
+          "step": 8,
+          "title": "等料盘、收回与抬升，再转云台",
+          "body": [
+            "公共入口先确认料盘软件角到位",
+            "伸缩/升降到位后，云台转向料盘"
+          ],
+          "params": [
+            "grab_place_gim"
+          ],
+          "note": "抓取／抓回共用；料盘槽角见tray_id1/2/3_deg"
+        },
+        {
+          "step": 9,
+          "title": "等待云台，再降到料盘放料高度",
+          "body": [
+            "云台软件角到位后，下发升降绝对高度"
+          ],
+          "params": [
+            "grab_lift_pos_mm"
+          ],
+          "note": ""
+        },
+        {
+          "step": 10,
+          "title": "等待升降到位",
+          "body": [
+            "升降到目标后进入Case11"
+          ],
+          "params": [
+            "dbg_err"
+          ],
+          "note": ""
+        },
+        {
+          "step": 11,
+          "title": "直接张爪100°，开始计时",
+          "body": [
+            "直接下发100°；不经过旧20°步骤",
+            "下一步直接是Case13"
+          ],
+          "params": [
+            "claw_open_delay_ms"
+          ],
+          "note": "Case12已跳过，不是卡步"
+        },
+        {
+          "step": 13,
+          "title": "张爪及延时到位，回本轮原位",
+          "body": [
+            "爪到100°且距下发命令已过延时",
+            "伸缩/升降回Case1记录的原位"
+          ],
+          "params": [
+            "claw_open_delay_ms"
+          ],
+          "note": "这里回grab_*_origin，不是固定绝对0"
+        },
+        {
+          "step": 14,
+          "title": "等待机构回原位，再回云台",
+          "body": [
+            "伸缩/升降到位后，下发云台回位角"
+          ],
+          "params": [
+            "grab_home_gim"
+          ],
+          "note": ""
+        },
+        {
+          "step": 15,
+          "title": "等待云台，进入公共完成确认",
+          "body": [
+            "云台软件角到位后，grab_test=0",
+            "全机构到位后才发43并完整计件"
+          ],
+          "params": [
+            "g3_resp_repeat"
+          ],
+          "note": "抓取43在公共收尾后发送；默认只发1次"
+        }
+      ]
+    },
+    "2": {
+      "key": "place",
+      "name": "放置",
+      "code": "0x31",
+      "func": "Place",
+      "steps": [
+        {
+          "step": 1,
+          "title": "视觉逼近地面圆环",
+          "body": [
+            "0x31圆环误差坐标；相对视觉yaw纠偏",
+            "新鲜帧＋XY/yaw进入死区后放行"
+          ],
+          "params": [
+            "place_tx",
+            "place_ty",
+            "ring_sv_dead"
+          ],
+          "note": "完整轮速／XY／航向参数见②；视觉相对0°不等于场地0°"
+        },
+        {
+          "step": 2,
+          "title": "正常选槽已完成；保留归位兜底",
+          "body": [
+            "料盘在动作启动时已按视觉ID转动",
+            "进入Case3前由公共入口确认料盘到位"
+          ],
+          "params": [],
+          "note": "放置仅在未归位标志时才兜底回1槽；正常按视觉ID"
+        },
+        {
+          "step": 3,
+          "title": "等料盘后，同时做取盘准备",
+          "body": [
+            "升至最高、张爪100°",
+            "第一次相对伸出，云台转到料盘"
+          ],
+          "params": [
+            "place_lift_top",
+            "place_pick_ext_mm",
+            "place_pick_gim"
+          ],
+          "note": "Case3的伸出量之后还会再执行一次"
+        },
+        {
+          "step": 4,
+          "title": "等四项到位，再伸出并下降",
+          "body": [
+            "等伸缩、升降、夹爪和云台",
+            "第二次相对伸出，并相对下降取料"
+          ],
+          "params": [
+            "place_pick_ext_mm",
+            "place_pick_down_mm"
+          ],
+          "note": "10mm默认执行两次，共相对伸出20mm"
+        },
+        {
+          "step": 5,
+          "title": "等待取料位置，再闭爪",
+          "body": [
+            "伸缩/升降到位后，夹爪目标0°"
+          ],
+          "params": [
+            "dbg_err"
+          ],
+          "note": ""
+        },
+        {
+          "step": 6,
+          "title": "等待闭爪，再抬升",
+          "body": [
+            "爪到位后升降升到绝对最高位置",
+            "这里没有另外增加50ms延时"
+          ],
+          "params": [
+            "place_lift_top"
+          ],
+          "note": ""
+        },
+        {
+          "step": 7,
+          "title": "等待抬升，再转向地面",
+          "body": [
+            "等伸缩/升降到位，再转云台"
+          ],
+          "params": [
+            "place_place_gim"
+          ],
+          "note": ""
+        },
+        {
+          "step": 8,
+          "title": "等待云台，伸出并下降",
+          "body": [
+            "伸缩到place_ext_mm绝对位置",
+            "相对下降place_down_mm"
+          ],
+          "params": [
+            "place_ext_mm",
+            "place_down_mm"
+          ],
+          "note": "伸缩为绝对位置，下降为相对位移，不能混填"
+        },
+        {
+          "step": 9,
+          "title": "连续机构到位满延时，再张爪",
+          "body": [
+            "伸缩/升降连续到位后计时",
+            "满stack_open_delay_ms才张爪40°"
+          ],
+          "params": [
+            "stack_open_delay_ms",
+            "dbg_err"
+          ],
+          "note": "机构离开到位范围则重计时；与放置／码垛共用"
+        },
+        {
+          "step": 10,
+          "title": "张爪到位发43，同时回收",
+          "body": [
+            "伸缩回绝对0，升降回place_lift_top",
+            "放置还会预转下一槽；下件仍按视觉ID选槽"
+          ],
+          "params": [
+            "place_lift_top",
+            "tray_id1_deg",
+            "tray_id2_deg",
+            "tray_id3_deg"
+          ],
+          "note": "43在机构回收完成之前发送"
+        },
+        {
+          "step": 11,
+          "title": "等待伸缩回0，再做公共收尾",
+          "body": [
+            "伸缩到0后本状态机步号置0",
+            "公共入口继续等升降、云台、夹爪等到位"
+          ],
+          "params": [
+            "dbg_err"
+          ],
+          "note": "放置的下一槽预转不阻塞本件收尾"
+        }
+      ]
+    },
+    "4": {
+      "key": "back",
+      "name": "抓回",
+      "code": "0x33",
+      "func": "Back",
+      "steps": [
+        {
+          "step": 1,
+          "title": "准备抓回：张爪20°",
+          "body": [
+            "夹爪目标20°，进入Case2"
+          ],
+          "params": [],
+          "note": ""
+        },
+        {
+          "step": 2,
+          "title": "视觉逼近待抓回物块",
+          "body": [
+            "用0x33相机坐标逼近back_tx/ty",
+            "采用有效视觉相对yaw；无效时保持启动航向"
+          ],
+          "params": [
+            "back_tx",
+            "back_ty",
+            "back_dead",
+            "back_yaw_dead"
+          ],
+          "note": "完整XY、轮速与航向参数见②；不固定全场0°"
+        },
+        {
+          "step": 3,
+          "title": "伸出并下降",
+          "body": [
+            "相对伸出back_ext_mm",
+            "同时相对下降back_down_mm"
+          ],
+          "params": [
+            "back_ext_mm",
+            "back_down_mm"
+          ],
+          "note": ""
+        },
+        {
+          "step": 4,
+          "title": "等待伸缩与升降到位",
+          "body": [
+            "两路转子角误差都小于dbg_err"
+          ],
+          "params": [
+            "dbg_err"
+          ],
+          "note": ""
+        },
+        {
+          "step": 5,
+          "title": "闭爪抓回物块",
+          "body": [
+            "夹爪目标0°，转到Case6等闭爪"
+          ],
+          "params": [],
+          "note": ""
+        },
+        {
+          "step": 6,
+          "title": "等待闭爪，再开始计时",
+          "body": [
+            "软件夹爪角到位后记录延时起点"
+          ],
+          "params": [
+            "claw_open_delay_ms"
+          ],
+          "note": "延时在Case7判断"
+        },
+        {
+          "step": 7,
+          "title": "闭爪延时后，收回并抬升",
+          "body": [
+            "使用抓取共用的回盘准备绝对位置"
+          ],
+          "params": [
+            "claw_open_delay_ms",
+            "grab_ext_pos_mm",
+            "grab_lift_top"
+          ],
+          "note": ""
+        },
+        {
+          "step": 8,
+          "title": "等料盘、收回与抬升，再转云台",
+          "body": [
+            "先确认料盘角到位，伸缩/升降到位",
+            "云台转向车上料盘"
+          ],
+          "params": [
+            "grab_place_gim"
+          ],
+          "note": "抓取／抓回共用"
+        },
+        {
+          "step": 9,
+          "title": "等待云台，再降到料盘放料高度",
+          "body": [
+            "云台软件角到位后，下发升降绝对高度"
+          ],
+          "params": [
+            "grab_lift_pos_mm"
+          ],
+          "note": ""
+        },
+        {
+          "step": 10,
+          "title": "等待升降，直接跳到Case12",
+          "body": [
+            "升降到位后，back_st=12"
+          ],
+          "params": [],
+          "note": "抓回没有Case11，是实际步号设计"
+        },
+        {
+          "step": 12,
+          "title": "确认夹爪后直接张100°，开始计时",
+          "body": [
+            "确认原闭爪目标软件到位",
+            "直接张爪100°，进入Case13"
+          ],
+          "params": [
+            "claw_open_delay_ms"
+          ],
+          "note": ""
+        },
+        {
+          "step": 13,
+          "title": "张爪及延时到位，回绝对0",
+          "body": [
+            "伸缩Out_Angle=0，升降Out_Angle=0"
+          ],
+          "params": [
+            "claw_open_delay_ms"
+          ],
+          "note": "抓回这里固定绝对0；与抓取回原位不同"
+        },
+        {
+          "step": 14,
+          "title": "立即让云台回位，动作并行",
+          "body": [
+            "不再等伸缩/升降，立即下发云台角",
+            "云台回位与Case13机构回收重叠"
+          ],
+          "params": [
+            "grab_home_gim"
+          ],
+          "note": ""
+        },
+        {
+          "step": 15,
+          "title": "云台到位先发43，再等公共收尾",
+          "body": [
+            "云台到位：发送一次43，back_st=0",
+            "公共入口继续等伸缩/升降等机构到位"
+          ],
+          "params": [],
+          "note": "收到43不代表所有回收动作已经结束"
+        }
+      ]
+    },
+    "3": {
+      "key": "stack",
+      "name": "码垛",
+      "code": "0x33",
+      "func": "Stack",
+      "steps": [
+        {
+          "step": 1,
+          "title": "视觉逼近码垛底块",
+          "body": [
+            "0x33相机物块坐标；相对视觉yaw纠偏",
+            "新鲜帧＋XY/yaw进入死区后放行"
+          ],
+          "params": [
+            "stack_tx",
+            "stack_ty",
+            "stack_dead"
+          ],
+          "note": "完整轮速／XY／航向参数见②；视觉相对0°不等于场地0°"
+        },
+        {
+          "step": 2,
+          "title": "料盘选槽已下发",
+          "body": [
+            "料盘在动作启动时已按视觉ID转动",
+            "进入Case3前由公共入口确认料盘到位"
+          ],
+          "params": [],
+          "note": "放置仅在未归位标志时才兜底回1槽；正常按视觉ID"
+        },
+        {
+          "step": 3,
+          "title": "等料盘后，同时做取盘准备",
+          "body": [
+            "升至最高、张爪100°",
+            "第一次相对伸出，云台转到料盘"
+          ],
+          "params": [
+            "place_lift_top",
+            "place_pick_ext_mm",
+            "place_pick_gim"
+          ],
+          "note": "Case3的伸出量之后还会再执行一次"
+        },
+        {
+          "step": 4,
+          "title": "等四项到位，再伸出并下降",
+          "body": [
+            "等伸缩、升降、夹爪和云台",
+            "第二次相对伸出，并相对下降取料"
+          ],
+          "params": [
+            "place_pick_ext_mm",
+            "place_pick_down_mm"
+          ],
+          "note": "10mm默认执行两次，共相对伸出20mm"
+        },
+        {
+          "step": 5,
+          "title": "等待取料位置，再闭爪",
+          "body": [
+            "伸缩/升降到位后，夹爪目标0°"
+          ],
+          "params": [
+            "dbg_err"
+          ],
+          "note": ""
+        },
+        {
+          "step": 6,
+          "title": "等待闭爪，再抬升",
+          "body": [
+            "爪到位后升降升到绝对最高位置",
+            "这里没有另外增加50ms延时"
+          ],
+          "params": [
+            "place_lift_top"
+          ],
+          "note": ""
+        },
+        {
+          "step": 7,
+          "title": "等待抬升，再转向地面",
+          "body": [
+            "等伸缩/升降到位，再转云台"
+          ],
+          "params": [
+            "place_place_gim"
+          ],
+          "note": ""
+        },
+        {
+          "step": 8,
+          "title": "等待云台，伸出并下降",
+          "body": [
+            "伸缩到place_ext_mm绝对位置",
+            "相对下降max(0,地面下降量−层高×层偏移)"
+          ],
+          "params": [
+            "place_ext_mm",
+            "place_down_mm",
+            "stack_dz_mm",
+            "stack_layer"
+          ],
+          "note": "默认140−66×1=74mm；stack_layer=1是第二层"
+        },
+        {
+          "step": 9,
+          "title": "连续机构到位满延时，再张爪",
+          "body": [
+            "伸缩/升降连续到位后计时",
+            "满stack_open_delay_ms才张爪40°"
+          ],
+          "params": [
+            "stack_open_delay_ms",
+            "dbg_err"
+          ],
+          "note": "机构离开到位范围则重计时；与放置／码垛共用"
+        },
+        {
+          "step": 10,
+          "title": "张爪到位发43，同时回收",
+          "body": [
+            "伸缩回绝对0，升降回place_lift_top",
+            "码垛此处不预转下一槽"
+          ],
+          "params": [
+            "place_lift_top"
+          ],
+          "note": "43在机构回收完成之前发送"
+        },
+        {
+          "step": 11,
+          "title": "等待伸缩回0，再做公共收尾",
+          "body": [
+            "伸缩到0后本状态机步号置0",
+            "公共入口继续等升降、云台、夹爪等到位"
+          ],
+          "params": [
+            "dbg_err"
+          ],
+          "note": "全机构完整收尾后才释放本件并计件"
+        }
+      ]
+    }
+  },
+  "sections": [
+    {
+      "kind": 1,
+      "name": "抓取",
+      "key": "grab",
+      "mechanics": [
+        [
+          "伸出抓物 · Case3",
+          [
+            "grab_ext_mm",
+            "grab_down_mm"
+          ]
+        ],
+        [
+          "抓到后收回并抬升 · Case7",
+          [
+            "grab_ext_pos_mm",
+            "grab_lift_top",
+            "claw_open_delay_ms"
+          ]
+        ],
+        [
+          "先调这里：转向料盘并放料 · Case8～11",
+          [
+            "grab_place_gim",
+            "grab_lift_pos_mm"
+          ]
+        ],
+        [
+          "收尾回位 · Case13～15",
+          [
+            "grab_home_gim",
+            "grab_servo_scale"
+          ]
+        ]
+      ],
+      "approach": [
+        [
+          "轮速内环：仅抓取逼近生效",
+          [
+            "grab_sp_P",
+            "grab_sp_I",
+            "grab_sp_D"
+          ]
+        ],
+        [
+          "XY视觉外环：控制逼近速度",
+          [
+            "servo_kp",
+            "servo_ki",
+            "servo_kd"
+          ]
+        ],
+        [
+          "XY目标与限速",
+          [
+            "servo_vmax",
+            "servo_dead",
+            "servo_stable",
+            "servo_target_x",
+            "servo_target_y",
+            "servo_mode",
+            "servo_ksqrt",
+            "servo_isum",
+            "servo_dir_x",
+            "servo_dir_y"
+          ]
+        ],
+        [
+          "全场定位航向：固定0度",
+          [
+            "grab_yaw_P",
+            "grab_yaw_I",
+            "grab_yaw_D",
+            "grab_yaw_dead",
+            "grab_yaw_max"
+          ]
+        ]
+      ]
+    },
+    {
+      "kind": 2,
+      "name": "放置",
+      "key": "place",
+      "mechanics": [
+        [
+          "从料盘取料 · Case3～6",
+          [
+            "place_pick_gim",
+            "place_lift_top",
+            "place_pick_ext_mm",
+            "place_pick_down_mm"
+          ]
+        ],
+        [
+          "转向地面并放料 · Case7～10",
+          [
+            "place_place_gim",
+            "place_ext_mm",
+            "place_down_mm",
+            "stack_open_delay_ms"
+          ]
+        ]
+      ],
+      "approach": [
+        [
+          "先调这里：放置逼近终点",
+          [
+            "place_tx",
+            "place_ty"
+          ]
+        ],
+        [
+          "轮速内环：仅放置逼近生效",
+          [
+            "place_sp_P",
+            "place_sp_I",
+            "place_sp_D"
+          ]
+        ],
+        [
+          "XY视觉外环：默认P=2，I=D=0",
+          [
+            "place_xy_P",
+            "place_xy_I",
+            "place_xy_D"
+          ]
+        ],
+        [
+          "XY限速与到位条件",
+          [
+            "place_vmax",
+            "ring_sv_dead",
+            "ring_dir_x",
+            "ring_dir_y"
+          ]
+        ],
+        [
+          "视觉相对yaw外环",
+          [
+            "place_yaw_P",
+            "place_yaw_I",
+            "place_yaw_D",
+            "place_yaw_dead",
+            "place_yaw_max",
+            "place_yaw_limit",
+            "place_yaw_dir"
+          ]
+        ]
+      ]
+    },
+    {
+      "kind": 4,
+      "name": "抓回",
+      "key": "back",
+      "mechanics": [
+        [
+          "伸出抓回 · Case3",
+          [
+            "back_ext_mm",
+            "back_down_mm"
+          ]
+        ],
+        [
+          "抓到后收回并抬升 · Case7",
+          [
+            "grab_ext_pos_mm",
+            "grab_lift_top",
+            "claw_open_delay_ms"
+          ]
+        ],
+        [
+          "先调这里：转向料盘并放料 · Case8～11",
+          [
+            "grab_place_gim",
+            "grab_lift_pos_mm"
+          ]
+        ],
+        [
+          "收尾回位 · Case13～15",
+          [
+            "grab_home_gim"
+          ]
+        ]
+      ],
+      "approach": [
+        [
+          "轮速内环：仅抓回逼近生效",
+          [
+            "back_sp_P",
+            "back_sp_I",
+            "back_sp_D"
+          ]
+        ],
+        [
+          "XY视觉外环：默认P=2，I=D=0",
+          [
+            "back_xy_P",
+            "back_xy_I",
+            "back_xy_D"
+          ]
+        ],
+        [
+          "XY目标、限速与到位条件",
+          [
+            "back_vmax",
+            "back_dead",
+            "back_tx",
+            "back_ty",
+            "servo_dir_x",
+            "servo_dir_y"
+          ]
+        ],
+        [
+          "视觉相对yaw外环",
+          [
+            "back_yaw_P",
+            "back_yaw_I",
+            "back_yaw_D",
+            "back_yaw_dead",
+            "back_yaw_max",
+            "back_yaw_limit",
+            "back_yaw_dir"
+          ]
+        ]
+      ]
+    },
+    {
+      "kind": 3,
+      "name": "码垛",
+      "key": "stack",
+      "mechanics": [
+        [
+          "从料盘取料 · Case3～6",
+          [
+            "place_pick_gim",
+            "place_lift_top",
+            "place_pick_ext_mm",
+            "place_pick_down_mm"
+          ]
+        ],
+        [
+          "转向地面并放料 · Case7～10",
+          [
+            "place_place_gim",
+            "place_ext_mm",
+            "place_down_mm",
+            "stack_open_delay_ms"
+          ]
+        ],
+        [
+          "码垛层高 · Case8",
+          [
+            "stack_layer",
+            "stack_dz_mm"
+          ]
+        ]
+      ],
+      "approach": [
+        [
+          "轮速内环：沿用原整轮生效范围",
+          [
+            "stack_sp_P",
+            "stack_sp_I",
+            "stack_sp_D"
+          ]
+        ],
+        [
+          "XY视觉外环：沿用原P控制",
+          [
+            "stack_gain",
+            "stack_vmax",
+            "stack_dead",
+            "stack_tx",
+            "stack_ty"
+          ]
+        ],
+        [
+          "视觉相对yaw：原共用参数现供码垛使用",
+          [
+            "yaw_kp",
+            "yaw_dead",
+            "yaw_max",
+            "yaw_limit",
+            "yaw_dir"
+          ]
+        ]
+      ]
+    }
+  ],
+  "parameters": {
+    "grab_ext_mm": {
+      "id": 52,
+      "name": "grab_ext_mm",
+      "ptr": "grab_ext_mm",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 300.0,
+      "unit": "mm",
+      "scope": "G",
+      "desc": "抓取:伸缩伸出",
+      "default": 90.0,
+      "file": "USER/agv_actions.c",
+      "line": 40,
+      "shared_by": [
+        "抓取"
+      ],
+      "title": "抓物时伸出量（相对）",
+      "explain": "抓取Case3：从当时位置向外伸出这么多mm。",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "grab_down_mm": {
+      "id": 53,
+      "name": "grab_down_mm",
+      "ptr": "grab_down_mm",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 300.0,
+      "unit": "mm",
+      "scope": "G",
+      "desc": "抓取:升降下降",
+      "default": 60.0,
+      "file": "USER/agv_actions.c",
+      "line": 41,
+      "shared_by": [
+        "抓取"
+      ],
+      "title": "抓物时下降量（填正数）",
+      "explain": "抓取Case3：实际执行升降相对位移=-本值。",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "grab_ext_pos_mm": {
+      "id": 57,
+      "name": "grab_ext_pos_mm",
+      "ptr": "grab_ext_pos_mm",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 300.0,
+      "unit": "mm",
+      "scope": "G",
+      "desc": "抓取:伸缩收回绝对位",
+      "default": 17.0,
+      "file": "USER/agv_actions.c",
+      "line": 42,
+      "shared_by": [
+        "抓取",
+        "抓回"
+      ],
+      "title": "抓到后收回的位置（绝对）",
+      "explain": "抓取/抓回Case7。相对机构零位；收回后才允许云台转到料盘。",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "grab_lift_top": {
+      "id": 58,
+      "name": "grab_lift_top",
+      "ptr": "grab_lift_top",
+      "rw": true,
+      "type": "f32",
+      "min": -300.0,
+      "max": 0.0,
+      "unit": "mm",
+      "scope": "G",
+      "desc": "抓取:升降最高绝对位",
+      "default": 0.0,
+      "file": "USER/agv_actions.c",
+      "line": 43,
+      "shared_by": [
+        "抓取",
+        "抓回"
+      ],
+      "title": "抓到后抬升高度（绝对）",
+      "explain": "抓取/抓回Case7共用。相对升降零位，0mm为当前标定的顶部。",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "claw_open_delay_ms": {
+      "id": 60,
+      "name": "claw_open_delay_ms",
+      "ptr": "claw_open_delay_ms",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 2000.0,
+      "unit": "ms",
+      "scope": "B",
+      "desc": "夹爪张开软延时",
+      "default": 50.0,
+      "file": "USER/agv_actions.c",
+      "line": 47,
+      "shared_by": [
+        "抓取",
+        "抓回"
+      ],
+      "title": "闭爪后/回盘放料等待",
+      "explain": "抓取/抓回共用。闭爪后的等待和回盘张爪延时都用它；减小可能夹不稳。",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "grab_place_gim": {
+      "id": 54,
+      "name": "grab_place_gim",
+      "ptr": "grab_place_gim",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 270.0,
+      "unit": "deg",
+      "scope": "G",
+      "desc": "抓取:放置时云台角(对料盘)",
+      "default": 30.0,
+      "file": "USER/agv_actions.c",
+      "line": 44,
+      "shared_by": [
+        "抓取",
+        "抓回"
+      ],
+      "title": "抓到后转向料盘的云台角",
+      "explain": "抓取/抓回共用。Case8下发，Case9等软件角到位；不是料盘槽角。",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "grab_lift_pos_mm": {
+      "id": 59,
+      "name": "grab_lift_pos_mm",
+      "ptr": "grab_lift_pos_mm",
+      "rw": true,
+      "type": "f32",
+      "min": -300.0,
+      "max": 0.0,
+      "unit": "mm",
+      "scope": "G",
+      "desc": "抓取:升降降到绝对位",
+      "default": -10.0,
+      "file": "USER/agv_actions.c",
+      "line": 45,
+      "shared_by": [
+        "抓取",
+        "抓回"
+      ],
+      "title": "回盘放料高度（绝对）",
+      "explain": "抓取/抓回Case9。填写相对机构零位的高度，例如-10mm；不是再下降10mm。",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "grab_home_gim": {
+      "id": 55,
+      "name": "grab_home_gim",
+      "ptr": "grab_home_gim",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 270.0,
+      "unit": "deg",
+      "scope": "G",
+      "desc": "抓取:回位云台角(185)",
+      "default": 185.0,
+      "file": "USER/agv_actions.c",
+      "line": 46,
+      "shared_by": [
+        "抓取",
+        "抓回"
+      ],
+      "title": "回盘后云台回原料方向",
+      "explain": "抓取Case14、抓回Case14共用。软件命令角，不是底盘yaw。",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "grab_servo_scale": {
+      "id": 2238,
+      "name": "grab_servo_scale",
+      "ptr": "grab_servo_scale",
+      "rw": true,
+      "type": "f32",
+      "min": 0.1,
+      "max": 5.0,
+      "unit": "",
+      "scope": "G",
+      "desc": "仅抓取舵机倍率",
+      "default": 1.5,
+      "file": "USER/agv_actions.c",
+      "line": 63,
+      "shared_by": [
+        "抓取"
+      ],
+      "title": "抓取的舵机响应倍率",
+      "explain": "只在抓取动作生效；云台、料盘、夹爪的软件角度推进速度，不能保证舵机物理到位。",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "grab_sp_P": {
+      "id": 2230,
+      "name": "grab_sp_P",
+      "ptr": "grab_sp_P",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 2000.0,
+      "unit": "",
+      "scope": "G",
+      "desc": "抓取逼近四轮速度环P",
+      "default": 8.3,
+      "file": "USER/agv_actions.c",
+      "line": 54,
+      "shared_by": [
+        "抓取"
+      ],
+      "title": "grab_sp_P",
+      "explain": "抓取逼近四轮速度环P",
+      "persistence_note": "启动初始化会从默认轮速PID重新赋值；仅改声明初值不能保证固化。"
+    },
+    "grab_sp_I": {
+      "id": 2231,
+      "name": "grab_sp_I",
+      "ptr": "grab_sp_I",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 200.0,
+      "unit": "",
+      "scope": "G",
+      "desc": "抓取逼近四轮速度环I",
+      "default": 0.25,
+      "file": "USER/agv_actions.c",
+      "line": 55,
+      "shared_by": [
+        "抓取"
+      ],
+      "title": "grab_sp_I",
+      "explain": "抓取逼近四轮速度环I",
+      "persistence_note": "启动初始化会从默认轮速PID重新赋值；仅改声明初值不能保证固化。"
+    },
+    "grab_sp_D": {
+      "id": 2232,
+      "name": "grab_sp_D",
+      "ptr": "grab_sp_D",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 500.0,
+      "unit": "",
+      "scope": "G",
+      "desc": "抓取逼近四轮速度环D",
+      "default": 0.38,
+      "file": "USER/agv_actions.c",
+      "line": 56,
+      "shared_by": [
+        "抓取"
+      ],
+      "title": "grab_sp_D",
+      "explain": "抓取逼近四轮速度环D",
+      "persistence_note": "启动初始化会从默认轮速PID重新赋值；仅改声明初值不能保证固化。"
+    },
+    "servo_kp": {
+      "id": 2,
+      "name": "servo_kp",
+      "ptr": "servo_kp",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 100.0,
+      "unit": "",
+      "scope": "B",
+      "desc": "底盘伺服P增益(mm->mm/s)",
+      "default": 4.0,
+      "file": "USER/action_localization.c",
+      "line": 15,
+      "shared_by": [
+        "抓取"
+      ],
+      "title": "抓取平移P（响应强度）",
+      "explain": "servo_mode=0或2使用。增大后同样的位置误差会给出更大的速度。",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "servo_ki": {
+      "id": 4,
+      "name": "servo_ki",
+      "ptr": "servo_ki",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 10.0,
+      "unit": "",
+      "scope": "B",
+      "desc": "底盘伺服I(消稳态,要很小)",
+      "default": 0.001,
+      "file": "USER/action_localization.c",
+      "line": 17,
+      "shared_by": [
+        "抓取"
+      ],
+      "title": "抓取平移I（消除残余误差）",
+      "explain": "只在servo_mode=2使用。过大会积累，先保持小值。",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "servo_kd": {
+      "id": 5,
+      "name": "servo_kd",
+      "ptr": "servo_kd",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 10.0,
+      "unit": "",
+      "scope": "B",
+      "desc": "底盘伺服D(抑超调)",
+      "default": 0.4,
+      "file": "USER/action_localization.c",
+      "line": 18,
+      "shared_by": [
+        "抓取"
+      ],
+      "title": "抓取平移D（抑制变化）",
+      "explain": "只在servo_mode=2使用。与P配合观察逼近抖动和响应。",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "servo_vmax": {
+      "id": 7,
+      "name": "servo_vmax",
+      "ptr": "servo_vmax",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 300.0,
+      "unit": "mm/s",
+      "scope": "B",
+      "desc": "最高速度",
+      "default": 100.0,
+      "file": "USER/action_localization.c",
+      "line": 20,
+      "shared_by": [
+        "抓取"
+      ],
+      "title": "servo_vmax",
+      "explain": "最高速度",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "servo_dead": {
+      "id": 8,
+      "name": "servo_dead",
+      "ptr": "servo_dead",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 50.0,
+      "unit": "mm",
+      "scope": "B",
+      "desc": "到位死区(抓取逼近)",
+      "default": 5.0,
+      "file": "USER/action_localization.c",
+      "line": 21,
+      "shared_by": [
+        "抓取"
+      ],
+      "title": "抓取允许的平面误差",
+      "explain": "误差进入本值内才算到位。过小会长期停在逼近。单位mm。",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "servo_stable": {
+      "id": 9,
+      "name": "servo_stable",
+      "ptr": "servo_stable",
+      "rw": true,
+      "type": "u8",
+      "min": 1.0,
+      "max": 50.0,
+      "unit": "帧",
+      "scope": "B",
+      "desc": "连续稳定帧数才判到位",
+      "default": 5.0,
+      "file": "USER/action_localization.c",
+      "line": 28,
+      "shared_by": [
+        "抓取"
+      ],
+      "title": "抓取到位连续新帧数",
+      "explain": "抓取要收到这么多个新的到位0x33帧才进入Case3；30帧/秒时5帧约0.17秒。",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "servo_target_x": {
+      "id": 13,
+      "name": "servo_target_x",
+      "ptr": "servo_target_x",
+      "rw": true,
+      "type": "f32",
+      "min": -300.0,
+      "max": 300.0,
+      "unit": "mm",
+      "scope": "B",
+      "desc": "伺服目标X(相机系)",
+      "default": 12.0,
+      "file": "USER/action_localization.c",
+      "line": 32,
+      "shared_by": [
+        "抓取"
+      ],
+      "title": "抓取逼近终点X",
+      "explain": "抓取Case2，0x33相机系毫米值；误差=收到的X-本值。不是全场定位X。",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "servo_target_y": {
+      "id": 14,
+      "name": "servo_target_y",
+      "ptr": "servo_target_y",
+      "rw": true,
+      "type": "f32",
+      "min": -300.0,
+      "max": 300.0,
+      "unit": "mm",
+      "scope": "B",
+      "desc": "伺服目标Y(相机系)",
+      "default": -50.0,
+      "file": "USER/action_localization.c",
+      "line": 33,
+      "shared_by": [
+        "抓取"
+      ],
+      "title": "抓取逼近终点Y",
+      "explain": "抓取Case2，0x33相机系毫米值；误差=收到的Y-本值。不是场地跑点Y。",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "servo_mode": {
+      "id": 1,
+      "name": "servo_mode",
+      "ptr": "servo_mode",
+      "rw": true,
+      "type": "u8",
+      "min": 0.0,
+      "max": 2.0,
+      "unit": "",
+      "scope": "B",
+      "desc": "0=纯P 1=开方 2=位置式PID",
+      "default": 2.0,
+      "file": "USER/action_localization.c",
+      "line": 14,
+      "shared_by": [
+        "抓取"
+      ],
+      "title": "抓取平移控制方式",
+      "explain": "0=纯P；1=开方；2=位置式PID。不同模式使用的增益不同。",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "servo_ksqrt": {
+      "id": 3,
+      "name": "servo_ksqrt",
+      "ptr": "servo_k_sqrt",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 100.0,
+      "unit": "",
+      "scope": "B",
+      "desc": "开方模式系数(servo_mode=1)",
+      "default": 12.0,
+      "file": "USER/action_localization.c",
+      "line": 16,
+      "shared_by": [
+        "抓取"
+      ],
+      "title": "抓取开方模式系数",
+      "explain": "仅servo_mode=1使用；越大，远距离逼近越快。",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "servo_isum": {
+      "id": 6,
+      "name": "servo_isum",
+      "ptr": "servo_isum",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 100.0,
+      "unit": "mm",
+      "scope": "B",
+      "desc": "积分分离阈值(mm)",
+      "default": 8.0,
+      "file": "USER/action_localization.c",
+      "line": 19,
+      "shared_by": [
+        "抓取"
+      ],
+      "title": "抓取积分启用误差范围",
+      "explain": "误差大于本mm数时清积分；误差小时才累积，降低远距离积分饱和。",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "servo_dir_x": {
+      "id": 10,
+      "name": "servo_dir_x",
+      "ptr": "servo_dir_x",
+      "rw": true,
+      "type": "f32",
+      "min": -1.0,
+      "max": 1.0,
+      "unit": "",
+      "scope": "B",
+      "desc": "X方向符号(反了改-1)",
+      "default": 1.0,
+      "file": "USER/action_localization.c",
+      "line": 29,
+      "shared_by": [
+        "抓取",
+        "抓回",
+        "码垛"
+      ],
+      "title": "servo_dir_x",
+      "explain": "X方向符号(反了改-1)",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "servo_dir_y": {
+      "id": 11,
+      "name": "servo_dir_y",
+      "ptr": "servo_dir_y",
+      "rw": true,
+      "type": "f32",
+      "min": -1.0,
+      "max": 1.0,
+      "unit": "",
+      "scope": "B",
+      "desc": "Y方向符号(反了改-1)",
+      "default": 1.0,
+      "file": "USER/action_localization.c",
+      "line": 30,
+      "shared_by": [
+        "抓取",
+        "抓回",
+        "码垛"
+      ],
+      "title": "servo_dir_y",
+      "explain": "Y方向符号(反了改-1)",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "grab_yaw_P": {
+      "id": 2233,
+      "name": "grab_yaw_P",
+      "ptr": "grab_yaw_P",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 100.0,
+      "unit": "",
+      "scope": "G",
+      "desc": "抓取全场定位锁0度航向P",
+      "default": 6.0,
+      "file": "USER/agv_actions.c",
+      "line": 58,
+      "shared_by": [
+        "抓取"
+      ],
+      "title": "grab_yaw_P",
+      "explain": "抓取全场定位锁0度航向P",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "grab_yaw_I": {
+      "id": 2234,
+      "name": "grab_yaw_I",
+      "ptr": "grab_yaw_I",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 100.0,
+      "unit": "",
+      "scope": "G",
+      "desc": "抓取全场定位锁0度航向I",
+      "default": 0.0,
+      "file": "USER/agv_actions.c",
+      "line": 59,
+      "shared_by": [
+        "抓取"
+      ],
+      "title": "grab_yaw_I",
+      "explain": "抓取全场定位锁0度航向I",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "grab_yaw_D": {
+      "id": 2235,
+      "name": "grab_yaw_D",
+      "ptr": "grab_yaw_D",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 100.0,
+      "unit": "",
+      "scope": "G",
+      "desc": "抓取全场定位锁0度航向D",
+      "default": 0.0,
+      "file": "USER/agv_actions.c",
+      "line": 60,
+      "shared_by": [
+        "抓取"
+      ],
+      "title": "grab_yaw_D",
+      "explain": "抓取全场定位锁0度航向D",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "grab_yaw_dead": {
+      "id": 2236,
+      "name": "grab_yaw_dead",
+      "ptr": "grab_yaw_dead",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 10.0,
+      "unit": "",
+      "scope": "G",
+      "desc": "抓取航向死区度",
+      "default": 0.1,
+      "file": "USER/agv_actions.c",
+      "line": 61,
+      "shared_by": [
+        "抓取"
+      ],
+      "title": "grab_yaw_dead",
+      "explain": "抓取航向死区度",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "grab_yaw_max": {
+      "id": 2237,
+      "name": "grab_yaw_max",
+      "ptr": "grab_yaw_max",
+      "rw": true,
+      "type": "f32",
+      "min": 0.01,
+      "max": 3.0,
+      "unit": "",
+      "scope": "G",
+      "desc": "抓取转速上限rad每秒",
+      "default": 2.0,
+      "file": "USER/agv_actions.c",
+      "line": 62,
+      "shared_by": [
+        "抓取"
+      ],
+      "title": "grab_yaw_max",
+      "explain": "抓取转速上限rad每秒",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "tray_id1_deg": {
+      "id": 61,
+      "name": "tray_id1_deg",
+      "ptr": "tray_id1_deg",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 270.0,
+      "unit": "deg",
+      "scope": "B",
+      "desc": "料盘1号位",
+      "default": 0.0,
+      "file": "USER/agv_actions.c",
+      "line": 31,
+      "shared_by": [
+        "抓取",
+        "抓回",
+        "放置",
+        "码垛"
+      ],
+      "title": "料盘1号槽角度",
+      "explain": "四动作共用。视觉ID是车载槽号，按此角度转盘；不是云台角。",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "tray_id2_deg": {
+      "id": 62,
+      "name": "tray_id2_deg",
+      "ptr": "tray_id2_deg",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 270.0,
+      "unit": "deg",
+      "scope": "B",
+      "desc": "料盘2号位",
+      "default": 118.0,
+      "file": "USER/agv_actions.c",
+      "line": 32,
+      "shared_by": [
+        "抓取",
+        "抓回",
+        "放置",
+        "码垛"
+      ],
+      "title": "料盘2号槽角度",
+      "explain": "四动作共用。视觉ID是车载槽号，按此角度转盘；不是云台角。",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "tray_id3_deg": {
+      "id": 63,
+      "name": "tray_id3_deg",
+      "ptr": "tray_id3_deg",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 270.0,
+      "unit": "deg",
+      "scope": "B",
+      "desc": "料盘3号位",
+      "default": 240.0,
+      "file": "USER/agv_actions.c",
+      "line": 33,
+      "shared_by": [
+        "抓取",
+        "抓回",
+        "放置",
+        "码垛"
+      ],
+      "title": "料盘3号槽角度",
+      "explain": "四动作共用。视觉ID是车载槽号，按此角度转盘；不是云台角。",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "dbg_err": {
+      "id": 49,
+      "name": "dbg_err",
+      "ptr": "dbg_err",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 200.0,
+      "unit": "转子度",
+      "scope": "B",
+      "desc": "机构到位允许误差",
+      "default": 20.0,
+      "file": "USER/mechanism_control.c",
+      "line": 41,
+      "shared_by": [
+        "抓取",
+        "抓回",
+        "放置",
+        "码垛"
+      ],
+      "title": "伸缩/升降到位允许误差",
+      "explain": "四状态机共用，单位为电机转子度，不是mm。毫米容差≈本值×对应k的绝对值。",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "servo_scale_stack": {
+      "id": 206,
+      "name": "servo_scale_stack",
+      "ptr": "servo_scale_stack",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 5.0,
+      "unit": "x",
+      "scope": "M",
+      "desc": "全部舵机统一速度倍率",
+      "default": 1.5,
+      "file": "USER/UpctrlTask.c",
+      "line": 18,
+      "shared_by": [
+        "抓取",
+        "抓回",
+        "放置",
+        "码垛"
+      ],
+      "title": "放置/抓回/码垛舵机倍率",
+      "explain": "这三个动作共用；抓取单独用grab_servo_scale。不是电机转速上限。",
+      "persistence_note": "本窗口写回源码按钮不覆盖本文件；需在源文件固化并重编烧录。"
+    },
+    "place_pick_gim": {
+      "id": 73,
+      "name": "place_pick_gim",
+      "ptr": "place_pick_gim",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 270.0,
+      "unit": "deg",
+      "scope": "P",
+      "desc": "放置:取料云台角",
+      "default": 30.0,
+      "file": "USER/agv_actions.c",
+      "line": 191,
+      "shared_by": [
+        "放置",
+        "码垛"
+      ],
+      "title": "从料盘取料的云台角",
+      "explain": "放置/码垛Case3共用；与抓取回盘角grab_place_gim是两个独立参数。",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "place_lift_top": {
+      "id": 68,
+      "name": "place_lift_top",
+      "ptr": "place_lift_top",
+      "rw": true,
+      "type": "f32",
+      "min": -300.0,
+      "max": 300.0,
+      "unit": "mm",
+      "scope": "P",
+      "desc": "放置:升降最高位",
+      "default": 0.0,
+      "file": "USER/agv_actions.c",
+      "line": 188,
+      "shared_by": [
+        "放置",
+        "码垛"
+      ],
+      "title": "取盘准备/收尾高度（绝对）",
+      "explain": "放置/码垛共用。Case3/6及收尾使用，单位mm。",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "place_pick_ext_mm": {
+      "id": 69,
+      "name": "place_pick_ext_mm",
+      "ptr": "place_pick_ext_mm",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 300.0,
+      "unit": "mm",
+      "scope": "P",
+      "desc": "放置:取料伸出",
+      "default": 10.0,
+      "file": "USER/agv_actions.c",
+      "line": 189,
+      "shared_by": [
+        "放置",
+        "码垛"
+      ],
+      "title": "从料盘取料：每次伸出量",
+      "explain": "放置/码垛Case3和Case4各执行一次！例如10mm会累计伸出两次，共20mm。",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "place_pick_down_mm": {
+      "id": 70,
+      "name": "place_pick_down_mm",
+      "ptr": "place_pick_down_mm",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 300.0,
+      "unit": "mm",
+      "scope": "P",
+      "desc": "放置:取料下降",
+      "default": 10.0,
+      "file": "USER/agv_actions.c",
+      "line": 190,
+      "shared_by": [
+        "放置",
+        "码垛"
+      ],
+      "title": "从料盘取料：下降量",
+      "explain": "放置/码垛Case4，填正数，实际执行相对下降。",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "place_place_gim": {
+      "id": 74,
+      "name": "place_place_gim",
+      "ptr": "place_place_gim",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 270.0,
+      "unit": "deg",
+      "scope": "P",
+      "desc": "放置:放置云台角",
+      "default": 185.0,
+      "file": "USER/agv_actions.c",
+      "line": 192,
+      "shared_by": [
+        "放置",
+        "码垛"
+      ],
+      "title": "转向地面环的云台角",
+      "explain": "放置/码垛Case7共用；Case8等软件角到位后才伸出下降。",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "place_ext_mm": {
+      "id": 71,
+      "name": "place_ext_mm",
+      "ptr": "place_ext_mm",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 450.0,
+      "unit": "mm",
+      "scope": "P",
+      "desc": "放置:放到环的绝对伸出(从零位算)",
+      "default": 95.0,
+      "file": "USER/agv_actions.c",
+      "line": 193,
+      "shared_by": [
+        "放置",
+        "码垛"
+      ],
+      "title": "放到地面时伸缩位置（绝对）",
+      "explain": "放置/码垛Case8共用。相对机构零位，不是从取盘位置再伸出本值。",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "place_down_mm": {
+      "id": 72,
+      "name": "place_down_mm",
+      "ptr": "place_down_mm",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 300.0,
+      "unit": "mm",
+      "scope": "P",
+      "desc": "放置:放到环的下降",
+      "default": 140.0,
+      "file": "USER/agv_actions.c",
+      "line": 194,
+      "shared_by": [
+        "放置",
+        "码垛"
+      ],
+      "title": "放到地面时下降量",
+      "explain": "放置Case8相对下降本值；码垛下降=max(0,本值-层高×层数)。",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "stack_open_delay_ms": {
+      "id": 194,
+      "name": "stack_open_delay_ms",
+      "ptr": "stack_open_delay_ms",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 3000.0,
+      "unit": "ms",
+      "scope": "P",
+      "desc": "???????????",
+      "default": 50.0,
+      "file": "USER/agv_actions.c",
+      "line": 195,
+      "shared_by": [
+        "放置",
+        "码垛"
+      ],
+      "title": "机构到位后再等多久才张爪",
+      "explain": "放置/码垛Case9共用，需伸缩/升降连续到位满本毫秒数才张爪。",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "place_tx": {
+      "id": 2430,
+      "name": "place_tx",
+      "ptr": "place_tx",
+      "rw": true,
+      "type": "f32",
+      "min": -300.0,
+      "max": 300.0,
+      "unit": "mm",
+      "scope": "P",
+      "desc": "放置0x31目标X，相机系毫米；默认0保持原行为",
+      "default": 0.0,
+      "file": "USER/action_localization.c",
+      "line": 491,
+      "shared_by": [
+        "放置"
+      ],
+      "title": "放置逼近终点X",
+      "explain": "放置Case1。视觉0x31已经是偏移误差；默认0mm保持原行为，底盘逼近到收到X≈本值。",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "place_ty": {
+      "id": 2431,
+      "name": "place_ty",
+      "ptr": "place_ty",
+      "rw": true,
+      "type": "f32",
+      "min": -300.0,
+      "max": 300.0,
+      "unit": "mm",
+      "scope": "P",
+      "desc": "放置0x31目标Y，相机系毫米；默认0保持原行为",
+      "default": 0.0,
+      "file": "USER/action_localization.c",
+      "line": 492,
+      "shared_by": [
+        "放置"
+      ],
+      "title": "放置逼近终点Y",
+      "explain": "放置Case1。默认0mm；偏前/偏后先小幅改这一项观察，不要同时改伸出量和视觉代码。",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "place_sp_P": {
+      "id": 2300,
+      "name": "place_sp_P",
+      "ptr": "place_sp_P",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 2000.0,
+      "unit": "",
+      "scope": "P",
+      "desc": "放置逼近专用四轮速度环P",
+      "default": 8.3,
+      "file": "USER/agv_actions.c",
+      "line": 183,
+      "shared_by": [
+        "放置"
+      ],
+      "title": "place_sp_P",
+      "explain": "放置逼近专用四轮速度环P",
+      "persistence_note": "启动初始化会从默认轮速PID重新赋值；仅改声明初值不能保证固化。"
+    },
+    "place_sp_I": {
+      "id": 2301,
+      "name": "place_sp_I",
+      "ptr": "place_sp_I",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 200.0,
+      "unit": "",
+      "scope": "P",
+      "desc": "放置逼近专用四轮速度环I",
+      "default": 0.25,
+      "file": "USER/agv_actions.c",
+      "line": 184,
+      "shared_by": [
+        "放置"
+      ],
+      "title": "place_sp_I",
+      "explain": "放置逼近专用四轮速度环I",
+      "persistence_note": "启动初始化会从默认轮速PID重新赋值；仅改声明初值不能保证固化。"
+    },
+    "place_sp_D": {
+      "id": 2302,
+      "name": "place_sp_D",
+      "ptr": "place_sp_D",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 500.0,
+      "unit": "",
+      "scope": "P",
+      "desc": "放置逼近专用四轮速度环D",
+      "default": 0.38,
+      "file": "USER/agv_actions.c",
+      "line": 185,
+      "shared_by": [
+        "放置"
+      ],
+      "title": "place_sp_D",
+      "explain": "放置逼近专用四轮速度环D",
+      "persistence_note": "启动初始化会从默认轮速PID重新赋值；仅改声明初值不能保证固化。"
+    },
+    "place_xy_P": {
+      "id": 15,
+      "name": "place_xy_P",
+      "ptr": "place_xy_P",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 20.0,
+      "unit": "",
+      "scope": "P",
+      "desc": "圆环逼近增益",
+      "default": 2.0,
+      "file": "USER/action_localization.c",
+      "line": 487,
+      "shared_by": [
+        "放置"
+      ],
+      "title": "place_xy_P",
+      "explain": "圆环逼近增益",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "place_xy_I": {
+      "id": 2303,
+      "name": "place_xy_I",
+      "ptr": "place_xy_I",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 100.0,
+      "unit": "",
+      "scope": "P",
+      "desc": "放置XY外环I，默认0",
+      "default": 0.0,
+      "file": "USER/action_localization.c",
+      "line": 488,
+      "shared_by": [
+        "放置"
+      ],
+      "title": "place_xy_I",
+      "explain": "放置XY外环I，默认0",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "place_xy_D": {
+      "id": 2304,
+      "name": "place_xy_D",
+      "ptr": "place_xy_D",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 100.0,
+      "unit": "",
+      "scope": "P",
+      "desc": "放置XY外环D，默认0",
+      "default": 0.0,
+      "file": "USER/action_localization.c",
+      "line": 489,
+      "shared_by": [
+        "放置"
+      ],
+      "title": "place_xy_D",
+      "explain": "放置XY外环D，默认0",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "place_vmax": {
+      "id": 16,
+      "name": "place_vmax",
+      "ptr": "place_vmax",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 100.0,
+      "unit": "mm/s",
+      "scope": "P",
+      "desc": "圆环逼近限速",
+      "default": 100.0,
+      "file": "USER/action_localization.c",
+      "line": 493,
+      "shared_by": [
+        "放置"
+      ],
+      "title": "place_vmax",
+      "explain": "圆环逼近限速",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "ring_sv_dead": {
+      "id": 17,
+      "name": "ring_sv_dead",
+      "ptr": "ring_sv_dead",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 50.0,
+      "unit": "mm",
+      "scope": "P",
+      "desc": "圆环逼近死区(放置case1)",
+      "default": 3.0,
+      "file": "USER/action_localization.c",
+      "line": 494,
+      "shared_by": [
+        "放置"
+      ],
+      "title": "放置允许的平面误差",
+      "explain": "放置XY及有效yaw都进死区后立即放行；旧ring_sv_stable目前不用。",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "ring_dir_x": {
+      "id": 19,
+      "name": "ring_dir_x",
+      "ptr": "ring_dir_x",
+      "rw": true,
+      "type": "f32",
+      "min": -1.0,
+      "max": 1.0,
+      "unit": "",
+      "scope": "P",
+      "desc": "圆环X符号",
+      "default": 1.0,
+      "file": "USER/action_localization.c",
+      "line": 496,
+      "shared_by": [
+        "放置"
+      ],
+      "title": "放置逼近X方向",
+      "explain": "只影响放置，取+1或-1；抓取/抓回/码垛的方向是servo_dir_x。",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "ring_dir_y": {
+      "id": 20,
+      "name": "ring_dir_y",
+      "ptr": "ring_dir_y",
+      "rw": true,
+      "type": "f32",
+      "min": -1.0,
+      "max": 1.0,
+      "unit": "",
+      "scope": "P",
+      "desc": "圆环Y符号",
+      "default": 1.0,
+      "file": "USER/action_localization.c",
+      "line": 497,
+      "shared_by": [
+        "放置"
+      ],
+      "title": "放置逼近Y方向",
+      "explain": "只影响放置，取+1或-1；抓取/抓回/码垛的方向是servo_dir_y。",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "place_yaw_P": {
+      "id": 2305,
+      "name": "place_yaw_P",
+      "ptr": "place_yaw_P",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 100.0,
+      "unit": "",
+      "scope": "P",
+      "desc": "放置视觉相对yaw外环P",
+      "default": 5.0,
+      "file": "USER/action_localization.c",
+      "line": 509,
+      "shared_by": [
+        "放置"
+      ],
+      "title": "place_yaw_P",
+      "explain": "放置视觉相对yaw外环P",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "place_yaw_I": {
+      "id": 2306,
+      "name": "place_yaw_I",
+      "ptr": "place_yaw_I",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 100.0,
+      "unit": "",
+      "scope": "P",
+      "desc": "放置视觉相对yaw外环I",
+      "default": 0.0,
+      "file": "USER/action_localization.c",
+      "line": 510,
+      "shared_by": [
+        "放置"
+      ],
+      "title": "place_yaw_I",
+      "explain": "放置视觉相对yaw外环I",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "place_yaw_D": {
+      "id": 2307,
+      "name": "place_yaw_D",
+      "ptr": "place_yaw_D",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 100.0,
+      "unit": "",
+      "scope": "P",
+      "desc": "放置视觉相对yaw外环D",
+      "default": 0.0,
+      "file": "USER/action_localization.c",
+      "line": 511,
+      "shared_by": [
+        "放置"
+      ],
+      "title": "place_yaw_D",
+      "explain": "放置视觉相对yaw外环D",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "place_yaw_dead": {
+      "id": 2308,
+      "name": "place_yaw_dead",
+      "ptr": "place_yaw_dead",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 10.0,
+      "unit": "deg",
+      "scope": "P",
+      "desc": "放置视觉相对yaw到位死区",
+      "default": 0.3,
+      "file": "USER/action_localization.c",
+      "line": 512,
+      "shared_by": [
+        "放置"
+      ],
+      "title": "place_yaw_dead",
+      "explain": "放置视觉相对yaw到位死区",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "place_yaw_max": {
+      "id": 2309,
+      "name": "place_yaw_max",
+      "ptr": "place_yaw_max",
+      "rw": true,
+      "type": "f32",
+      "min": 0.01,
+      "max": 3.0,
+      "unit": "rad/s",
+      "scope": "P",
+      "desc": "放置视觉yaw转速上限",
+      "default": 0.8,
+      "file": "USER/action_localization.c",
+      "line": 513,
+      "shared_by": [
+        "放置"
+      ],
+      "title": "place_yaw_max",
+      "explain": "放置视觉yaw转速上限",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "place_yaw_limit": {
+      "id": 2310,
+      "name": "place_yaw_limit",
+      "ptr": "place_yaw_limit",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 180.0,
+      "unit": "deg",
+      "scope": "P",
+      "desc": "放置视觉yaw有效范围，超出用全场定位锁航向",
+      "default": 45.0,
+      "file": "USER/action_localization.c",
+      "line": 514,
+      "shared_by": [
+        "放置"
+      ],
+      "title": "place_yaw_limit",
+      "explain": "放置视觉yaw有效范围，超出用全场定位锁航向",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "place_yaw_dir": {
+      "id": 2311,
+      "name": "place_yaw_dir",
+      "ptr": "place_yaw_dir",
+      "rw": true,
+      "type": "f32",
+      "min": -1.0,
+      "max": 1.0,
+      "unit": "",
+      "scope": "P",
+      "desc": "放置视觉yaw方向，反向改符号",
+      "default": -1.0,
+      "file": "USER/action_localization.c",
+      "line": 515,
+      "shared_by": [
+        "放置"
+      ],
+      "title": "place_yaw_dir",
+      "explain": "放置视觉yaw方向，反向改符号",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "back_ext_mm": {
+      "id": 199,
+      "name": "back_ext_mm",
+      "ptr": "back_ext_mm",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 300.0,
+      "unit": "mm",
+      "scope": "G",
+      "desc": "抓回:伸出",
+      "default": 95.0,
+      "file": "USER/agv_actions.c",
+      "line": 512,
+      "shared_by": [
+        "抓回"
+      ],
+      "title": "抓回时伸出量（相对）",
+      "explain": "抓回Case3：从当时位置相对伸出；回盘部分共用抓取的参数。",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "back_down_mm": {
+      "id": 200,
+      "name": "back_down_mm",
+      "ptr": "back_down_mm",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 300.0,
+      "unit": "mm",
+      "scope": "G",
+      "desc": "抓回:下降",
+      "default": 140.0,
+      "file": "USER/agv_actions.c",
+      "line": 513,
+      "shared_by": [
+        "抓回"
+      ],
+      "title": "抓回时下降量（填正数）",
+      "explain": "抓回Case3实际执行负位移，即相对下降。",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "back_sp_P": {
+      "id": 2312,
+      "name": "back_sp_P",
+      "ptr": "back_sp_P",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 2000.0,
+      "unit": "",
+      "scope": "G",
+      "desc": "抓回逼近专用四轮速度环P",
+      "default": 8.3,
+      "file": "USER/agv_actions.c",
+      "line": 503,
+      "shared_by": [
+        "抓回"
+      ],
+      "title": "back_sp_P",
+      "explain": "抓回逼近专用四轮速度环P",
+      "persistence_note": "启动初始化会从默认轮速PID重新赋值；仅改声明初值不能保证固化。"
+    },
+    "back_sp_I": {
+      "id": 2313,
+      "name": "back_sp_I",
+      "ptr": "back_sp_I",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 200.0,
+      "unit": "",
+      "scope": "G",
+      "desc": "抓回逼近专用四轮速度环I",
+      "default": 0.25,
+      "file": "USER/agv_actions.c",
+      "line": 504,
+      "shared_by": [
+        "抓回"
+      ],
+      "title": "back_sp_I",
+      "explain": "抓回逼近专用四轮速度环I",
+      "persistence_note": "启动初始化会从默认轮速PID重新赋值；仅改声明初值不能保证固化。"
+    },
+    "back_sp_D": {
+      "id": 2314,
+      "name": "back_sp_D",
+      "ptr": "back_sp_D",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 500.0,
+      "unit": "",
+      "scope": "G",
+      "desc": "抓回逼近专用四轮速度环D",
+      "default": 0.38,
+      "file": "USER/agv_actions.c",
+      "line": 505,
+      "shared_by": [
+        "抓回"
+      ],
+      "title": "back_sp_D",
+      "explain": "抓回逼近专用四轮速度环D",
+      "persistence_note": "启动初始化会从默认轮速PID重新赋值；仅改声明初值不能保证固化。"
+    },
+    "back_xy_P": {
+      "id": 2315,
+      "name": "back_xy_P",
+      "ptr": "back_xy_P",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 100.0,
+      "unit": "1/s",
+      "scope": "G",
+      "desc": "抓回XY外环P：毫米误差转速度",
+      "default": 2.0,
+      "file": "USER/action_localization.c",
+      "line": 517,
+      "shared_by": [
+        "抓回"
+      ],
+      "title": "back_xy_P",
+      "explain": "抓回XY外环P：毫米误差转速度",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "back_xy_I": {
+      "id": 2316,
+      "name": "back_xy_I",
+      "ptr": "back_xy_I",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 100.0,
+      "unit": "",
+      "scope": "G",
+      "desc": "抓回XY外环I，默认0",
+      "default": 0.0,
+      "file": "USER/action_localization.c",
+      "line": 518,
+      "shared_by": [
+        "抓回"
+      ],
+      "title": "back_xy_I",
+      "explain": "抓回XY外环I，默认0",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "back_xy_D": {
+      "id": 2317,
+      "name": "back_xy_D",
+      "ptr": "back_xy_D",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 100.0,
+      "unit": "",
+      "scope": "G",
+      "desc": "抓回XY外环D，默认0",
+      "default": 0.0,
+      "file": "USER/action_localization.c",
+      "line": 519,
+      "shared_by": [
+        "抓回"
+      ],
+      "title": "back_xy_D",
+      "explain": "抓回XY外环D，默认0",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "back_vmax": {
+      "id": 2318,
+      "name": "back_vmax",
+      "ptr": "back_vmax",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 300.0,
+      "unit": "mm/s",
+      "scope": "G",
+      "desc": "抓回XY每轴速度上限",
+      "default": 100.0,
+      "file": "USER/action_localization.c",
+      "line": 520,
+      "shared_by": [
+        "抓回"
+      ],
+      "title": "back_vmax",
+      "explain": "抓回XY每轴速度上限",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "back_dead": {
+      "id": 202,
+      "name": "back_dead",
+      "ptr": "back_dead",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 50.0,
+      "unit": "mm",
+      "scope": "G",
+      "desc": "抓回XY逼近死区(mm)",
+      "default": 2.0,
+      "file": "USER/agv_actions.c",
+      "line": 510,
+      "shared_by": [
+        "抓回"
+      ],
+      "title": "抓回允许的平面误差",
+      "explain": "抓回专用，单位mm；不要与抓取servo_dead混淆。",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "back_tx": {
+      "id": 197,
+      "name": "back_tx",
+      "ptr": "back_tx",
+      "rw": true,
+      "type": "f32",
+      "min": -300.0,
+      "max": 300.0,
+      "unit": "mm",
+      "scope": "G",
+      "desc": "抓回逼近目标X(mm相机系)",
+      "default": 12.0,
+      "file": "USER/agv_actions.c",
+      "line": 508,
+      "shared_by": [
+        "抓回"
+      ],
+      "title": "抓回逼近终点X",
+      "explain": "抓回Case2，0x33相机系mm；误差=收到X-本值。",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "back_ty": {
+      "id": 198,
+      "name": "back_ty",
+      "ptr": "back_ty",
+      "rw": true,
+      "type": "f32",
+      "min": -300.0,
+      "max": 300.0,
+      "unit": "mm",
+      "scope": "G",
+      "desc": "抓回逼近目标Y(mm相机系)",
+      "default": -50.0,
+      "file": "USER/agv_actions.c",
+      "line": 509,
+      "shared_by": [
+        "抓回"
+      ],
+      "title": "抓回逼近终点Y",
+      "explain": "抓回Case2，0x33相机系mm；误差=收到Y-本值。",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "back_yaw_P": {
+      "id": 2319,
+      "name": "back_yaw_P",
+      "ptr": "back_yaw_P",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 100.0,
+      "unit": "",
+      "scope": "G",
+      "desc": "抓回视觉相对yaw外环P",
+      "default": 5.0,
+      "file": "USER/action_localization.c",
+      "line": 521,
+      "shared_by": [
+        "抓回"
+      ],
+      "title": "back_yaw_P",
+      "explain": "抓回视觉相对yaw外环P",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "back_yaw_I": {
+      "id": 2320,
+      "name": "back_yaw_I",
+      "ptr": "back_yaw_I",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 100.0,
+      "unit": "",
+      "scope": "G",
+      "desc": "抓回视觉相对yaw外环I",
+      "default": 0.0,
+      "file": "USER/action_localization.c",
+      "line": 522,
+      "shared_by": [
+        "抓回"
+      ],
+      "title": "back_yaw_I",
+      "explain": "抓回视觉相对yaw外环I",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "back_yaw_D": {
+      "id": 2321,
+      "name": "back_yaw_D",
+      "ptr": "back_yaw_D",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 100.0,
+      "unit": "",
+      "scope": "G",
+      "desc": "抓回视觉相对yaw外环D",
+      "default": 0.0,
+      "file": "USER/action_localization.c",
+      "line": 523,
+      "shared_by": [
+        "抓回"
+      ],
+      "title": "back_yaw_D",
+      "explain": "抓回视觉相对yaw外环D",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "back_yaw_dead": {
+      "id": 203,
+      "name": "back_yaw_dead",
+      "ptr": "back_yaw_dead",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 10.0,
+      "unit": "deg",
+      "scope": "G",
+      "desc": "抓回相对yaw死区(度)",
+      "default": 0.3,
+      "file": "USER/agv_actions.c",
+      "line": 511,
+      "shared_by": [
+        "抓回"
+      ],
+      "title": "back_yaw_dead",
+      "explain": "抓回相对yaw死区(度)",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "back_yaw_max": {
+      "id": 2322,
+      "name": "back_yaw_max",
+      "ptr": "back_yaw_max",
+      "rw": true,
+      "type": "f32",
+      "min": 0.01,
+      "max": 3.0,
+      "unit": "rad/s",
+      "scope": "G",
+      "desc": "抓回视觉yaw转速上限",
+      "default": 0.8,
+      "file": "USER/action_localization.c",
+      "line": 524,
+      "shared_by": [
+        "抓回"
+      ],
+      "title": "back_yaw_max",
+      "explain": "抓回视觉yaw转速上限",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "back_yaw_limit": {
+      "id": 2323,
+      "name": "back_yaw_limit",
+      "ptr": "back_yaw_limit",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 180.0,
+      "unit": "deg",
+      "scope": "G",
+      "desc": "抓回视觉yaw有效范围，超出用全场定位锁航向",
+      "default": 45.0,
+      "file": "USER/action_localization.c",
+      "line": 525,
+      "shared_by": [
+        "抓回"
+      ],
+      "title": "back_yaw_limit",
+      "explain": "抓回视觉yaw有效范围，超出用全场定位锁航向",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "back_yaw_dir": {
+      "id": 2324,
+      "name": "back_yaw_dir",
+      "ptr": "back_yaw_dir",
+      "rw": true,
+      "type": "f32",
+      "min": -1.0,
+      "max": 1.0,
+      "unit": "",
+      "scope": "G",
+      "desc": "抓回视觉yaw方向，反向改符号",
+      "default": -1.0,
+      "file": "USER/action_localization.c",
+      "line": 526,
+      "shared_by": [
+        "抓回"
+      ],
+      "title": "back_yaw_dir",
+      "explain": "抓回视觉yaw方向，反向改符号",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "stack_layer": {
+      "id": 162,
+      "name": "stack_layer",
+      "ptr": "stack_layer",
+      "rw": true,
+      "type": "u8",
+      "min": 0.0,
+      "max": 1.0,
+      "unit": "",
+      "scope": "P",
+      "desc": "码垛当前层: 0=第1层 1=第2层(每遍手设)",
+      "default": 1.0,
+      "file": "USER/agv_actions.c",
+      "line": 357,
+      "shared_by": [
+        "码垛"
+      ],
+      "title": "码垛层数选择",
+      "explain": "0=按地面高度；1=第二层，下降量会减去stack_dz_mm。",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "stack_dz_mm": {
+      "id": 163,
+      "name": "stack_dz_mm",
+      "ptr": "stack_dz_mm",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 200.0,
+      "unit": "mm",
+      "scope": "P",
+      "desc": "码垛层高(第2层少降这么多)",
+      "default": 66.0,
+      "file": "USER/agv_actions.c",
+      "line": 358,
+      "shared_by": [
+        "码垛"
+      ],
+      "title": "码垛每层高度",
+      "explain": "只影响码垛Case8，实际下降=max(0,place_down_mm-stack_dz_mm×stack_layer)。",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "stack_sp_P": {
+      "id": 209,
+      "name": "stack_sp_P",
+      "ptr": "stack_sp_P",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 2000.0,
+      "unit": "",
+      "scope": "P",
+      "desc": "码垛四轮速度环P(四轮共用)",
+      "default": 8.3,
+      "file": "USER/agv_actions.c",
+      "line": 367,
+      "shared_by": [
+        "码垛"
+      ],
+      "title": "stack_sp_P",
+      "explain": "码垛四轮速度环P(四轮共用)",
+      "persistence_note": "启动初始化会从默认轮速PID重新赋值；仅改声明初值不能保证固化。"
+    },
+    "stack_sp_I": {
+      "id": 210,
+      "name": "stack_sp_I",
+      "ptr": "stack_sp_I",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 200.0,
+      "unit": "",
+      "scope": "P",
+      "desc": "码垛四轮速度环I",
+      "default": 0.25,
+      "file": "USER/agv_actions.c",
+      "line": 368,
+      "shared_by": [
+        "码垛"
+      ],
+      "title": "stack_sp_I",
+      "explain": "码垛四轮速度环I",
+      "persistence_note": "启动初始化会从默认轮速PID重新赋值；仅改声明初值不能保证固化。"
+    },
+    "stack_sp_D": {
+      "id": 211,
+      "name": "stack_sp_D",
+      "ptr": "stack_sp_D",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 500.0,
+      "unit": "",
+      "scope": "P",
+      "desc": "码垛四轮速度环D",
+      "default": 0.38,
+      "file": "USER/agv_actions.c",
+      "line": 369,
+      "shared_by": [
+        "码垛"
+      ],
+      "title": "stack_sp_D",
+      "explain": "码垛四轮速度环D",
+      "persistence_note": "启动初始化会从默认轮速PID重新赋值；仅改声明初值不能保证固化。"
+    },
+    "stack_gain": {
+      "id": 207,
+      "name": "stack_gain",
+      "ptr": "stack_gain",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 50.0,
+      "unit": "",
+      "scope": "P",
+      "desc": "码垛逼近P(专用)",
+      "default": 2.0,
+      "file": "USER/action_localization.c",
+      "line": 484,
+      "shared_by": [
+        "码垛"
+      ],
+      "title": "码垛平移P（响应强度）",
+      "explain": "码垛Case1专用，误差mm乘本值后成为平移速度。",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "stack_vmax": {
+      "id": 208,
+      "name": "stack_vmax",
+      "ptr": "stack_vmax",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 300.0,
+      "unit": "mm/s",
+      "scope": "P",
+      "desc": "码垛逼近限速(专用)",
+      "default": 100.0,
+      "file": "USER/action_localization.c",
+      "line": 485,
+      "shared_by": [
+        "码垛"
+      ],
+      "title": "stack_vmax",
+      "explain": "码垛逼近限速(专用)",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "stack_dead": {
+      "id": 164,
+      "name": "stack_dead",
+      "ptr": "stack_dead",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 50.0,
+      "unit": "mm",
+      "scope": "P",
+      "desc": "码垛前0x33逼近死区",
+      "default": 2.0,
+      "file": "USER/agv_actions.c",
+      "line": 361,
+      "shared_by": [
+        "码垛"
+      ],
+      "title": "码垛允许的平面误差",
+      "explain": "码垛专用，单位mm。",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "stack_tx": {
+      "id": 192,
+      "name": "stack_tx",
+      "ptr": "stack_tx",
+      "rw": true,
+      "type": "f32",
+      "min": -300.0,
+      "max": 300.0,
+      "unit": "mm",
+      "scope": "P",
+      "desc": "??????X(mm???)",
+      "default": 0.0,
+      "file": "USER/agv_actions.c",
+      "line": 359,
+      "shared_by": [
+        "码垛"
+      ],
+      "title": "码垛逼近终点X",
+      "explain": "码垛Case1，0x33相机系mm；误差=收到X-本值。",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "stack_ty": {
+      "id": 193,
+      "name": "stack_ty",
+      "ptr": "stack_ty",
+      "rw": true,
+      "type": "f32",
+      "min": -300.0,
+      "max": 300.0,
+      "unit": "mm",
+      "scope": "P",
+      "desc": "??????Y(mm???)",
+      "default": -50.0,
+      "file": "USER/agv_actions.c",
+      "line": 360,
+      "shared_by": [
+        "码垛"
+      ],
+      "title": "码垛逼近终点Y",
+      "explain": "码垛Case1，0x33相机系mm；误差=收到Y-本值。",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "yaw_kp": {
+      "id": 177,
+      "name": "yaw_kp",
+      "ptr": "yaw_kp",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 50.0,
+      "unit": "",
+      "scope": "V",
+      "desc": "0x31视觉yaw纠航向P(度->rad/s)",
+      "default": 5.0,
+      "file": "USER/action_localization.c",
+      "line": 500,
+      "shared_by": [
+        "码垛"
+      ],
+      "title": "yaw_kp",
+      "explain": "0x31视觉yaw纠航向P(度->rad/s)",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "yaw_dead": {
+      "id": 178,
+      "name": "yaw_dead",
+      "ptr": "yaw_dead",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 10.0,
+      "unit": "deg",
+      "scope": "V",
+      "desc": "yaw死区(度)",
+      "default": 0.3,
+      "file": "USER/action_localization.c",
+      "line": 501,
+      "shared_by": [
+        "码垛"
+      ],
+      "title": "yaw_dead",
+      "explain": "yaw死区(度)",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "yaw_max": {
+      "id": 179,
+      "name": "yaw_max",
+      "ptr": "yaw_max",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 3.0,
+      "unit": "rad/s",
+      "scope": "V",
+      "desc": "yaw旋转限幅",
+      "default": 0.8,
+      "file": "USER/action_localization.c",
+      "line": 502,
+      "shared_by": [
+        "码垛"
+      ],
+      "title": "yaw_max",
+      "explain": "yaw旋转限幅",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "yaw_limit": {
+      "id": 180,
+      "name": "yaw_limit",
+      "ptr": "yaw_limit",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 180.0,
+      "unit": "deg",
+      "scope": "V",
+      "desc": "|yaw|超过此值视为无效",
+      "default": 45.0,
+      "file": "USER/action_localization.c",
+      "line": 503,
+      "shared_by": [
+        "码垛"
+      ],
+      "title": "yaw_limit",
+      "explain": "|yaw|超过此值视为无效",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "yaw_dir": {
+      "id": 181,
+      "name": "yaw_dir",
+      "ptr": "yaw_dir",
+      "rw": true,
+      "type": "f32",
+      "min": -1.0,
+      "max": 1.0,
+      "unit": "",
+      "scope": "V",
+      "desc": "yaw方向(转反了改-1)",
+      "default": -1.0,
+      "file": "USER/action_localization.c",
+      "line": 504,
+      "shared_by": [
+        "码垛"
+      ],
+      "title": "yaw_dir",
+      "explain": "yaw方向(转反了改-1)",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "ext_spd_P": {
+      "id": 26,
+      "name": "ext_spd_P",
+      "ptr": "ext_spd_pid.P",
+      "rw": true,
+      "type": "f32",
+      "min": -2000.0,
+      "max": 2000.0,
+      "unit": "",
+      "scope": "M",
+      "desc": "伸缩速度环P",
+      "default": 4.0,
+      "file": "USER/mechanism_control.c",
+      "line": 142,
+      "shared_by": [
+        "抓取",
+        "抓回",
+        "放置",
+        "码垛"
+      ],
+      "title": "ext_spd_P",
+      "explain": "伸缩速度环P",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "ext_spd_I": {
+      "id": 27,
+      "name": "ext_spd_I",
+      "ptr": "ext_spd_pid.I",
+      "rw": true,
+      "type": "f32",
+      "min": -200.0,
+      "max": 200.0,
+      "unit": "",
+      "scope": "M",
+      "desc": "伸缩速度环I",
+      "default": 0.25,
+      "file": "USER/mechanism_control.c",
+      "line": 142,
+      "shared_by": [
+        "抓取",
+        "抓回",
+        "放置",
+        "码垛"
+      ],
+      "title": "ext_spd_I",
+      "explain": "伸缩速度环I",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "ext_spd_D": {
+      "id": 28,
+      "name": "ext_spd_D",
+      "ptr": "ext_spd_pid.D",
+      "rw": true,
+      "type": "f32",
+      "min": -500.0,
+      "max": 500.0,
+      "unit": "",
+      "scope": "M",
+      "desc": "伸缩速度环D",
+      "default": 0.2,
+      "file": "USER/mechanism_control.c",
+      "line": 142,
+      "shared_by": [
+        "抓取",
+        "抓回",
+        "放置",
+        "码垛"
+      ],
+      "title": "ext_spd_D",
+      "explain": "伸缩速度环D",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "ext_spd_LimitOut": {
+      "id": 38,
+      "name": "ext_spd_LimitOut",
+      "ptr": "ext_spd_pid.Limit_Output",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 20000.0,
+      "unit": "",
+      "scope": "M",
+      "desc": "伸缩速度环电流上限",
+      "default": 10000.0,
+      "file": "USER/mechanism_control.c",
+      "line": 144,
+      "shared_by": [
+        "抓取",
+        "抓回",
+        "放置",
+        "码垛"
+      ],
+      "title": "ext_spd_LimitOut",
+      "explain": "伸缩速度环电流上限",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "ext_ang_P": {
+      "id": 29,
+      "name": "ext_ang_P",
+      "ptr": "ext_ang_pid.P",
+      "rw": true,
+      "type": "f32",
+      "min": -2000.0,
+      "max": 2000.0,
+      "unit": "",
+      "scope": "M",
+      "desc": "伸缩角度环P",
+      "default": 12.0,
+      "file": "USER/mechanism_control.c",
+      "line": 143,
+      "shared_by": [
+        "抓取",
+        "抓回",
+        "放置",
+        "码垛"
+      ],
+      "title": "ext_ang_P",
+      "explain": "伸缩角度环P",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "ext_ang_I": {
+      "id": 30,
+      "name": "ext_ang_I",
+      "ptr": "ext_ang_pid.I",
+      "rw": true,
+      "type": "f32",
+      "min": -200.0,
+      "max": 200.0,
+      "unit": "",
+      "scope": "M",
+      "desc": "伸缩角度环I",
+      "default": 0.001,
+      "file": "USER/mechanism_control.c",
+      "line": 143,
+      "shared_by": [
+        "抓取",
+        "抓回",
+        "放置",
+        "码垛"
+      ],
+      "title": "ext_ang_I",
+      "explain": "伸缩角度环I",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "ext_ang_D": {
+      "id": 31,
+      "name": "ext_ang_D",
+      "ptr": "ext_ang_pid.D",
+      "rw": true,
+      "type": "f32",
+      "min": -500.0,
+      "max": 500.0,
+      "unit": "",
+      "scope": "M",
+      "desc": "伸缩角度环D",
+      "default": 0.2,
+      "file": "USER/mechanism_control.c",
+      "line": 143,
+      "shared_by": [
+        "抓取",
+        "抓回",
+        "放置",
+        "码垛"
+      ],
+      "title": "ext_ang_D",
+      "explain": "伸缩角度环D",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "ext_ang_LimitOut": {
+      "id": 39,
+      "name": "ext_ang_LimitOut",
+      "ptr": "ext_ang_pid.Limit_Output",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 20000.0,
+      "unit": "rpm",
+      "scope": "M",
+      "desc": "伸缩角度环速度上限",
+      "default": 5000.0,
+      "file": "USER/mechanism_control.c",
+      "line": 145,
+      "shared_by": [
+        "抓取",
+        "抓回",
+        "放置",
+        "码垛"
+      ],
+      "title": "ext_ang_LimitOut",
+      "explain": "伸缩角度环速度上限",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "lift_spd_P": {
+      "id": 32,
+      "name": "lift_spd_P",
+      "ptr": "lift_spd_pid.P",
+      "rw": true,
+      "type": "f32",
+      "min": -2000.0,
+      "max": 2000.0,
+      "unit": "",
+      "scope": "M",
+      "desc": "升降速度环P",
+      "default": 4.0,
+      "file": "USER/mechanism_control.c",
+      "line": 147,
+      "shared_by": [
+        "抓取",
+        "抓回",
+        "放置",
+        "码垛"
+      ],
+      "title": "lift_spd_P",
+      "explain": "升降速度环P",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "lift_spd_I": {
+      "id": 33,
+      "name": "lift_spd_I",
+      "ptr": "lift_spd_pid.I",
+      "rw": true,
+      "type": "f32",
+      "min": -200.0,
+      "max": 200.0,
+      "unit": "",
+      "scope": "M",
+      "desc": "升降速度环I",
+      "default": 0.25,
+      "file": "USER/mechanism_control.c",
+      "line": 147,
+      "shared_by": [
+        "抓取",
+        "抓回",
+        "放置",
+        "码垛"
+      ],
+      "title": "lift_spd_I",
+      "explain": "升降速度环I",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "lift_spd_D": {
+      "id": 34,
+      "name": "lift_spd_D",
+      "ptr": "lift_spd_pid.D",
+      "rw": true,
+      "type": "f32",
+      "min": -500.0,
+      "max": 500.0,
+      "unit": "",
+      "scope": "M",
+      "desc": "升降速度环D",
+      "default": 0.3,
+      "file": "USER/mechanism_control.c",
+      "line": 147,
+      "shared_by": [
+        "抓取",
+        "抓回",
+        "放置",
+        "码垛"
+      ],
+      "title": "lift_spd_D",
+      "explain": "升降速度环D",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "lift_spd_LimitOut": {
+      "id": 40,
+      "name": "lift_spd_LimitOut",
+      "ptr": "lift_spd_pid.Limit_Output",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 20000.0,
+      "unit": "",
+      "scope": "M",
+      "desc": "升降速度环电流上限",
+      "default": 12000.0,
+      "file": "USER/mechanism_control.c",
+      "line": 149,
+      "shared_by": [
+        "抓取",
+        "抓回",
+        "放置",
+        "码垛"
+      ],
+      "title": "lift_spd_LimitOut",
+      "explain": "升降速度环电流上限",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "lift_ang_P": {
+      "id": 35,
+      "name": "lift_ang_P",
+      "ptr": "lift_ang_pid.P",
+      "rw": true,
+      "type": "f32",
+      "min": -2000.0,
+      "max": 2000.0,
+      "unit": "",
+      "scope": "M",
+      "desc": "升降角度环P",
+      "default": 18.0,
+      "file": "USER/mechanism_control.c",
+      "line": 148,
+      "shared_by": [
+        "抓取",
+        "抓回",
+        "放置",
+        "码垛"
+      ],
+      "title": "lift_ang_P",
+      "explain": "升降角度环P",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "lift_ang_I": {
+      "id": 36,
+      "name": "lift_ang_I",
+      "ptr": "lift_ang_pid.I",
+      "rw": true,
+      "type": "f32",
+      "min": -200.0,
+      "max": 200.0,
+      "unit": "",
+      "scope": "M",
+      "desc": "升降角度环I",
+      "default": 0.001,
+      "file": "USER/mechanism_control.c",
+      "line": 148,
+      "shared_by": [
+        "抓取",
+        "抓回",
+        "放置",
+        "码垛"
+      ],
+      "title": "lift_ang_I",
+      "explain": "升降角度环I",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "lift_ang_D": {
+      "id": 37,
+      "name": "lift_ang_D",
+      "ptr": "lift_ang_pid.D",
+      "rw": true,
+      "type": "f32",
+      "min": -500.0,
+      "max": 500.0,
+      "unit": "",
+      "scope": "M",
+      "desc": "升降角度环D",
+      "default": 0.2,
+      "file": "USER/mechanism_control.c",
+      "line": 148,
+      "shared_by": [
+        "抓取",
+        "抓回",
+        "放置",
+        "码垛"
+      ],
+      "title": "lift_ang_D",
+      "explain": "升降角度环D",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "lift_ang_LimitOut": {
+      "id": 41,
+      "name": "lift_ang_LimitOut",
+      "ptr": "lift_ang_pid.Limit_Output",
+      "rw": true,
+      "type": "f32",
+      "min": 0.0,
+      "max": 20000.0,
+      "unit": "rpm",
+      "scope": "M",
+      "desc": "升降角度环速度上限",
+      "default": 2000.0,
+      "file": "USER/mechanism_control.c",
+      "line": 150,
+      "shared_by": [
+        "抓取",
+        "抓回",
+        "放置",
+        "码垛"
+      ],
+      "title": "lift_ang_LimitOut",
+      "explain": "升降角度环速度上限",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    },
+    "ext_k": {
+      "id": 42,
+      "name": "ext_k",
+      "ptr": "ext_k",
+      "rw": true,
+      "type": "f32",
+      "min": -100.0,
+      "max": 100.0,
+      "unit": "mm/deg",
+      "scope": "M",
+      "desc": "伸缩 mm/转子度",
+      "default": 0.008241832578862112,
+      "file": "USER/coord_tf.c",
+      "line": 35,
+      "expression": "34*pi/(36*360)",
+      "shared_by": [
+        "抓取",
+        "抓回",
+        "放置",
+        "码垛"
+      ],
+      "title": "伸缩毫米换算系数",
+      "explain": "每个电机转子度对应多少mm。修改会同时改变全部伸缩距离的换算。",
+      "persistence_note": "本窗口写回源码按钮不覆盖本文件；需在源文件固化并重编烧录。"
+    },
+    "ext_dir": {
+      "id": 44,
+      "name": "ext_dir",
+      "ptr": "ext_dir",
+      "rw": true,
+      "type": "f32",
+      "min": -1.0,
+      "max": 1.0,
+      "unit": "",
+      "scope": "M",
+      "desc": "伸缩方向",
+      "default": 1.0,
+      "file": "USER/coord_tf.c",
+      "line": 47,
+      "shared_by": [
+        "抓取",
+        "抓回",
+        "放置",
+        "码垛"
+      ],
+      "title": "伸缩方向符号",
+      "explain": "只填+1或-1，与ext_k一起用于毫米换算。",
+      "persistence_note": "本窗口写回源码按钮不覆盖本文件；需在源文件固化并重编烧录。"
+    },
+    "lift_k": {
+      "id": 43,
+      "name": "lift_k",
+      "ptr": "lift_k",
+      "rw": true,
+      "type": "f32",
+      "min": -100.0,
+      "max": 100.0,
+      "unit": "mm/deg",
+      "scope": "M",
+      "desc": "升降 mm/转子度",
+      "default": 0.008241832578862112,
+      "file": "USER/coord_tf.c",
+      "line": 36,
+      "expression": "34*pi/(36*360)",
+      "shared_by": [
+        "抓取",
+        "抓回",
+        "放置",
+        "码垛"
+      ],
+      "title": "升降毫米换算系数",
+      "explain": "每个电机转子度对应多少mm。修改会同时改变全部升降距离的换算。",
+      "persistence_note": "本窗口写回源码按钮不覆盖本文件；需在源文件固化并重编烧录。"
+    },
+    "lift_dir": {
+      "id": 45,
+      "name": "lift_dir",
+      "ptr": "lift_dir",
+      "rw": true,
+      "type": "f32",
+      "min": -1.0,
+      "max": 1.0,
+      "unit": "",
+      "scope": "M",
+      "desc": "升降方向",
+      "default": 1.0,
+      "file": "USER/coord_tf.c",
+      "line": 50,
+      "shared_by": [
+        "抓取",
+        "抓回",
+        "放置",
+        "码垛"
+      ],
+      "title": "升降方向符号",
+      "explain": "只填+1或-1；本面板升降正位移=上升，负位移=下降，仍需实车核查标定。",
+      "persistence_note": "本窗口写回源码按钮不覆盖本文件；需在源文件固化并重编烧录。"
+    },
+    "g3_resp_repeat": {
+      "id": 64,
+      "name": "g3_resp_repeat",
+      "ptr": "g3_resp_repeat",
+      "rw": true,
+      "type": "u8",
+      "min": 1.0,
+      "max": 50.0,
+      "unit": "",
+      "scope": "G",
+      "desc": "抓完0x43连发帧数",
+      "default": 1.0,
+      "file": "USER/agv_actions.c",
+      "line": 51,
+      "shared_by": [
+        "抓取"
+      ],
+      "title": "g3_resp_repeat",
+      "explain": "抓完0x43连发帧数",
+      "persistence_note": "本窗口成功应用并回读后可尝试写回源码；以日志保存成功及重新烧录回读为准。"
+    }
+  },
+  "panel_nodes": [
+    [
+      "打开专用面板并连接",
+      [
+        "pid_tuner/启动四状态机调参面板.bat",
+        "等参数表加载；确认“板上”数值及更新时间，不把源码初值当实测值"
+      ]
+    ],
+    [
+      "选择调试方式",
+      [
+        "独立三件：视觉切对应区域／独立脚本，选抓取、放置、抓回或码垛",
+        "全流程：NX准备好后按屏幕或“启动全流程并发0x45”，不用预开放"
+      ]
+    ],
+    [
+      "决定本次是否跳过逼近／暂停",
+      [
+        "正常调试：不勾“只调机构，跳过逼近”；默认不勾“到所选Case先暂停”",
+        "只调机构可跳过逼近，但仍需新的31／33及槽ID；要停某步就先选Case并勾暂停"
+      ]
+    ],
+    [
+      "发起一次，不反复重启",
+      [
+        "独立三件：点对应三件按钮 → 复位完成 → 选动作 → 等视觉新帧/ID",
+        "全流程：45 → NX发21 → 跑点回39 → 进入本站状态机；不要再按独立三件"
+      ]
+    ],
+    [
+      "看顶部Case、等待原因和视觉记录",
+      [
+        "①看动作、Case、完成数；⑤看原始视觉HEX、ID、帧龄、卡步原因",
+        "act_wait=1表示取/回盘前等料盘；先核查误差和等待条件"
+      ]
+    ],
+    [
+      "需要调机械位置时，先确认暂停",
+      [
+        "请求当前Case暂停，或选下一步“到所选Case暂停”",
+        "确认act_step=hold_case且act_wait=0后，再到③点动／测距离；H后也可点动"
+      ]
+    ],
+    [
+      "调整一组参数并应用回读",
+      [
+        "①调机构；②调底盘逼近；④调伸缩/升降PID；不要混用底盘vmax与机构转速",
+        "输入只改变草稿；点“应用并回读”后核查板上值。距离已下发不会自动重发"
+      ]
+    ],
+    [
+      "继续原流程，或停止后重来",
+      [
+        "暂停中点“继续”仅取消Case冻结；要看新距离，让下次进入对应下发Case",
+        "需要重来：H → 复位 → 对应三件／45；运行中重复45不重置"
+      ]
+    ],
+    [
+      "保存并确认是否真正固化",
+      [
+        "应用只改RAM；保存JSON可留档，加载JSON仍只是填输入框",
+        "源码按钮只保存本窗口已确认修改；看保存日志，再重编/烧录/回读。部分参数有限制"
+      ]
+    ]
+  ],
+  "common_nodes": [
+    [
+      "等待视觉新帧与本站动作",
+      [
+        "放置用31；抓取/抓回/码垛用33；常规槽ID=1～3",
+        "独立三件无需采跑点；正常抓取锁0°仍需要有效全场定位yaw"
+      ]
+    ],
+    [
+      "校验新鲜度、ID和重复槽",
+      [
+        "没有新帧、超过500ms、ID无效或本阶段已用槽：底盘停车等",
+        "抓回保留ID0空槽兼容；推荐视觉明确发1～3"
+      ]
+    ],
+    [
+      "锁定动作与槽位，转盘和逼近并行",
+      [
+        "AgvAction_Start(kind,slot)：清本件历史，按tray_id1/2/3_deg选槽",
+        "本件槽号锁住；无需等待转盘转完才开始底盘逼近"
+      ]
+    ],
+    [
+      "公共前置等待／冻结检查",
+      [
+        "放置/码垛在Case3前等料盘；抓取/抓回在Case8前等料盘",
+        "hold_case与当前Case相同则暂停；等待不会关闭伸缩/升降PID"
+      ]
+    ],
+    [
+      "每5ms调用当前四动作之一",
+      [
+        "Grab / Place / Back / Stack，各自按Case推进",
+        "逼近阶段允许底盘运动；进入机械步骤后底盘停车"
+      ]
+    ],
+    [
+      "0x43通知与完整完成分开",
+      [
+        "抓取在公共收尾后通知；放置/码垛在Case10，抓回在Case15通知",
+        "后3者的43可能早于尾段结束；不要把收到43直接当全部机构到位"
+      ]
+    ],
+    [
+      "完整收尾后计一件，再启动下一件",
+      [
+        "act_done_count增加 → 任务层mis_count增加，并标记本阶段已用槽",
+        "三槽完成停住；粗加工全站放3件后切抓回3件，整站6件再走下一站"
+      ]
+    ]
+  ]
+}

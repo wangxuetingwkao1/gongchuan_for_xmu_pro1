@@ -1,0 +1,64 @@
+{
+  "change": [
+    "G1圆心XY双轴逼近，实际到位记录最前限位；默认X120 Y0 mm",
+    "常驻本页改动写回源码按钮；支持标量、结构体、数组；自动备份，页面隔离，不自动下发RAM"
+  ],
+  "tests": [
+    "actual C: Y-only and X-only circle errors, duplicate/stale frames, actual pose front limit, all five stations",
+    "actual C route",
+    "Qt current-page source button against temporary checkout: scalar, aggregate, array, backup and page isolation",
+    "Qt Case groups, realtime USB/BT values",
+    "Keil 0 errors 0 warnings"
+  ],
+  "flashed": false,
+  "files": {
+    "USER/eye_station.c": {
+      "size": 37913,
+      "sha256": "f1b38a09e4bddf457c1796571e5e84f3dd0ded9b50411aea06f4dc9e1c0e4455"
+    },
+    "USER/eye_station.h": {
+      "size": 2677,
+      "sha256": "b9857dda48a846b8551b4edfab8aabf8a8c31194b695b6cd344175e6e50a699f"
+    },
+    "USER/eye_params.c": {
+      "size": 10169,
+      "sha256": "e2b8cd9694fd7748a9bf2df956a55897ee3e08b4f15d1a8d024269b9b93bf37b"
+    },
+    "USER/eye_debug_table.inc": {
+      "size": 26043,
+      "sha256": "3a17896ebbba0d4b75fe139410fa82292a1beec7fee950b8de9a74edeb482742"
+    },
+    "pid_tuner/action_tuner.py": {
+      "size": 68961,
+      "sha256": "027cd4a0c116187a3cd6fd16666aebf66cbe0488cf507a573197c26aa91ea594"
+    },
+    "pid_tuner/action_tuning_data.py": {
+      "size": 43317,
+      "sha256": "4b9ccdc5f4ccc5c4cd11ba3cca3e7cafc0522890323d9535aa77dbf11ad44232"
+    },
+    "pid_tuner/dbg_panel.py": {
+      "size": 114047,
+      "sha256": "434d5dd36631cc41091ba72214ad1d86700f5ecfdaaa7c0c7f6f55bf402b74d4"
+    },
+    "pid_tuner/source_defaults.py": {
+      "size": 5553,
+      "sha256": "619282d3f5477ccf2cdcd18abcc9d9868fe97abd8bd6db4a1e86f667edf9af5f"
+    },
+    "tests/eye_station/test_actual_c.py": {
+      "size": 14536,
+      "sha256": "23d2e5d6e9847d4f7040b6e25324808a6f4f4af388e3b23a5cbad2a762404259"
+    },
+    "tests/eye_station/test_page_source.py": {
+      "size": 2992,
+      "sha256": "931bc882100283fb74800cd47bb7652bdaa57e1ef3f97a05ea729858a34a77f3"
+    },
+    "OBJ/F407Practice.hex": {
+      "size": 634856,
+      "sha256": "bd8dd5896e42dc1b28d1db664f84bac03445b416e6d0a7d4820175ee6439767c"
+    },
+    "USER/build_circle_xy_page_source_20261211.log": {
+      "size": 315,
+      "sha256": "a2b72771ab83615b3728865657dad48f58619949da7dc5731b3820a978ca8985"
+    }
+  }
+}

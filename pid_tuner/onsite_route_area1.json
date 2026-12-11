@@ -1,0 +1,283 @@
+{
+  "schema": 2,
+  "start_area": 1,
+  "profile_flags": [
+    1,
+    1,
+    1
+  ],
+  "boundary_mode": "center_safe_lines",
+  "frame": "field_xy_reversed_initial_body_center",
+  "source": "onsite_seeded_estimate",
+  "points": [
+    {
+      "name": "qr_point",
+      "target": [
+        -1064.647,
+        146.962,
+        0.0
+      ],
+      "begin": [
+        0,
+        0
+      ],
+      "end": [
+        0,
+        0
+      ],
+      "order": 0,
+      "ready": 1,
+      "planning_note": "板端调试初值（含估算），待核对"
+    },
+    {
+      "name": "material_1",
+      "target": [
+        -96.939,
+        973.807,
+        0.0
+      ],
+      "begin": [
+        0,
+        0
+      ],
+      "end": [
+        0,
+        0
+      ],
+      "order": 0,
+      "ready": 1,
+      "planning_note": "板端调试初值（含估算），待核对"
+    },
+    {
+      "name": "raw_exit_1",
+      "target": [
+        -1010.094,
+        1237.604,
+        180.0
+      ],
+      "begin": [
+        0,
+        0
+      ],
+      "end": [
+        0,
+        0
+      ],
+      "order": 1,
+      "ready": 1,
+      "planning_note": "板端调试初值（含估算），待核对"
+    },
+    {
+      "name": "process_1",
+      "target": [
+        -1891.427,
+        1209.347,
+        180.0
+      ],
+      "begin": [
+        0,
+        0
+      ],
+      "end": [
+        0,
+        0
+      ],
+      "order": 0,
+      "ready": 1,
+      "planning_note": "板端调试初值（含估算），待核对"
+    },
+    {
+      "name": "storage_1",
+      "target": [
+        -979.513,
+        1935.436,
+        90.0
+      ],
+      "begin": [
+        0,
+        0
+      ],
+      "end": [
+        0,
+        0
+      ],
+      "order": 1,
+      "ready": 1,
+      "planning_note": "板端调试初值（含估算），待核对"
+    },
+    {
+      "name": "material_2",
+      "target": [
+        -151.031,
+        1063.701,
+        0.0
+      ],
+      "begin": [
+        0,
+        0
+      ],
+      "end": [
+        0,
+        0
+      ],
+      "order": 0,
+      "ready": 1,
+      "planning_note": "板端调试初值（含估算），待核对"
+    },
+    {
+      "name": "raw_exit_2",
+      "target": [
+        -1010.359,
+        1271.402,
+        180.0
+      ],
+      "begin": [
+        0,
+        0
+      ],
+      "end": [
+        0,
+        0
+      ],
+      "order": 1,
+      "ready": 1,
+      "planning_note": "板端调试初值（含估算），待核对"
+    },
+    {
+      "name": "process_2",
+      "target": [
+        -1875.562,
+        1229.617,
+        180.0
+      ],
+      "begin": [
+        0,
+        0
+      ],
+      "end": [
+        0,
+        0
+      ],
+      "order": 0,
+      "ready": 1,
+      "planning_note": "板端调试初值（含估算），待核对"
+    },
+    {
+      "name": "storage_2",
+      "target": [
+        -931.465,
+        2001.996,
+        90.0
+      ],
+      "begin": [
+        0,
+        0
+      ],
+      "end": [
+        0,
+        0
+      ],
+      "order": 1,
+      "ready": 1,
+      "planning_note": "板端调试初值（含估算），待核对"
+    },
+    {
+      "name": "to_start",
+      "target": [
+        -250.067,
+        1923.0,
+        0.0
+      ],
+      "begin": [
+        0,
+        0
+      ],
+      "end": [
+        0,
+        0
+      ],
+      "order": 0,
+      "ready": 1,
+      "planning_note": "板端调试初值（含估算），待核对"
+    },
+    {
+      "name": "start_point",
+      "target": [
+        141.053,
+        99.575,
+        0.0
+      ],
+      "begin": [
+        0,
+        0
+      ],
+      "end": [
+        0,
+        0
+      ],
+      "order": 1,
+      "ready": 1,
+      "planning_note": "板端调试初值（含估算），待核对"
+    }
+  ],
+  "rectangles": [
+    {
+      "bounds": [
+        -2100.0,
+        0.0,
+        0.0,
+        2100.0
+      ],
+      "ready": 1
+    },
+    {
+      "bounds": [
+        -1850.0,
+        -1100.0,
+        250.0,
+        1000.0
+      ],
+      "ready": 1
+    },
+    {
+      "bounds": [
+        -1850.0,
+        -1100.0,
+        1100.0,
+        1850.0
+      ],
+      "ready": 1
+    },
+    {
+      "bounds": [
+        -1000.0,
+        -250.0,
+        250.0,
+        1000.0
+      ],
+      "ready": 1
+    },
+    {
+      "bounds": [
+        -1000.0,
+        -250.0,
+        1100.0,
+        1850.0
+      ],
+      "ready": 1
+    }
+  ],
+  "settings": {
+    "field_body_length_mm": 300.0,
+    "field_body_width_mm": 300.0,
+    "field_margin_mm": 0,
+    "field_edge_margin_mm": 0,
+    "field_lookahead_s": 0.3,
+    "field_reverse_x": 0.0,
+    "field_reverse_y": 0.0,
+    "field_edge_tolerance_mm": 5.0
+  },
+  "estimate_notes": [
+    "板端默认含估算点，需现场逐点核对。"
+  ]
+}

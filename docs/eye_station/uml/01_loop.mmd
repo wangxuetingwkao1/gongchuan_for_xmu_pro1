@@ -1,0 +1,16 @@
+flowchart TD
+  l1["应用底盘PID / 启停区配置<br/>AgvAction_ApplyBasePid；AgvRouteProfiles_Update"]
+  l2["刷新定位和视觉<br/>Loc_Update；每周期最多解析8帧；处理串口屏按钮"]
+  l3["机构闭环与调试链路<br/>Mech_Update先发送上周期目标；DbgLink_Update处理本轮输入"]
+  l4["RouteExec_Update<br/>发布28/2A/2B、地图编辑、停机、粗移、路径执行"]
+  l5["本周期是否占用底盘?<br/>路径/搜索/运行粗移占用；粗移仅排队时让机构继续收尾"]
+  l6["EyeStation_Update<br/>仅上一步返回0才调用；解析eye_cmd并执行当前Case"]
+  l7["回传与等待<br/>0x29状态、观察记录、原0x25心跳；delay_ms(5)"]
+  l1 --> l2
+  l2 --> l3
+  l3 --> l4
+  l4 --> l5
+  l5 -->|"未占用"| l6
+  l5 -->|"占用：跳过Eye"| l7
+  l6 --> l7
+  l7 -->|"下一周期"| l1

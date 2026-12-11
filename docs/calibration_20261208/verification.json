@@ -1,0 +1,131 @@
+{
+  "variant": "CAL16 v1.2",
+  "collection_only": true,
+  "flashed": false,
+  "build": {
+    "compiler": "Armclang V6.24",
+    "errors": 0,
+    "warnings": 0,
+    "log": "build_calibration.log",
+    "hex": "OBJ/F407Practice.hex",
+    "hex_sha256": "638d4084f737f222fc91268e8c035fc372f5bdd097c70bd22e5a737586cbb8f4"
+  },
+  "route_files_unchanged": {
+    "USER/agv_navigation.c": true,
+    "USER/agv_route_profiles.c": true,
+    "pid_tuner/center_lines_initial.json": true,
+    "pid_tuner/onsite_route.before-estimate-20261031-222156.json": true,
+    "pid_tuner/onsite_route.json": true,
+    "pid_tuner/onsite_route1.json": true,
+    "pid_tuner/onsite_route2.json": true,
+    "pid_tuner/onsite_route55.json": true,
+    "pid_tuner/onsite_route_area1.json": true,
+    "pid_tuner/onsite_route_area2.json": true,
+    "pid_tuner/onsite_route_estimated.json": true,
+    "pid_tuner/september_route.json": true,
+    "pid_tuner/四状态机参数.json": true
+  },
+  "original_uploads_preserved": {
+    "coord_tf.c": true,
+    "mechanism_calibration_panel.py": true,
+    "mechanism_control.c": true,
+    "指令集.markdown": true,
+    "机构实车采集表.md": true
+  },
+  "limitations": [
+    "No physical calibration, flashing or automatic workflow test was performed.",
+    "Camera and mechanical axis mapping, ratios, working yaw and taught poses require real measurements.",
+    "Legacy whole-FSM tests use the previous pixel protocol and are not evidence for this variant."
+  ],
+  "tests": {
+    "version": "CAL16 v1.2",
+    "tests": [
+      {
+        "name": "test_calibration_c.py",
+        "exit_code": 0,
+        "output": "PASS actual C: mm conversion, bounds, feedback settling, H/rearm, timeout latching, actual current, 16B metric35, station/job gating, missing/stale frames, speed bypass/deadline, four-wheel isolation and loss stop"
+      },
+      {
+        "name": "test_arm_startup_c.py",
+        "exit_code": 0,
+        "output": "PASS actual arm/Mech_Update: 41:69 ratio, independent first-feedback zeros, no auto rezero after dropout, relative travel, hold, unselected-axis targets unchanged"
+      },
+      {
+        "name": "test_wire_c.py",
+        "exit_code": 0,
+        "output": "PASS: legacy21/22/23/31/33/43/45 formats, FF inside payload, XOR failure, exact four-byte39/40/43/45, unchanged24 framing, additive35/36"
+      },
+      {
+        "name": "test_business35_c.py",
+        "exit_code": 0,
+        "output": "PASS actual VisCmd: deleted38 ignored before keepalive/dispatch, 16B35 passed intact, legacy14B31/33 preserve slot and coordinates"
+      },
+      {
+        "name": "test_coord_calibration_c.py",
+        "exit_code": 0,
+        "output": "PASS actual coord_tf: fixed camera/grip offset, no double rack compensation, down-positive lift, measured work-yaw reference"
+      },
+      {
+        "name": "test_calibration_panel.py",
+        "exit_code": 0,
+        "output": "PASS panel: real Tk construction, bounded log, fragmented ASCII RX, no motion/full-table on connect, CSV actual current + blank unsupported temperature, per-trial summary"
+      }
+    ],
+    "note": "Panel test additionally rerun after adding the wheel RPM limit editor; passed."
+  },
+  "confirmed_setup": {
+    "motor_drive_teeth": 41,
+    "gimbal_driven_teeth": 69,
+    "rotor_deg_per_output_deg": 60.58536585365854,
+    "startup_zero": "Each axis first valid feedback",
+    "claw_deg": {
+      "prepare": 30,
+      "close": 5,
+      "release": 80
+    },
+    "speed_only_mode": true,
+    "wheel_test_axes": {
+      "6": 1,
+      "7": 2,
+      "8": 3,
+      "9": 4
+    },
+    "wheel_rpm_limit_default": 500
+  },
+  "latest_tests": {
+    "version": "CAL16 v1.2",
+    "tests": [
+      {
+        "name": "test_calibration_c.py",
+        "exit_code": 0,
+        "output": "PASS actual C: mm conversion, bounds, feedback settling, H/rearm, timeout latching, actual current, 16B metric35, station/job gating, missing/stale frames, speed bypass/deadline, four-wheel isolation and loss stop"
+      },
+      {
+        "name": "test_arm_startup_c.py",
+        "exit_code": 0,
+        "output": "PASS actual arm/Mech_Update: 41:69 ratio, independent first-feedback zeros, no auto rezero after dropout, relative travel, hold, unselected-axis targets unchanged"
+      },
+      {
+        "name": "test_wire_c.py",
+        "exit_code": 0,
+        "output": "PASS: legacy21/22/23/31/33/43/45 formats, FF inside payload, XOR failure, exact four-byte39/40/43/45, unchanged24 framing, additive35/36"
+      },
+      {
+        "name": "test_business35_c.py",
+        "exit_code": 0,
+        "output": "PASS actual VisCmd: deleted38 ignored before keepalive/dispatch, 16B35 passed intact, legacy14B31/33 preserve slot and coordinates"
+      },
+      {
+        "name": "test_coord_calibration_c.py",
+        "exit_code": 0,
+        "output": "PASS actual coord_tf: fixed camera/grip offset, no double rack compensation, down-positive lift, measured work-yaw reference"
+      },
+      {
+        "name": "test_calibration_panel.py",
+        "exit_code": 0,
+        "output": "PASS panel: real Tk construction, bounded log, fragmented ASCII RX, no motion/full-table on connect, CSV actual current + blank unsupported temperature, per-trial summary"
+      }
+    ],
+    "note": "Panel test additionally rerun after adding the wheel RPM limit editor; passed."
+  }
+}

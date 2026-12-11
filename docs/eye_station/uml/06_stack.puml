@@ -1,0 +1,42 @@
+@startuml
+hide empty description
+skinparam shadowing false
+skinparam state {
+  BackgroundColor White
+  BorderColor #64748b
+}
+state "S0 空爪精对2号底块" as S0
+S0 : 33毫米误差与相对yaw；观察高度实际用approach_lift
+state "S1 三个底块逐个示教" as S1
+S1 : 35 type4：先云台后伸缩复核；记实际yaw/ext与接触高度
+state "S2 同色料盘取料" as S2
+S2 : 根据首轮底块颜色找本轮槽；公共取料流程
+state "S3 回放并完成放料" as S3
+S3 : 公共流程包含回放、下降、张80°、等待和抬起
+state "S4 完成过渡" as S4
+S4 : 本Case仅切S5；物理张爪实际发生在S3公共流程
+state "S5 本件完成" as S5
+S5 : 发一次43；下件回S2；三件后退出
+state "底盘偏移检测" as SD
+SD : S2~S4：XY>teach_drift或yaw>0.5°，示教作废
+state "尚未开始张爪" as SR
+SR : 若持料先放回原槽；随后S0重新精定位与示教
+state "已经开始张爪" as SF
+SF : 报34并保持；不自动重放可能已放下的同一件
+state "本站结束" as SDONE
+SDONE : 三件处理完成；退出本站，交回调度控制
+[*] --> S0
+S0 --> S1 : 精对达标
+S1 --> S2 : 三组读数齐
+S2 --> S3 : 抓牢抬起
+S3 --> S4 : 放料抬起
+S4 --> S5
+S5 --> S2 : 下一件
+S2 --> SD : 偏移
+S3 --> SD : 偏移
+SD --> SR : release_started=0
+SD --> SF : release_started=1
+SR --> S0 : 空爪后
+S5 --> SDONE : 第三件完成
+SDONE --> [*]
+@enduml

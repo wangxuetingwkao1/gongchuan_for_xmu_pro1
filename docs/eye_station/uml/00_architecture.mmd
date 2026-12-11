@@ -1,0 +1,19 @@
+flowchart TD
+  nx["视觉上位机<br/>维护边表、障碍和规划；下发路径，不发送底层速度"]
+  wire["USART3协议层<br/>vision_comm中断收帧 → 队列 → vision_cmd限额解析"]
+  route["RouteExec路径/粗移调度<br/>0x21旧路线；0x36新路径；0x22搜索；0x23排队粗移"]
+  eye["EyeStation四函数<br/>Grab / Place / Back / Stack；一个周期只有一方控制底盘"]
+  loc["Loc统一定位<br/>Action或G431，互斥USART2；统一Loc_Get位姿"]
+  arm["机构执行层<br/>CAN1升降5、伸缩6、云台7；夹爪和料盘PWM"]
+  ui["USART1调试面板<br/>本地元数据；按ID回读，不请求完整Q表"]
+  screen["UART4串口屏<br/>启动按钮沿用原4字节0x45；先准备视觉控制权"]
+  nx -->|"观测/路径/请求"| wire
+  wire -->|"导航与粗移"| route
+  wire -->|"31/33/35缓存"| eye
+  route -->|"空闲时运行 / 到站启动"| eye
+  loc -->|"位姿"| route
+  loc -->|"位姿"| eye
+  eye -->|"反馈闭环"| arm
+  ui -->|"参数/入口"| route
+  ui -->|"参数/入口"| eye
+  screen -->|"启动"| route

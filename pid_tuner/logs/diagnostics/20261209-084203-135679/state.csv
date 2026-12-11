@@ -1,0 +1,1 @@
+﻿pc_time,seq,time_us,kind,stage,step,reason,step_ms,wait_ms,delay_left_ms,xy_mm,xy_limit,yaw_deg,yaw_limit,yaw_mode,vision_code,vision_slot,vision_age_ms,ext_err,lift_err,gimbal_err,tray_err,claw_err,observe_drops,trace_drops,business_drops

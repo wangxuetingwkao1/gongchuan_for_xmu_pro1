@@ -1,0 +1,29 @@
+stateDiagram-v2
+    direction TB
+    [*] --> StackStart
+    state "等待有效视觉与槽ID" as StackStart
+    state "Case1 视觉逼近码垛底块" as Stack1
+    StackStart --> Stack1
+    state "Case2 料盘选槽已下发" as Stack2
+    Stack1 --> Stack2
+    state "Case3 等料盘后，同时做取盘准备" as Stack3
+    Stack2 --> Stack3
+    state "Case4 等四项到位，再伸出并下降" as Stack4
+    Stack3 --> Stack4
+    state "Case5 等待取料位置，再闭爪" as Stack5
+    Stack4 --> Stack5
+    state "Case6 等待闭爪，再抬升" as Stack6
+    Stack5 --> Stack6
+    state "Case7 等待抬升，再转向地面" as Stack7
+    Stack6 --> Stack7
+    state "Case8 等待云台，伸出并下降" as Stack8
+    Stack7 --> Stack8
+    state "Case9 连续机构到位满延时，再张爪" as Stack9
+    Stack8 --> Stack9
+    state "Case10 张爪到位发43，同时回收" as Stack10
+    Stack9 --> Stack10
+    state "Case11 等待伸缩回0，再做公共收尾" as Stack11
+    Stack10 --> Stack11
+    Stack11 --> StackTail
+    state "公共完整收尾，再计件" as StackTail
+    StackTail --> [*]

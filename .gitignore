@@ -1,0 +1,14 @@
+# Keil/ARM 编译产物
+OBJ/
+Listings/
+*.o
+*.d
+*.crf
+*.axf
+*.map
+*.htm
+*.lst
+*.bak
+
+# 系统文件
+*.log

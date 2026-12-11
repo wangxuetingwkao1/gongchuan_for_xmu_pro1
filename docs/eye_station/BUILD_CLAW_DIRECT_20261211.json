@@ -1,0 +1,45 @@
+{
+  "change": "夹爪直接输出：空爪回车盘30、作业张开/放料100、闭爪175；料盘取消计时，保留软件角检查和机构到位条件；2槽提前转117，1槽到取料高度转0。",
+  "validation": [
+    "actual C all five stations and tray sequencing",
+    "actual Claw_Move_Abs output and clamps",
+    "actual C route",
+    "Qt Case calibration panel",
+    "Keil: 0 errors, 0 warnings"
+  ],
+  "flashed": false,
+  "files": {
+    "USER/mechanism_control.c": {
+      "size": 26683,
+      "sha256": "047f9cce2246af5645d0b960e8302c6e88aa0b5118fd967b8128f51cfbd675c1"
+    },
+    "USER/arm_preset.c": {
+      "size": 5461,
+      "sha256": "1b3318d18820b307209ba8da439456164d113b815afde077283a9ee49d784331"
+    },
+    "USER/eye_params.c": {
+      "size": 10019,
+      "sha256": "f04ee639a3f4981238c8b01a696b3f8ced4e540f30779ae97c17c8d063774e87"
+    },
+    "USER/eye_station.h": {
+      "size": 2654,
+      "sha256": "0daf21ca91e4a2d49b7de58dec90cb60d1622e9520193e35c98831a487044c22"
+    },
+    "USER/eye_debug_table.inc": {
+      "size": 25557,
+      "sha256": "bd9448811df1269bf03bf380bc3229b81bffb1db4d2d2acb998a58f55beefa6a"
+    },
+    "pid_tuner/action_tuning_data.py": {
+      "size": 42559,
+      "sha256": "987903774e59337164f31c28b376251c39bd670c4fbb759e42945cede5e0c75f"
+    },
+    "OBJ/F407Practice.hex": {
+      "size": 633207,
+      "sha256": "4fea2fb2f5cb3e7b38478d5ad719b40f6b8e9b665d4be7a0aac131148fa745c0"
+    },
+    "USER/build_claw_direct_20261211.log": {
+      "size": 625,
+      "sha256": "dfb79c2f6593bf55eeb92a123dedc4ab3b31438731ba3f2dd89a8f571d91dec7"
+    }
+  }
+}

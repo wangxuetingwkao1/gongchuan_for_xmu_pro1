@@ -1,0 +1,29 @@
+@startuml
+hide empty description
+skinparam shadowing false
+skinparam state {
+  BackgroundColor White
+  BorderColor #64748b
+}
+state "P0 空爪精定位环2" as P0
+P0 : 转移到观察姿态再张爪；新31经毫米误差闭环、相对yaw纠偏
+state "P1 可选低位复对" as P1
+P1 : second_align=1才进；approach_lift，重新累计新31
+state "P2 料盘取本件" as P2
+P2 : 按任务码槽位；安全转移→伸/降到位→闭5°等待→抬起
+state "P3 目标环放置" as P3
+P3 : 按ring_yaw/ext[环号-1]；接触到位张80°等待→抬起
+state "P4 完成 / 换件" as P4
+P4 : 发一次43；未满3件回P2；第三件后可自动转抓回
+state "放置结束 / 自动抓回" as PDONE
+PDONE : 三件完成，auto_back开启且station2才自动进入抓回
+[*] --> P0
+P0 --> P1 : 启用二次定位
+P0 --> P2 : 一次定位达标
+P1 --> P2 : 二次达标
+P2 --> P3 : 取料与抬起完成
+P3 --> P4 : 放料与抬起完成
+P4 --> P2 : 下一件
+P4 --> PDONE : 第三件完成
+PDONE --> [*]
+@enduml

@@ -1,0 +1,70 @@
+{
+  "change": "机构五项常驻实时反馈，圆心原始双轴，取消人为输入上下限；板端W不按元数据下限限制。",
+  "tests": [
+    "actual Qt USB and Bluetooth repeated frame updates and channel truncation fallback",
+    "actual Qt all Case parameter pages and free numeric input/write",
+    "actual C raw circle idle recording, all five stations",
+    "actual Put_Val below and above obsolete metadata limits",
+    "actual C route",
+    "Keil 0 errors 0 warnings"
+  ],
+  "flashed": false,
+  "files": {
+    "USER/eye_link.c": {
+      "size": 4810,
+      "sha256": "5051f5b3f786b90ac22ea37714c8a44d00b18caead496f21d558138d7c4e5985"
+    },
+    "USER/eye_link.h": {
+      "size": 970,
+      "sha256": "682333e98548af119e38daba93b1ddf487128a676a0e20a4b4aa1ecef3f957f8"
+    },
+    "USER/eye_debug_table.inc": {
+      "size": 25763,
+      "sha256": "5688392f584d3836520d050ab71e92b83827491553bbc720206ef93e827840b1"
+    },
+    "USER/dbg_link.c": {
+      "size": 88180,
+      "sha256": "679554d52b14da1f7eda41d7beb09e7766d1a031673cceecb7cb168291c30f65"
+    },
+    "pid_tuner/action_tuner.py": {
+      "size": 68823,
+      "sha256": "b52c2f68eb225852630e9baf0001def22d538e1264e2764af7a13ffc261ead22"
+    },
+    "pid_tuner/action_tuning_data.py": {
+      "size": 42886,
+      "sha256": "19ee03b79356bc01a7082b034702856f0d5846a7475ca49fc0a1769b7c467437"
+    },
+    "pid_tuner/dbg_panel.py": {
+      "size": 113990,
+      "sha256": "5e61e0e15b1bf1b61594cc16bcd3d3fa4c20a3ad88d046239a4c646abbe05862"
+    },
+    "pid_tuner/case_servo_panel.py": {
+      "size": 6518,
+      "sha256": "5d84cf5f1f3bda422c82ffa753c510b59609ea09bb5708733675e6117dedf4f6"
+    },
+    "pid_tuner/agv_setup_panel.py": {
+      "size": 51808,
+      "sha256": "676f39862e70ab4c9dff254ce9615bf4709f587ea945c4c825e1e3deed337130"
+    },
+    "pid_tuner/mission_panel.py": {
+      "size": 33113,
+      "sha256": "acb178f3a429a64bca414fa2fc663dfdbb611bca096e9c7b5148d6d2e95d037d"
+    },
+    "pid_tuner/numeric_inputs.py": {
+      "size": 207,
+      "sha256": "945b07c9b0207f92c4c83efbeb86ce9dc328d00691aa9a13a8b51189054c25b6"
+    },
+    "pid_tuner/vision_command_panel.py": {
+      "size": 7838,
+      "sha256": "ce8f91b573249230b914b945299ab181a494f7bab6999820490f0880aa3ad927"
+    },
+    "OBJ/F407Practice.hex": {
+      "size": 633776,
+      "sha256": "bfa4e189e682f88c7a6bde763252be3919de234bd2ebff76c9078043d4f0e532"
+    },
+    "USER/build_live_panel_20261211.log": {
+      "size": 422,
+      "sha256": "f059dd5406d2b86742fe36c1468eca6ac45e59585f2d66dbde7e3dd2e8fffb2d"
+    }
+  }
+}

@@ -1,0 +1,30 @@
+@startuml
+hide empty description
+skinparam shadowing false
+skinparam state {
+  BackgroundColor White
+  BorderColor #64748b
+}
+state "停车切源" as O0
+O0 : loc_request=1 Action / 2 G431；两者同USART2且不共存
+state "只初始化选中模块" as O1
+O1 : 切换后清有效标志和零点；等待该源新完整帧
+state "源解析与新鲜度" as O2
+O2 : Action后台原恢复逻辑；G431旧14B或新17B；帧龄≤500ms
+state "软件清零 / 启停区对齐" as O3
+O3 : zero_cmd1当前为0；2按zone2_x/y/yaw建立软件变换
+state "统一输出" as O4
+O4 : Loc_Get / Loc_GetYaw；镜像loc_x/y/yaw；各控制同一位姿
+state "有效 / 无效回传" as O5
+O5 : 0x28 25Hz；无效位清0；不把坏数据当有效障碍投影基准
+state "定位失效处理" as OF
+OF : 新36停当前路径等上位机重发；旧21的Action接续仍等恢复续原段
+[*] --> O0
+O0 --> O1 : 允许切源
+O1 --> O2
+O2 --> O3 : 收到数据后人工清零
+O3 --> O4
+O4 --> O5
+O4 --> OF : 失效
+O2 --> O4 : 已清零后持续更新
+@enduml

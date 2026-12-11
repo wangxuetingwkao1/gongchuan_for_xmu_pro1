@@ -1,0 +1,37 @@
+@startuml
+hide empty description
+skinparam shadowing false
+skinparam state {
+  BackgroundColor White
+  BorderColor #64748b
+}
+state "接收路径并检查" as N0
+N0 : path_id非0；count1~8；节点1~18且实测；控制权/停机/站内忙
+state "快照路径 / 幂等" as N1
+N1 : 同id同内容只回状态；同id不同内容拒绝；新id可替换旧路径
+state "stage0 收纳机构" as N2
+N2 : 净空→收缩→云台收纳→目标姿态；反馈就绪才走
+state "stage1 先原地转路向" as N3
+N3 : 由当前位置到下一节点算heading；不边规划边猜路
+state "stage2 平移锁航向" as N4
+N4 : route_accel加速、末端减速；同向中间节点可半径通过
+state "转弯 / 下一段" as N5
+N5 : 转弯节点停准再转；同向节点保持行驶并回报2A经过
+state "stage3 最终复核" as N6
+N6 : 终点XY与规定yaw达标；至少5帧新定位；R点保留路向
+state "到站通知与作业" as N7
+N7 : 39+2A到达；auto_work=1进对应站，否则只停车
+state "暂停 / 故障" as NF
+NF : 视觉控制时1s无完整帧、500ms定位失效、机构离线或超时停车
+[*] --> N0
+N0 --> N1 : 通过
+N1 --> N2 : 新路径
+N2 --> N3 : 收纳完成
+N3 --> N4 : 角度达标
+N4 --> N5 : 中间点
+N5 --> N3 : 需转弯
+N5 --> N4 : 同向直行
+N4 --> N6 : 终点范围内
+N6 --> N7 : 5新定位帧
+N4 --> NF : 异常/暂停
+@enduml

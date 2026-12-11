@@ -1,0 +1,29 @@
+stateDiagram-v2
+    direction TB
+    [*] --> PlaceStart
+    state "等待有效视觉与槽ID" as PlaceStart
+    state "Case1 视觉逼近地面圆环" as Place1
+    PlaceStart --> Place1
+    state "Case2 正常选槽已完成；保留归位兜底" as Place2
+    Place1 --> Place2
+    state "Case3 等料盘后，同时做取盘准备" as Place3
+    Place2 --> Place3
+    state "Case4 等四项到位，再伸出并下降" as Place4
+    Place3 --> Place4
+    state "Case5 等待取料位置，再闭爪" as Place5
+    Place4 --> Place5
+    state "Case6 等待闭爪，再抬升" as Place6
+    Place5 --> Place6
+    state "Case7 等待抬升，再转向地面" as Place7
+    Place6 --> Place7
+    state "Case8 等待云台，伸出并下降" as Place8
+    Place7 --> Place8
+    state "Case9 连续机构到位满延时，再张爪" as Place9
+    Place8 --> Place9
+    state "Case10 张爪到位发43，同时回收" as Place10
+    Place9 --> Place10
+    state "Case11 等待伸缩回0，再做公共收尾" as Place11
+    Place10 --> Place11
+    Place11 --> PlaceTail
+    state "公共完整收尾，再计件" as PlaceTail
+    PlaceTail --> [*]
