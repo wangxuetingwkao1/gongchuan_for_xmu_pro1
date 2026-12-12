@@ -3,6 +3,7 @@
 /* 0等待人工完成实际姿态/方向校准；面板写1允许作业。不会随上电自动开机作业。 */
 volatile uint8_t eye_setup_ready;
 volatile uint8_t eye_cmd, eye_station = 1, eye_active, eye_step, eye_substep;
+volatile uint8_t eye_paused;
 volatile uint8_t eye_batch = 1, eye_item, eye_done, eye_missing, eye_error, eye_wait;
 volatile uint8_t eye_auto_back = 1, eye_teach_mask, eye_job;
 volatile uint8_t eye_home_done; /* 本次站已回到初始姿态：云台作业角、伸缩0 */
@@ -22,7 +23,7 @@ volatile float eye_open_deg = 140; /* 直接舵机角：作业姿态张开140度
 volatile float eye_close_deg = 10.0f; /* 机构实际到位才闭爪。 */
 volatile float eye_release_deg = 140;
 volatile float eye_tray_open_deg = 160; /* 车盘张开160度：存料放开、空爪取料准备共用。 */
-volatile float eye_claw_close_ms = 150;
+volatile float eye_claw_close_ms = 500;
 volatile float eye_claw_open_ms = 250;
 volatile float eye_tray_ms = 0; /* 旧面板兼容；不再参与状态机料盘等待。 */
 volatile float eye_tray_pick1_deg = 0;   /* 1槽：下降到车盘取料高度后转到此角，再闭爪。 */
@@ -168,6 +169,8 @@ volatile ArmPose eye_taught[3];
 /* 空爪整车精定位：新0x35的相机X向右/Y向下，P0/P1共用目标。 */
 volatile float eye_align_x = -1.21f;
 volatile float eye_align_y = -3.73f;
+volatile float eye_align_x_dir = 1;  /* 面板快捷X反向：+1/-1 */
+volatile float eye_align_y_dir = 1;  /* 面板快捷Y反向：+1/-1 */
 volatile float eye_align_dead = 3;
 volatile float eye_align_yaw_dead = 1;
 volatile float eye_align_gain = 2.0f;

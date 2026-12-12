@@ -1,0 +1,29 @@
+{
+  "built_at": "2026-12-13T02:24:17.412642+08:00",
+  "reason": "Camera front/left vector connected directly to native chassis right/front axes",
+  "change": "AlignBase/AlignCircle use BaseMove_BackRight(-front,-left,omega)",
+  "default_bus": 1,
+  "flashed": false,
+  "hardware_verified": false,
+  "sha256": {
+    "USER/eye_station.c": "11757891b94235dffe18dabd6563b93f4aea7f105f65d12f36b023ccc23ca080",
+    "USER/coord_tf.c": "c2936b64cb9dc8c22d98f65998299567c7b7ddfcb45ce4346925ae894fa48a4f",
+    "USER/coord_tf.h": "5d0604d734577896be908ceb56288c1ce0bb10621ef4814744698005fef2c465",
+    "USER/eye_params.c": "3f4d78b13490601b0376b0007883b521ff45e91364bba81e7b1e2bbab91198cf",
+    "USER/motor_bus.h": "a4f15fb9e59d2e3379beeddb7ab84a036086100f82cf404b366a2cc65f19ad75",
+    "OBJ/F407Practice.hex": "6f68a3e23e963cc25d32042ca0ca215538889f6c81b64e47f00868cac8f4c5e9",
+    "OBJ/F407Practice_CAN1.hex": "6f68a3e23e963cc25d32042ca0ca215538889f6c81b64e47f00868cac8f4c5e9",
+    "OBJ/F407Practice_CAN2.hex": "8ef4cc18334b09bbcc3bbb4aef036bd7a1d1d31ba917226d7aec62d2a2caf99b"
+  },
+  "tests": [
+    "test_camera_chassis_axes_c.py: 144 cases; before-change source fails",
+    "test_place_visual_yaw_c.py: pass",
+    "test_actual_c.py: pass (timeout expectation synchronized with pre-existing field version)",
+    "test_grab_hold_c.py: pass",
+    "test_relative_motion_c.py: pass"
+  ],
+  "logs": [
+    "USER/build_camera_body_can1_20261213.log",
+    "USER/build_camera_body_can2_20261213.log"
+  ]
+}

@@ -1,5 +1,6 @@
 ﻿// Eye-in-hand parameters, ID 8000+.
- U8RW(8000,"eye_cmd",eye_cmd,0,3,"",'E',"入口：1启动本站三件，2停止，3复位"),
+ U8RW(8000,"eye_cmd",eye_cmd,0,5,"",'E',"入口：1启动本站三件，2停止，3复位，4暂停，5继续"),
+ U8RO(8337,"eye_paused",eye_paused,"",'E',"状态机暂停标志"),
  U8RW(8001,"eye_station",eye_station,1,5,"",'E',"1抓取2放置3抓回4平放5码垛；运行中锁定"),
  U8RW(8002,"eye_batch",eye_batch,1,2,"",'E',"任务轮次1或2；运行中锁定"),
  U8RW(8003,"eye_setup_ready",eye_setup_ready,0,1,"",'E',"已核对机械零位、方向与姿态后写1"),
@@ -98,6 +99,8 @@
  F32RW(8078,"eye_align_yaw_dead",eye_align_yaw_dead,0.1,10,"",'E',"eye_align_yaw_dead"),
  F32RW(8079,"eye_align_gain",eye_align_gain,-5,5,"",'E',"eye_align_gain"),
  F32RW(8080,"eye_align_yaw_gain",eye_align_yaw_gain,-10,10,"",'E',"eye_align_yaw_gain"),
+ F32RW(8335,"eye_align_x_dir",eye_align_x_dir,-1,1,"",'E',"快捷X反向：+1/-1"),
+ F32RW(8336,"eye_align_y_dir",eye_align_y_dir,-1,1,"",'E',"快捷Y反向：+1/-1"),
  F32RW(8081,"arm_yaw_ratio",arm_yaw_ratio,1,1000,"",'E',"转子度/输出轴度，36乘69除41"),
  F32RW(8082,"arm_yaw_dir",arm_yaw_dir,-1,1,"",'E',"arm_yaw_dir"),
  U8RW(8085,"eye_colors_1_1",eye_colors[0][0],1,6,"",'E',"eye_colors_1_1"),

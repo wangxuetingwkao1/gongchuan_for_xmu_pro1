@@ -12,7 +12,7 @@ HELP = {
     # 入口
     'eye_station': ('站选择', '1抓取 2放置 3抓回 4平放 5码垛；运行中板端锁定为启动值。'),
     'eye_batch': ('任务轮次', '1或2；决定 eye_colors/eye_rings 哪一组；运行中锁定。'),
-    'eye_cmd': ('动作命令', '1启动本站三件，2停止，3复位。'),
+    'eye_cmd': ('动作命令', '1启动本站三件，2停止，3复位，4暂停（保留当前Case），5继续。'),
     'eye_setup_ready': ('已核对机械零位/方向/姿态', '现场确认后写1；否则启动返回 eye_error=31。'),
     'eye_task_valid': ('任务码有效', '手填颜色/环或扫码成功后写1；否则启动返回 eye_error=31。'),
     'eye_min_frames': ('到位连续新帧数', '到位/对齐需要的连续新观测帧数，默认见固件。'),
@@ -131,7 +131,8 @@ STACK_TAUGHT = ['eye_taught_1_yaw', 'eye_taught_1_ext', 'eye_taught_1_lift',
                 'eye_taught_2_yaw', 'eye_taught_2_ext', 'eye_taught_2_lift',
                 'eye_taught_3_yaw', 'eye_taught_3_ext', 'eye_taught_3_lift']
 
-ALIGN = ['eye_align_x', 'eye_align_y', 'eye_align_dead', 'eye_align_yaw_dead',
+ALIGN = ['eye_align_x', 'eye_align_y', 'eye_align_x_dir', 'eye_align_y_dir',
+         'eye_align_dead', 'eye_align_yaw_dead',
          'eye_align_gain', 'eye_align_yaw_gain', 'eye_base_hold_speed']
 COLORS = ['eye_colors_1_1', 'eye_rings_1_1', 'eye_colors_1_2', 'eye_rings_1_2',
           'eye_colors_1_3', 'eye_rings_1_3', 'eye_colors_2_1', 'eye_rings_2_1',
@@ -267,6 +268,8 @@ HELP.update({
     'eye_grab_approach_lift': ('双限位后稍微抬高跟随的高度', 'G3使用；只有伸缩到最长且实车底盘到前限才抬到这里。正常先从观察高度直接去抓取高度。'),
     'eye_align_x': ('2号参考目标：相机X向右', 'P0/P1共用；空爪把2号环放在希望的画面位置，读取35的X毫米填这里。S0也用它对中间底块。'),
     'eye_align_y': ('2号参考目标：相机Y向下', '与上项是一组相机坐标，不是全场定位XY；P0/P1用同一组，不区分粗精两套。'),
+    'eye_align_x_dir': ('快捷X方向', '+1保持；-1翻转相机X误差，测试方向用，立即写RAM。'),
+    'eye_align_y_dir': ('快捷Y方向', '+1保持；-1翻转相机Y误差，测试方向用，立即写RAM。'),
     'eye_align_dead': ('参考目标离这个XY多近算到位', '相机平面距离容差mm；P0/P1/S0连续新帧满足才通过。'),
     'eye_align_yaw_dead': ('参考目标相对yaw允许差几度', '视觉相对偏角容差，度；不是全场绝对航向180/90。没有yaw测量而填0时，不能证明测准了航向。'),
     'eye_align_gain': ('空爪对参考目标时底盘修正力度', 'P0/P1/S0相机位置误差乘这个值控制底盘，受eye_base_hold_speed限速。不是机构PID。'),

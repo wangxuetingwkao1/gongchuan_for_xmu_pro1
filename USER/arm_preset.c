@@ -71,7 +71,7 @@ uint8_t ArmPreset_Update(void)
     ArmPose p = {arm_yaw_now, arm_ext_now, safe_height};
     switch (step)
     {
-    case 0: /* 先抬到最高位，再缩回伸缩原位，最后转云台。 */
+    case 0: /* 抬到最高位，再缩回伸缩原位。 */
         lift_motor.Out_Angle = arm_lift_zero+safe_height / lift_k * lift_dir;
         if (!ArmPose_At(p))
             break;
@@ -87,39 +87,38 @@ uint8_t ArmPreset_Update(void)
         ArmPose_Move(p);
         step = 2;
         break;
-    case 2:
+    case 2: /* 先转到位并先下降，伸缩仍为0。 */
         p.ext = 0;
         p.yaw = goal.yaw;
+        p.lift = goal.lift;
+        ArmPose_Move(p);
         if (!ArmPose_At(p))
             break;
         if (wait_tray && fabsf(tray_servo.Servo_angle - tray_tar) > 1)
             break;
-        p.ext = goal.ext;
-        ArmPose_Move(p);
         step = 3;
         break;
-    case 3:
-        p.ext = goal.ext;
+    case 3: /* 下降到位后，再伸出。 */
+        p.ext = 0;
         p.yaw = goal.yaw;
+        p.lift = goal.lift;
         if (!ArmPose_At(p))
             break;
-        /* 2槽已提前转147→117；软件角到位才下降，不额外计时。 */
+        /* 2槽要在下降到位后再确认转盘角度，才伸出。 */
         if (pickup_slot == 2 && !PickupTrayReady())
             break;
-        ArmPose_Move(goal);
+        p.ext = goal.ext;
+        ArmPose_Move(p);
         step = 4;
         break;
-    case 4: /* 接触位置实测到位，才开合夹爪。 */
+    case 4: /* 三轴到位后，先等软延时，再闭爪/开爪。 */
+        p.ext = goal.ext;
+        p.yaw = goal.yaw;
+        p.lift = goal.lift;
         if (!ArmPose_At(goal))
             break;
-        /* 1槽：先下降到实际取料高度，再转30→0；3槽不改角。 */
         if (pickup_slot == 1 && !PickupTrayReady())
             break;
-        Claw_Move_Abs(close_claw ? eye_close_deg : wait_tray ? eye_tray_open_deg : eye_release_deg);
-        if (!close_claw)
-            arm_release_started = 1;
-        if (close_claw)
-            arm_holding = 1; /* A close command may already be holding the block. */
         began = RTOS_Get_RealTime_Us();
         step = 5;
         break;
@@ -127,20 +126,20 @@ uint8_t ArmPreset_Update(void)
         if (!ArmPose_At(goal))
             break;
         if ((uint32_t)(RTOS_Get_RealTime_Us() - began) <
-                (close_claw ? eye_claw_close_ms : eye_claw_open_ms) * 1000 ||
-            fabsf(claw_servo.Servo_angle - claw_tar) > 1)
+            (uint32_t)((close_claw ? eye_claw_close_ms : eye_claw_open_ms) * 1000))
             break;
-        arm_holding = close_claw;
-        p.yaw = goal.yaw;
-        p.ext = goal.ext;
-        ArmPose_Move(p);
+        Claw_Move_Abs(close_claw ? eye_close_deg : wait_tray ? eye_tray_open_deg : eye_release_deg);
+        if (!close_claw)
+            arm_release_started = 1;
+        if (close_claw)
+            arm_holding = 1;
+        began = RTOS_Get_RealTime_Us();
         step = 6;
         break;
     case 6:
-        p.yaw = goal.yaw;
-        p.ext = goal.ext;
-        if (!ArmPose_At(p))
+        if (!ArmPose_At(goal) || fabsf(claw_servo.Servo_angle - claw_tar) > 1)
             break;
+        arm_holding = close_claw;
         arm_preset_busy = 0;
         return 1;
     }

@@ -21,6 +21,7 @@ extern const uint8_t eye_test_version;
 extern volatile EyeSetting eye_grab, eye_place, eye_back, eye_stack, eye_temp;
 extern volatile ArmPose eye_tray_pose, eye_taught[3];
 extern volatile uint8_t eye_cmd, eye_station, eye_active, eye_step, eye_substep;
+extern volatile uint8_t eye_paused;
 extern volatile uint8_t eye_block; /* 只读：抓取实际卡点，见面板grab_diagnostics.py。 */
 extern volatile float eye_block_actual, eye_block_limit;
 extern volatile uint8_t eye_batch, eye_item, eye_done, eye_missing, eye_error, eye_wait;
@@ -47,8 +48,8 @@ extern volatile float eye_circle_mm_px, eye_circle_margin;
 extern volatile float eye_base_hold_speed, eye_base_dead, eye_teach_drift;
 extern volatile uint32_t eye_state_ms, eye_complete_count;
 extern volatile float eye_du, eye_dv;
-extern volatile float eye_align_x, eye_align_y, eye_align_dead, eye_align_yaw_dead, eye_align_gain,
-    eye_align_yaw_gain;
+extern volatile float eye_align_x, eye_align_y, eye_align_x_dir, eye_align_y_dir,
+    eye_align_dead, eye_align_yaw_dead, eye_align_gain, eye_align_yaw_gain;
 uint8_t EyeStation_CanCoarse(void);
 void EyeStation_CoarseParkStart(void);
 uint8_t EyeStation_CoarseParkUpdate(void);

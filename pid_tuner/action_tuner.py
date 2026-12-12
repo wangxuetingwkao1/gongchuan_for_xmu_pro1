@@ -144,6 +144,153 @@ class ParameterCard(dbg_panel.TuningParam):
             super().update_age(now, disconnected)
 
 
+class ChassisPidPage(W.QWidget):
+    """四轮底盘速度环 PID + 逼近 CSV 记录（旧版底盘伺服页的简化版）。"""
+
+    WHEELS = ['左前', '右前', '右后', '左后']
+
+    def __init__(self, workspace):
+        super().__init__()
+        self.workspace = workspace
+        self.host = workspace.host
+        self.csv_file = None
+        self.csv_writer = None
+        self.csv_count = 0
+        self.csv_t0 = 0.0
+        layout = W.QVBoxLayout(self)
+        note = W.QLabel(
+            '四轮速度环 PID。逼近时主要看 base_body_right/front/turn、loc_x/y/yaw、'
+            '四轮目标/实际；CSV 按 50ms 记录当前可见遥测。应用只写 RAM。')
+        note.setWordWrap(True)
+        layout.addWidget(note)
+
+        self.table = W.QTableWidget(4, 4)
+        self.table.setHorizontalHeaderLabels(['轮', 'P', 'I', 'D'])
+        self.table.verticalHeader().setVisible(False)
+        self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.setMinimumHeight(180)
+        layout.addWidget(self.table)
+
+        bar = W.QHBoxLayout()
+        self.button(bar, '读取四轮 PID', self.read_pid)
+        self.button(bar, '写入四轮 PID（RAM）', self.write_pid)
+        self.csv_button = W.QPushButton('开始 CSV')
+        self.csv_button.setCheckable(True)
+        self.csv_button.toggled.connect(self.toggle_csv)
+        bar.addWidget(self.csv_button)
+        self.csv_label = W.QLabel('CSV 未开始')
+        self.csv_label.setStyleSheet('color:#176276')
+        bar.addWidget(self.csv_label, 1)
+        layout.addLayout(bar)
+
+        hist = W.QTableWidget(0, 3)
+        hist.setHorizontalHeaderLabels(['时间', '字段', '值'])
+        hist.horizontalHeader().setStretchLastSection(True)
+        hist.setMinimumHeight(150)
+        self.history = hist
+        layout.addWidget(hist)
+        self.refresh_pid()
+
+    @staticmethod
+    def names(axis):
+        return ['agv_sp%d_%s' % (i, axis) for i in range(4)]
+
+    def refresh_pid(self):
+        for i, wheel in enumerate(self.WHEELS):
+            item = W.QTableWidgetItem(wheel)
+            item.setFlags(item.flags() & ~QtCore.Qt.ItemIsEditable)
+            self.table.setItem(i, 0, item)
+            for j, axis in enumerate('PID'):
+                name = 'agv_sp%d_%s' % (i, axis)
+                value = self.host.mission_values.get(name)
+                text = '' if value is None else ('%.6g' % float(value))
+                self.table.setItem(i, j + 1, W.QTableWidgetItem(text))
+
+    def read_pid(self):
+        self.refresh_pid()
+        self.host.log('已读取四轮 PID；空白表示板端还没回读。')
+
+    def write_pid(self):
+        values = {}
+        try:
+            for i in range(4):
+                for j, axis in enumerate('PID'):
+                    cell = self.table.item(i, j + 1)
+                    text = '' if cell is None else cell.text().strip()
+                    if not text:
+                        continue
+                    values['agv_sp%d_%s' % (i, axis)] = float(text)
+        except ValueError:
+            self.host.log('四轮 PID 有非数字，未写入。')
+            return
+        if not values:
+            self.host.log('四轮 PID 没有可写值。')
+            return
+        self.workspace.apply_values(values)
+
+    def toggle_csv(self, checked):
+        if checked:
+            try:
+                folder = ROOT / 'pid_tuner' / 'logs' / 'chassis'
+                folder.mkdir(parents=True, exist_ok=True)
+                path = folder / ('chassis_pid_' + time.strftime('%Y%m%d_%H%M%S') + '.csv')
+                self.csv_file = path.open('w', encoding='utf-8-sig', newline='')
+                self.csv_writer = csv.writer(self.csv_file)
+                fields = ['t', 'eye_step', 'eye_paused', 'eye_state_ms',
+                          'base_body_right', 'base_body_front', 'base_body_turn',
+                          'loc_x', 'loc_y', 'loc_yaw',
+                          'arm_ext_now', 'arm_lift_now', 'arm_yaw_now',
+                          'eye_ext_error', 'eye_lift_error', 'eye_yaw_error']
+                fields += [name for i in range(4) for name in ('agv_w%d_t' % i, 'agv_w%d_a' % i)]
+                self.csv_writer.writerow(fields)
+                self.csv_count = 0
+                self.csv_t0 = time.time()
+                self.csv_label.setText('CSV: %s' % path)
+                self.csv_timer = QtCore.QTimer(self)
+                self.csv_timer.setInterval(50)
+                self.csv_timer.timeout.connect(self.csv_sample)
+                self.csv_timer.start()
+            except OSError as exc:
+                self.host.log('CSV 打开失败：%s' % exc)
+                self.csv_button.setChecked(False)
+        else:
+            if getattr(self, 'csv_timer', None) is not None:
+                self.csv_timer.stop()
+            if self.csv_file is not None:
+                try:
+                    self.csv_file.close()
+                except OSError:
+                    pass
+            self.csv_label.setText('CSV 已停止：%d 行' % self.csv_count)
+            self.csv_file = None
+            self.csv_writer = None
+
+    def csv_sample(self):
+        if self.csv_writer is None:
+            return
+        d = self.host.mission_values
+        def v(name):
+            return d.get(name, '')
+        row = ['%.4f' % (time.time() - self.csv_t0), v('eye_step'), v('eye_paused'), v('eye_state_ms'),
+               v('base_body_right'), v('base_body_front'), v('base_body_turn'),
+               v('loc_x'), v('loc_y'), v('loc_yaw'),
+               v('arm_ext_now'), v('arm_lift_now'), v('arm_yaw_now'),
+               v('eye_ext_error'), v('eye_lift_error'), v('eye_yaw_error')]
+        row += [v('agv_w%d_t' % i) for i in range(4)]
+        row += [v('agv_w%d_a' % i) for i in range(4)]
+        self.csv_writer.writerow(row)
+        self.csv_count += 1
+        if self.csv_count % 20 == 0 and self.csv_file is not None:
+            self.csv_file.flush()
+
+    @staticmethod
+    def button(layout, text, callback):
+        b = W.QPushButton(text)
+        b.clicked.connect(callback)
+        layout.addWidget(b)
+        return b
+
+
 class ActionWorkspace(W.QWidget):
     def __init__(self, host):
         super().__init__()
@@ -180,6 +327,8 @@ class ActionWorkspace(W.QWidget):
         self.flow_start_button = self.button(flow, '启动本站（eye_cmd=1）', self.eye_start)
         self.flow_start_button.setToolTip('先写 eye_setup_ready/eye_task_valid(见勾选) + eye_station + eye_batch，再写 eye_cmd=1。运行中重复启动不重置。')
         self.button(flow, '停止（eye_cmd=2）', self.eye_stop)
+        self.button(flow, '暂停（eye_cmd=4）', self.eye_pause)
+        self.button(flow, '继续（eye_cmd=5）', self.eye_continue)
         self.button(flow, '复位（eye_cmd=3）', self.eye_reset)
         self.button(flow, '回读眼状态', self.read_eye_status)
         self.button(flow, '手动发0x43（只通知视觉）', lambda: self.send_visual_response(0x43))
@@ -210,6 +359,17 @@ class ActionWorkspace(W.QWidget):
         self.button(bar, '启动所选动作（eye_cmd=1）', self.start_batch)
         self.button(bar, '停止（eye_cmd=2）', self.eye_stop)
         layout.addLayout(bar)
+        axis_bar = W.QHBoxLayout()
+        axis_bar.addWidget(W.QLabel('快捷轴反向（立即写RAM）：'))
+        self.axis_x_inv = W.QCheckBox('X反向')
+        self.axis_x_inv.setToolTip('勾选写 eye_align_x_dir=-1，取消写 +1；只影响 Place/Stack 的 AlignBase')
+        self.axis_y_inv = W.QCheckBox('Y反向')
+        self.axis_y_inv.setToolTip('勾选写 eye_align_y_dir=-1，取消写 +1；只影响 Place/Stack 的 AlignBase')
+        self.axis_x_inv.toggled.connect(lambda checked: self.set_axis_dir('eye_align_x_dir', checked))
+        self.axis_y_inv.toggled.connect(lambda checked: self.set_axis_dir('eye_align_y_dir', checked))
+        axis_bar.addWidget(self.axis_x_inv)
+        axis_bar.addWidget(self.axis_y_inv)
+        layout.addLayout(axis_bar)
         quick = W.QHBoxLayout()
         self.batch_buttons = {}
         for value, name, code in [(1, '抓取', '站1'), (2, '放置', '站2'), (4, '抓回', '站3'), (3, '码垛', '站5')]:
@@ -285,8 +445,10 @@ class ActionWorkspace(W.QWidget):
         self.approach_area = self.area()
         self.pages.addTab(self.approach_area, '②逼近终点 / 响应')
         self.build_jog()
+        self.chassis_pid = ChassisPidPage(self)
+        self.pages.addTab(self.chassis_pid, '④底盘PID / CSV')
         self.motor_area = self.area()
-        self.pages.addTab(self.motor_area, '④伸缩升降PID')
+        self.pages.addTab(self.motor_area, '⑤伸缩升降PID')
         records = self.area()
         records.setWidget(host.observe_panel)
         self.pages.addTab(records, '⑤视觉HEX / 卡步记录')
@@ -471,13 +633,19 @@ class ActionWorkspace(W.QWidget):
     def eye_stop(self):
         self.eye_write([('eye_cmd', 2)], '停止')
 
+    def eye_pause(self):
+        self.eye_write([('eye_cmd', 4)], '暂停')
+
+    def eye_continue(self):
+        self.eye_write([('eye_cmd', 5)], '继续')
+
     def eye_reset(self):
         self.eye_write([('eye_cmd', 3)], '复位')
 
     def read_eye_status(self):
         if not self.panel.begin_operation():
             return
-        wanted = ['eye_active', 'eye_step', 'eye_substep', 'eye_error', 'eye_wait', 'eye_done', 'eye_missing',
+        wanted = ['eye_active', 'eye_paused', 'eye_step', 'eye_substep', 'eye_error', 'eye_wait', 'eye_done', 'eye_missing',
                   'eye_station', 'eye_batch', 'loc_valid', 'arm_feedback_ok',
                   'eye_rx_count', 'eye_rx_bad', 'eye_rx_old', 'eye_obs_seq', 'eye_obs_job', 'eye_obs_flags',
                   'eye_obs_u', 'eye_obs_v', 'eye_disk_u', 'eye_disk_v', 'eye_wire_count', 'eye_rx_reason',
@@ -756,6 +924,10 @@ class ActionWorkspace(W.QWidget):
         card = cards[0]
         y = card.mapTo(page, QtCore.QPoint(0, 0)).y()
         self.mechanics_area.verticalScrollBar().setValue(max(0, y - 35))
+
+    def set_axis_dir(self, name, checked):
+        """快捷轴反向：勾选写 -1，取消写 +1；只写 RAM。"""
+        self.apply_values({name: '-1' if checked else '1'})
 
     def apply_values(self, values):
         items = {item['name']: item for item in self.host.table.values()}

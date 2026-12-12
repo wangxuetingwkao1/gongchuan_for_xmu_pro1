@@ -292,9 +292,10 @@ int main(void){
  eye_object.flags=0;seq++;frame(6,1,0,0,0,1,1);EyeStation_Update();
  assert(eye_step!=251&&eye_wait==105&&vx==0&&vy==0);
  eye_timeout_ms=12000;
- // Back no-target timeout must not silently advance job or emit success.
+ // Current field version removed step timeouts for all stations: missing targets
+ // keep waiting, never advance the item or emit success on elapsed time alone.
  reset(3);eye_timeout_ms=200;old=done43;for(int i=0;i<100;i++)tick(0);
- assert(eye_step==251&&eye_error==12&&eye_item==0&&done43==old);eye_timeout_ms=12000;
+ assert(eye_step<250&&eye_error==0&&eye_item==0&&done43==old);eye_timeout_ms=12000;
  // State publication has a 200ms refresh even if unchanged.
  int st=status29;EyeLink_Status();int after=status29;us+=200000;EyeLink_Status();assert(status29==after+1&&after>=st);
  reset(1);pos.valid=0;tick(0);assert(eye_step==251&&eye_error==2);pos.valid=1;

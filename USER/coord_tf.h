@@ -44,7 +44,9 @@ Vec3 Cam_To_Gim(Vec3 cam);
 /** @brief 计算物料相对当前夹爪中心的位置，结果轴方向与云台系一致。 */
 Vec3 Cam_To_Grip(Vec3 cam);
 
-/** @brief 只旋转相机偏差向量到底盘坐标，不叠加相机和云台安装位置。 */
+/** @brief 相机偏差转车体系X前/Y左；无平移、不使用全场yaw。
+ * @note 轮组原生X右/Y前，不能直接将本函数x/y传给BaseMove_P2P。
+ *       应使用BaseMove_BackRight(-x,-y,omega)。 */
 Vec3 Cam_Vec_To_Base(Vec3 cam);
 /** @brief 抓取时把帧接收角下的物块坐标与正对抓取点换算成车体系误差。 */
 Vec3 Cam_Grab_Error_To_Base(Vec3 cam, Vec3 target, float frame_angle, float home_angle);

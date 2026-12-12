@@ -1,3 +1,5 @@
+> 2026-12-13 视觉逼近轴转换：用户确认0/180是整车全场yaw。Cam_Vec_To_Base在当前作业安装下输出车前/车左，不能直接接轮组X右/Y前。eye_station新增AlignCameraMove，AlignBase与AlignCircle均走BaseMove_BackRight(-front,-left,omega)，同一相机误差不因全场yaw0/180重复旋转。保留用户最新eye_align_x/y、X/Y反向开关、全部现场标定、电机1234、定位XY/航向及现有放置视觉yaw负号。真实矩阵+站内控制+后右适配器144方向用例通过，旧源码可复现失败；四动作推进/抓取保持/相对移动回归通过。test_actual_c中抓回无目标测试已同步当前现场取消步骤超时的行为，生产超时逻辑本轮未改。编译记录见BUILD_CAMERA_BODY_AXES_20261213.json；未烧录、未实车验证。
+
 > 2026-12-13 放置视觉yaw反向修正：用户确认底盘视觉纠航向转反，AlignBase仅对站2/4使用-yaw×eye_align_yaw_gain，码垛站5、定位锁航向、跑点、云台角及轮组均不改。保留用户01:06写回的新标定：圆心(11,16)/dead5、原料观察目标X1/Y5、接触目标X8/Y4、放置eye_align_y=-3.73等当前源码，不因旧测试写死旧值而覆盖。方向专项检查覆盖正负yaw、无帧停车与定位锁航向不变。
 
 > 2026-12-13 最新抓取保持当前位置＋全量面板记录：按用户要求，抓取G2/G3丢失有效物块只保持当前底盘/伸缩/升降，停用500ms抬高重试；有效新帧恢复从实际位置接续。只有实测ExtAtMax且实测BaseAtFront同时成立且未对准，G2才抬到跟随高度G3；正常闭爪后G6抬高保留。圆心只作前限，G1确认物块与G7车盘放料均不再强制底盘回圆心XY；G0/G6/G7/G8原位零速，跟随目标X不小于eye_front_x。旧G9兼容原位等帧回G2。面板更新说明并隐藏停用的抓取lost_ms项。dbg_panel.Main/Link新增SessionRecorder后台全量记录：logs/full_sessions/每次启动目录，events.jsonl、raw_rx/tx.bin、operations.csv、catalog.json和带帧龄/未读取标记的latest_snapshot.json；记录收到的所有字节/帧/行、命令、操作及UI输入，不额外全表轮询。需完整退出旧面板重开，重连串口不加载新代码（已实测旧进程00:34、源码00:37更新）。保留轴版本6及原标定源码值；观察伸出32仍是现场RAM值，重烧后需重新应用。

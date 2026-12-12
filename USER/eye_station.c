@@ -129,23 +129,34 @@ static uint8_t ViewReady(ArmPose target, float safe)
     }
     return ArmTransit_Update();
 }
+/* 相机转换结果：X车前、Y车左；轮组接口却是X车右、Y车前。
+ * 统一走后/右接口，不能把前/左分量直接传给BaseMove_P2P。
+ * 这是车体系转换，与全场定位yaw为0度还是180度无关。 */
+static void AlignCameraMove(Vec3 error, float gain, float omega)
+{
+    BaseMove_BackRight(-Limit(error.x * gain, eye_base_hold_speed),
+                       -Limit(error.y * gain, eye_base_hold_speed), omega);
+}
 /* Empty-claw alignment uses new 0x35 x/right,y/down mm and relative yaw.
  * Missing, clipped, ambiguous or stale frames stop alignment immediately. */
 static uint8_t AlignBase(uint8_t ring)
 {
     (void)ring;
-    uint32_t stamp=eye_object.received_us, count=eye_object.count;
-    Vec3 raw={eye_object.u,eye_object.v,0};
-    float yaw=eye_object.yaw;
-    if (!EyeLink_Visible(&eye_object) || (uint32_t)(stamp-entered)>=0x80000000U ||
-        !isfinite(yaw) || fabsf(yaw)>30)
+    uint32_t stamp = eye_object.received_us, count = eye_object.count;
+    Vec3 raw = {eye_object.u, eye_object.v, 0};
+    float yaw = eye_object.yaw;
+    if (!EyeLink_Visible(&eye_object) || (uint32_t)(stamp - entered) >= 0x80000000U ||
+        !isfinite(yaw) || fabsf(yaw) > 30)
     {
-        eye_stable=0;eye_wait=4;BaseMove_P2P(0,0,0);return 0;
+        eye_stable = 0;
+        eye_wait = 4;
+        BaseMove_P2P(0, 0, 0);
+        return 0;
     }
-    raw.x -= eye_align_x;
-    raw.y -= eye_align_y;
-    eye_dv = -raw.x; /* 面板显示目标X减观测X，单位mm。 */
-    eye_du = -raw.y; /* 面板显示目标Y减观测Y，单位mm。 */
+    raw.x = (eye_object.u - eye_align_x) * eye_align_x_dir;
+    raw.y = (eye_object.v - eye_align_y) * eye_align_y_dir;
+    eye_dv = -raw.x;
+    eye_du = -raw.y;
     Vec3 e = Cam_Vec_To_Base(raw);
     uint8_t window = hypotf(e.x, e.y) <= eye_align_dead && fabsf(yaw) <= eye_align_yaw_dead;
     if (count != align_count)
@@ -160,14 +171,12 @@ static uint8_t AlignBase(uint8_t ring)
         BaseMove_P2P(0, 0, 0);
         return 1;
     }
-    /* 实车放置视觉yaw纠偏反向：只反转放置/暂存的视觉项，定位锁航向和码垛保持。 */
     float yaw_dir = (eye_station == 2 || eye_station == 4) ? -1.0f : 1.0f;
-    BaseMove_P2P(Limit(e.x * eye_align_gain, eye_base_hold_speed),
-                 Limit(e.y * eye_align_gain, eye_base_hold_speed),
-                 Limit(yaw_dir * yaw * eye_align_yaw_gain * DEG2RAD, 0.5f));
+    AlignCameraMove(e, eye_align_gain,
+                    Limit(yaw_dir * yaw * eye_align_yaw_gain * DEG2RAD, 0.5f));
     return 0;
-}
-/* 空爪准备只下发角度，不等软件角或计时；夹物/放物仍在动作步等待。 */
+}/* 每个站启动先回初始姿态：云台作业角(-155)、伸缩完全收回、抬到最高、张爪。
+ * 用独立标志，避免打乱原 case 编号。 */
 static uint8_t PrepOpen(void)
 {
     if (!opening)
@@ -177,8 +186,6 @@ static uint8_t PrepOpen(void)
     }
     return 1;
 }
-/* 每个站启动先回初始姿态：云台作业角(-155)、伸缩完全收回、抬到最高、张爪。
- * 用独立标志，避免打乱原 case 编号。 */
 static uint8_t HomeStep(volatile EyeSetting *p)
 {
     if (eye_home_done)
@@ -364,6 +371,7 @@ static void Fail(uint8_t error)
 void EyeStation_Stop(void)
 {
     eye_cmd = 0;
+    eye_paused = 0;
     eye_home_done = 0;
     if (eye_active)
     {
@@ -373,6 +381,19 @@ void EyeStation_Stop(void)
         EyeLink_Task(0, 0, 1);
     }
     BaseMove_P2P(0, 0, 0);
+}
+void EyeStation_Pause(void)
+{
+    if (!eye_active)
+        return;
+    eye_paused = 1;
+    BaseMove_P2P(0, 0, 0);
+    ArmMotor_Hold();
+}
+void EyeStation_Resume(void)
+{
+    if (eye_active)
+        eye_paused = 0;
 }
 uint8_t EyeStation_Owns(void)
 {
@@ -516,9 +537,8 @@ static uint8_t AlignCircle(void)
     else
         GrabBlock(23, eye_stable, eye_min_frames);
     Vec3 error = Cam_Vec_To_Base((Vec3){-eye_dv, -eye_du, 0});
-    BaseMove_P2P(aligned ? 0 : Limit(error.x * eye_circle_gain, eye_base_hold_speed),
-                 aligned ? 0 : Limit(error.y * eye_circle_gain, eye_base_hold_speed),
-                 Limit(yaw_error * DEG2RAD * 2, 0.7f));
+    AlignCameraMove(aligned ? (Vec3){0, 0, 0} : error, eye_circle_gain,
+                    Limit(yaw_error * DEG2RAD * 2, 0.7f));
     return 0;
 }
 void EyeStation_Grab(void)
@@ -1213,6 +1233,7 @@ static uint8_t Begin(void)
     latched_station = eye_station;
     latched_batch = eye_batch;
     arm_release_started = 0;
+    eye_paused = 0;
     eye_active = 1;
     mis_stop = 0;
     act_kind = eye_station == 1 ? 1 : eye_station == 3 ? 4 : eye_station == 5 ? 3 : 2;
@@ -1239,9 +1260,19 @@ void EyeStation_Update(void)
         eye_teach_mask = 0;
         eye_home_done = 0;
     }
+    if (cmd == 4)
+        EyeStation_Pause();
+    if (cmd == 5)
+        EyeStation_Resume();
     if (!eye_active)
     {
         EyeLink_Tick(0);
+        return;
+    }
+    if (eye_paused)
+    {
+        BaseMove_P2P(0, 0, 0);
+        ArmMotor_Hold();
         return;
     }
     eye_station = latched_station;
