@@ -1,0 +1,64 @@
+{
+  "date": "2026-12-12",
+  "project": "C:\\Users\\16844\\Desktop\\agv_stm32_eye_hand_stations_20261209",
+  "base_rel_axes_version": 4,
+  "files": {
+    "CAN1": {
+      "path": "OBJ\\F407Practice_CAN1.hex",
+      "sha256": "1ad0386d9a13fc3722f51af5fb00bff400783715b39bae0afed1ad79bbfce30a",
+      "errors": 0,
+      "warnings": 0,
+      "log": "USER\\build_wheel1234_can1_20261212.log"
+    },
+    "CAN2": {
+      "path": "OBJ\\F407Practice_CAN2.hex",
+      "sha256": "cc1e35f25946060980f079cea70f579598d9a27dec2a5f6fbada95a483718d52",
+      "errors": 0,
+      "warnings": 0,
+      "log": "USER\\build_wheel1234_can2_20261212.log"
+    }
+  },
+  "default_can": 1,
+  "flashed": false,
+  "physical_motion": false,
+  "user_confirmed_hardware_ids_LF_RF_RR_LR": [
+    1,
+    2,
+    3,
+    4
+  ],
+  "software_ids_LF_RF_RR_LR": [
+    1,
+    2,
+    3,
+    4
+  ],
+  "positive_motor_rpm": "Left wheels1,4 drive forward; right wheels2,3 drive backward, as user confirmed",
+  "coordinate_convention": "zero heading: X negative forward/X positive back; Y positive right/Y negative left",
+  "coordinate_algorithm": "Unchanged from v3 complete Loc inverse/native old-controller conversion; this revision only synchronizes hardware/software wheel IDs and adds readback/UI",
+  "actual_id_readback": {
+    "Q8362": "left front CAN_ID",
+    "Q8363": "right front CAN_ID",
+    "Q8364": "right rear CAN_ID",
+    "Q8365": "left rear CAN_ID"
+  },
+  "entry_verified": "UI writes base_rel_cmd=1, active log=1, current dispatcher invokes Base_Rel_Update; CAN grouped packing indexes by CAN_ID, not list position",
+  "source_sha256": {
+    "RCSLIB/RCS_BaseMove.c": "6ce3eb37d1efece845604967d2aefb7a7cababa59e45f9a736fd5388ad33d5e5",
+    "USER/agv_mission.c": "7142ad00a55831606b0a8f6dd7217281bbbb4cc2e7c53b9b73c54e7e7a0b7c63",
+    "USER/eye_debug_table.inc": "24cc21fb87d0d546ac34912a7bd75a3e79ea99a52cdd26cc06009e1179c2e7eb",
+    "pid_tuner/agv_setup_panel.py": "4fd86d7e2364ae4f6333b0c0dcf1cca52ac3a2630ebdc4488d49964e34e87b13",
+    "pid_tuner/action_tuner.py": "af890dae8d56918dc726b2d569a763890744a8c7c6c4bb7aa9abc5beec379f65",
+    "tools/calibration/mechanism_calibration_panel.py": "9a80c0b14346642ce49dbab113055bc436b683a07f085aecb9cb49fbb2f75521"
+  },
+  "tests_passed": [
+    "test_can2_base_c.py(CAN1/CAN2)",
+    "test_calibration_c.py(CAN1/CAN2)",
+    "test_relative_panel.py(v4 start, reject older)",
+    "test_action_calibration_panel.py",
+    "test_calibration_panel.py",
+    "test_relative_legacy_chain_c.py(72 oracle comparisons, repeated goals)",
+    "test_relative_dispatch_c.py"
+  ],
+  "limitations": "Not flashed or physically tested. Hardware/software ID mismatch is corrected in this build; real closed-loop convergence has not been demonstrated."
+}

@@ -1,0 +1,60 @@
+{
+  "date": "2026-12-13",
+  "version": 6,
+  "evidence_file": "pid_tuner/logs/mission/20261213-000530-204521.csv",
+  "evidence": {
+    "x_target": 5,
+    "x_stopped": 5.19,
+    "y_target": 5.06,
+    "at_000608": {
+      "y": -8.98,
+      "right_command": 49.99
+    },
+    "at_000609": {
+      "y": -88.78,
+      "right_command": 49.99
+    },
+    "user_confirmed_motion": "left"
+  },
+  "cause": "Measured lateral wheel sign is opposite the previous X-type drawing/model; RPM(+,+,-,-) moves left, decreases correctly reported Y. Forward motion from v5 is already correct.",
+  "fix": "Negate only move_speed_x contribution in actual shared BaseMove_Output wheel projection. Keep move_speed_y, omega, IDs1234, localization transforms and PID unchanged. Version6; panel rejects v5 and lower.",
+  "expected_zero_yaw": {
+    "positive_x_back_wheel_signs": [
+      -1,
+      1,
+      1,
+      -1
+    ],
+    "positive_y_right_wheel_signs": [
+      -1,
+      -1,
+      1,
+      1
+    ]
+  },
+  "tests": [
+    "actual Loc+controller+wheel mixer,96 direction cases,6 sequential simulated X/Y commands using measured lateral sign",
+    "CAN1/CAN2 nodes and ownership",
+    "relative panel rejects1/4/5 accepts6",
+    "panel syntax"
+  ],
+  "build": {
+    "CAN1": "0 errors/0 warnings",
+    "CAN2": "0 errors/0 warnings"
+  },
+  "hex_sha256": {
+    "F407Practice.hex": "01436a90079b372a1b737c4b20c2bb4ee07e14e5bc8d267a7e6c86a1925e94a7",
+    "F407Practice_CAN1.hex": "01436a90079b372a1b737c4b20c2bb4ee07e14e5bc8d267a7e6c86a1925e94a7",
+    "F407Practice_CAN2.hex": "d703c0479c26c918cb4a6d17747fe2004fef254e9276fc615c586839a98c9280"
+  },
+  "sources": {
+    "RCSLIB/RCS_BaseMove.c": "7fb9c5eac5042083801afd29cc4f1cc7aae7f60e7086282b8a3991f68a6bfcea",
+    "USER/agv_mission.c": "97a668a4c1869ac207ea3b47eae29551ae8d1f9ba2092db131a50eec5d958c3d",
+    "pid_tuner/agv_setup_panel.py": "1bbdfd3dfc13a648e4d248541fc907148e208fb66a29210acc4e1f8af5047f3c",
+    "tests/eye_station/test_relative_motion_c.py": "52d861c629f8cfc313da3c303b77ef9cd7b3bbcc8b2a019966ed31c3c3792617",
+    "tests/eye_station/test_relative_panel.py": "35d4a2c1d9c950127df65156e6fd236aaf0ed374d61b4140f01508e1347b91bc"
+  },
+  "flashed": false,
+  "hardware_verified": false,
+  "scope": "Shared body-right API corrected; affects lateral movement for all callers. Forward/turn and mechanical state-machine steps unchanged."
+}

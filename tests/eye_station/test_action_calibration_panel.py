@@ -78,6 +78,12 @@ for code in ('111+123+111+321', '123+123+124+321'):
     except ValueError:
         pass
 assert host.ser is None
+# Diagnose the actual current grab blockers rather than equating received packets with visible objects.
+workspace._update_eye_status(dict(eye_station=1,eye_active=1,eye_step=1,eye_wait=102,eye_disk_flags=0,eye_obs_flags=0),0)
+assert '等有效新圆心' in workspace.eye_status.text()
+assert '不可见' in workspace.eye_vision.text() and '不代表目标可见' in workspace.eye_vision.text()
+workspace._update_eye_status(dict(eye_station=1,eye_active=0,eye_error=31,eye_setup_ready=0,eye_task_valid=1,eye_min_frames=3),0)
+assert '机械确认=0' in workspace.eye_status.text() and '任务有效=1' in workspace.eye_status.text()
 host.close()
 app.processEvents()
 print('PASS Qt calibration: all four pages/groups/cases, actual parameter IDs, task validation, safe same-name card scrolling; no serial opened')

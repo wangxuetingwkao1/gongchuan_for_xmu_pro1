@@ -1,0 +1,36 @@
+{
+  "date": "2026-12-13",
+  "change": "Grab station1 G0..G9 no longer use per-step eye_timeout_ms. Other stations keep current deadline.",
+  "axes_version": 6,
+  "tests": [
+    "actual C: G1 waits beyond configured deadline without251; G3 receives fresh object after13seconds and still adjusts extension; circle-only/invalid object stops tracking",
+    "actual signed five-station sequences",
+    "actual grab mechanical gates",
+    "panel help syntax"
+  ],
+  "builds": {
+    "CAN1": "0 errors / 0 warnings",
+    "CAN2": "0 errors / 0 warnings"
+  },
+  "default_bus": "CAN1",
+  "hex_sha256": {
+    "F407Practice.hex": "c17a893b506a0d935bc95a23b9dde4487a8a1096a48fd42912b607410700cab9",
+    "F407Practice_CAN1.hex": "c17a893b506a0d935bc95a23b9dde4487a8a1096a48fd42912b607410700cab9",
+    "F407Practice_CAN2.hex": "0e40fd0c9dc5e4de282eb5718782db89ee745ab00a78109f6279b18707eb8951"
+  },
+  "flashed": false,
+  "unchanged": [
+    "frame freshness150ms",
+    "lost target500ms recovery",
+    "position/arm feedback checks",
+    "relative frame and measured lateral fix v6"
+  ],
+  "runtime_readback": {
+    "when_checked": "2026-12-13 around00:24",
+    "eye_step": 1,
+    "eye_wait": 102,
+    "eye_error": 0
+  },
+  "case3_timeout_old_behavior": "Elapsed12seconds -> error21/step251; no tracking until reset",
+  "logging_limitation": "legacy diagnostic state.csv still reads grab_test; actual new step is eye_step in top eye-state display"
+}

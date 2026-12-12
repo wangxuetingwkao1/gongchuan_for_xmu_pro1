@@ -54,6 +54,8 @@ typedef struct
     uint8_t state, result;
 } Action_Recovery_Record;
 
+void Action_Localization_FieldVelocityToBody(float vx, float vy, float *body_x, float *body_y);
+uint8_t Action_Localization_RelativeMoveTo(float x, float y, float yaw, float speed, float turn_speed);
 extern volatile Action_Pose action_localization_pose;
 extern volatile Action_Recovery_Record action_recovery;
 extern volatile uint8_t action_recovery_clear; /* 停止任务后写1，从当前Action坐标重新建立基准 */

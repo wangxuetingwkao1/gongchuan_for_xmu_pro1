@@ -34,7 +34,7 @@ static Motor_Ctrl_Node *Node(uint8_t a)
 }
 static uint8_t Id(uint8_t a)
 {
-    return a >= 6 ? a - 5 : a == 1 ? 6
+    return a >= 6 ? Node(a)->CAN_ID : a == 1 ? 6
                         : a == 2   ? 5
                                    : ARM_GIMBAL_CAN_ID;
 }
@@ -47,7 +47,7 @@ static float Position(uint8_t a)
 static uint8_t Fresh(uint8_t a)
 {
     uint8_t id = Id(a);
-    return rm1_rx_count[id] >= 3 && (uint32_t)(RTOS_Get_RealTime_Us() - rm1_rx_us[id]) <= 100000U;
+    return motor_rx_count[id] >= 3 && (uint32_t)(RTOS_Get_RealTime_Us() - motor_rx_us[id]) <= 100000U;
 }
 /* 独占底盘测试出口：只更新一次速度环，再发送ID1~4一组。 */
 static void WheelsDrive(float rpm)
@@ -60,7 +60,7 @@ static void WheelsDrive(float rpm)
             MotorNode_Update_Current(0, &base_move_node[i]);
         }
     }
-    MotorList_Excute_RM_Group(CAN_GROUP_1, 1U);
+    MotorList_Excute_RM_Group(MOTOR_BUS_GROUP, 1U);
 }
 uint8_t MechCal_Owns(void)
 {
@@ -79,7 +79,7 @@ uint8_t MechCal_Enable(uint8_t enable)
         mech_cal_enabled = 0;
         return 0;
     }
-    if (route_busy || eye_active || act_kind || base_rel_active)
+    if (eye_test_active || eye_test_cmd || route_busy || eye_active || act_kind || base_rel_active)
         return mech_cal_result = 2;
     mech_cal_enabled = mech_cal_stream = 1;
     mech_cal_state                     = 0;
@@ -128,8 +128,8 @@ uint8_t MechCal_Request(uint8_t axis, uint8_t relative, float value)
                     : axis == 4 ? tray_servo.Servo_angle
                                 : claw_servo.Servo_angle;
     float target  = relative ? current + value : value;
-    float low = 0, high = axis == 1   ? MECH_EXT_RANGE_MM
-                          : axis == 2 ? MECH_LIFT_RANGE_MM
+    float low = axis <= 2 ? ArmMotor_LimitMm(axis, -1e9f) : 0;
+    float high = axis <= 2 ? ArmMotor_LimitMm(axis, 1e9f)
                           : axis == 3 ? arm_yaw_max
                           : axis == 4 ? 270
                                       : 180;
@@ -179,9 +179,8 @@ uint8_t MechCal_RequestSpeed(uint8_t axis, float rotor_rpm, uint32_t duration_ms
     if (rotor_rpm != (int16_t)rotor_rpm) return mech_cal_result = 3;
     float scale = axis == 1 ? ext_k / ext_dir : axis == 2 ? lift_k / lift_dir
                                                           : 1 / arm_yaw_ratio / arm_yaw_dir;
-    float low   = axis == 3 ? arm_yaw_min : 0;
-    float high  = axis == 1 ? MECH_EXT_RANGE_MM : axis == 2 ? MECH_LIFT_RANGE_MM
-                                                            : arm_yaw_max;
+    float low   = axis <= 2 ? ArmMotor_LimitMm(axis, -1e9f) : arm_yaw_min;
+    float high  = axis <= 2 ? ArmMotor_LimitMm(axis, 1e9f) : arm_yaw_max;
     float end   = Position(axis) + rotor_rpm * 6 * scale * duration_ms * 0.001f;
     if (axis <= 3 && (!isfinite(scale) || Position(axis) < low || Position(axis) > high || end < low || end > high))
         return mech_cal_result = 5;
@@ -219,9 +218,8 @@ uint8_t MechCal_DriveSpeed(uint8_t axis)
         finish = 7;
     float scale = axis == 1 ? ext_k / ext_dir : axis == 2 ? lift_k / lift_dir
                                                           : 1 / arm_yaw_ratio / arm_yaw_dir;
-    float low   = axis == 3 ? arm_yaw_min : 0;
-    float high  = axis == 1 ? MECH_EXT_RANGE_MM : axis == 2 ? MECH_LIFT_RANGE_MM
-                                                            : arm_yaw_max;
+    float low   = axis <= 2 ? ArmMotor_LimitMm(axis, -1e9f) : arm_yaw_min;
+    float high  = axis <= 2 ? ArmMotor_LimitMm(axis, 1e9f) : arm_yaw_max;
     if (!finish && ((Position(axis) <= low && mech_cal_speed_rpm * scale < 0) ||
                     (Position(axis) >= high && mech_cal_speed_rpm * scale > 0))) {
         finish          = 4;
@@ -239,7 +237,7 @@ uint8_t MechCal_DriveSpeed(uint8_t axis)
     }
     return 1;
 }
-/* 轴6~9对应CAN1 ID1~4。只允许所选轮转动，其余轮目标为0。 */
+/* 轴6~9依次为左前/右前/右后/左后，实际所选总线ID3/4/1/2。只允许所选轮转动，其余轮目标为0。 */
 static void WheelsUpdate(uint32_t now)
 {
     uint8_t finish = 0;
@@ -323,7 +321,7 @@ void MechCal_Update(void)
         stable_since = 0;
         return;
     }
-    uint32_t stamp = axis <= 3 ? rm1_rx_us[Id(axis)] : now;
+    uint32_t stamp = axis <= 3 ? motor_rx_us[Id(axis)] : now;
     if (stamp == last_sample)
         return;
     last_sample = stamp;
@@ -363,9 +361,9 @@ void MechCal_Snapshot(float out[MECH_CAL_FIELDS])
         out[9]             = n->Out_Spd;
         out[10]            = MotorNode_Get_Speed(n);
         out[11]            = n->Out_Current;
-        out[12]            = rm1_feedback_current[id];
+        out[12]            = motor_feedback_current[id];
         out[13]            = NAN; /* C610字节6/7保留，不能伪报温度。 */
-        out[14]            = rm1_rx_count[id] ? (uint32_t)(now - rm1_rx_us[id]) / 1000.0f : -1;
+        out[14]            = motor_rx_count[id] ? (uint32_t)(now - motor_rx_us[id]) / 1000.0f : -1;
         out[17]            = Fresh(a);
     } else {
         out[5] = a == 4 ? tray_tar : claw_tar;

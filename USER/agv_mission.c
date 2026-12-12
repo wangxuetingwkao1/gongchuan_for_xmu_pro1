@@ -87,7 +87,7 @@ static uint32_t seen_obj; /* 当前允许后续新0x33帧的计数基准 */
 static uint32_t seen_ring; /* 当前允许后续新0x31帧的计数基准 */
 
 /* ==================== 底盘相对移动单测参数 ==================== */
-/* 场地坐标：+X向下、+Y向右；转角沿定位yaw正方向。每次启动锁定目标。
+/* 场地坐标：零航向时+X向车后、+Y向车右；转角沿定位yaw正方向。每次启动锁定目标。
  * 不改变站序、不发0x39/0x43。正在跑点/作业时拒绝单测，H随时停止。
  * 默认仍检查完整地图；空地模式仅在地图未完成时允许小步测试。 */
 volatile float base_rel_dx; /* 本次场地X位移，mm */
@@ -99,10 +99,13 @@ volatile float base_rel_timeout_s = 20.0f; /* 整次单测超时，秒 */
 volatile uint8_t base_rel_unmapped; /* 1允许未完成地图的空地小步单测 */
 volatile uint8_t base_rel_cmd; /* 1启动，2只停本单测；自动清0 */
 volatile uint8_t base_rel_state; /* 0待命1运行2完成3取消4任务占用5定位过期6地图7参数8超时9停止 */
+const uint8_t base_rel_axes_version = 6U; /* 6=保留v5场地换算，按实车修正横向轮速投影；前后/转向/轮号1234不变。 */
+volatile uint8_t base_rel_block; /* 启动拒绝快照：1采集2路线4眼手8旧动作16旧跑点32旧搜索64停止128路线急停。 */
 volatile uint8_t base_rel_active; /* 只读：当前底盘单测占用 */
 volatile float base_rel_target_x, base_rel_target_y, base_rel_target_yaw;
 static float base_rel_run_speed, base_rel_run_turn;
-static uint32_t base_rel_start_us, base_rel_limit_us;
+static uint32_t base_rel_start_us;
+static float base_rel_limit_s;
 static uint8_t base_rel_saved_local;
 
 //@name  Base_Rel_Finish
@@ -132,10 +135,17 @@ static uint8_t Base_Rel_Update(uint32_t now)
     }
     if (cmd == 1U && !base_rel_active)
     {
-        if (act_kind != AGV_ACT_NONE || mis_nav_running || rel_active ||
-            mis_pending_station || mis_debug_enter || mis_debug_start || mis_debug_visual_start ||
-            grab3_test || place_test || stack_test || back_test || mis_next || mis_auto_nav ||
-            mis_phase == 2U || mis_phase == 4U || mis_stop)
+        /* 记录本次启动被谁挡住，不让面板只显示笼统的“占用”。 */
+        base_rel_block = 0U;
+        if (MechCal_Owns()) base_rel_block |= 1U;
+        if (RouteExec_Owns()) base_rel_block |= 2U;
+        if (EyeStation_Owns()) base_rel_block |= 4U;
+        if (act_kind != AGV_ACT_NONE) base_rel_block |= 8U;
+        if (mis_nav_running) base_rel_block |= 16U;
+        if (rel_active) base_rel_block |= 32U;
+        if (mis_stop) base_rel_block |= 64U;
+        if (route_estop) base_rel_block |= 128U;
+        if (base_rel_block)
         {
             base_rel_state = 4U;
             return 0U;
@@ -148,11 +158,8 @@ static uint8_t Base_Rel_Update(uint32_t now)
         if (!isfinite(base_rel_dx) || !isfinite(base_rel_dy) || !isfinite(base_rel_dyaw) ||
             !isfinite(base_rel_speed) || !isfinite(base_rel_turn_speed) || !isfinite(base_rel_timeout_s) ||
             !isfinite(action_localization_pose.x) || !isfinite(action_localization_pose.y) ||
-            !isfinite(action_localization_pose.yaw) || fabsf(base_rel_dx) > 5000.0f ||
-            fabsf(base_rel_dy) > 5000.0f || fabsf(base_rel_dyaw) > 180.0f ||
-            base_rel_speed <= 0.0f ||
-            base_rel_turn_speed <= 0.0f || base_rel_turn_speed > 1.5f ||
-            base_rel_timeout_s < 1.0f || base_rel_timeout_s > 120.0f || base_rel_unmapped > 1U)
+            !isfinite(action_localization_pose.yaw) || base_rel_speed <= 0.0f ||
+            base_rel_turn_speed <= 0.0f || base_rel_timeout_s <= 0.0f || base_rel_unmapped > 1U)
         {
             base_rel_state = 7U;
             return 0U;
@@ -160,8 +167,7 @@ static uint8_t Base_Rel_Update(uint32_t now)
         base_rel_saved_local = field_local_debug;
         if (field_guard_enabled && !field_warn_only && !AgvField_Ready())
         {
-            if (!base_rel_unmapped || hypotf(base_rel_dx, base_rel_dy) > 200.0f ||
-                fabsf(base_rel_dyaw) > 90.0f || base_rel_speed > 50.0f || base_rel_turn_speed > 0.5f)
+            if (!base_rel_unmapped)
             {
                 base_rel_state = 6U;
                 return 0U;
@@ -174,9 +180,8 @@ static uint8_t Base_Rel_Update(uint32_t now)
         }
         base_rel_target_x = action_localization_pose.x + base_rel_dx;
         base_rel_target_y = action_localization_pose.y + base_rel_dy;
-        base_rel_target_yaw = action_localization_pose.yaw + base_rel_dyaw;
-        while (base_rel_target_yaw > 180.0f) base_rel_target_yaw -= 360.0f;
-        while (base_rel_target_yaw <= -180.0f) base_rel_target_yaw += 360.0f;
+        base_rel_target_yaw = remainderf(action_localization_pose.yaw + base_rel_dyaw, 360.0f);
+        if (base_rel_target_yaw <= -180.0f) base_rel_target_yaw += 360.0f;
         if (field_guard_enabled &&
             (AgvField_Ready() && !AgvField_PathSafe(action_localization_pose.x,
                 action_localization_pose.y, base_rel_target_x, base_rel_target_y,
@@ -189,7 +194,7 @@ static uint8_t Base_Rel_Update(uint32_t now)
         base_rel_run_speed = base_rel_speed;
         base_rel_run_turn = base_rel_turn_speed;
         base_rel_start_us = now;
-        base_rel_limit_us = (uint32_t)(base_rel_timeout_s * 1000000.0f);
+        base_rel_limit_s = base_rel_timeout_s;
         base_rel_active = 1U;
         base_rel_state = 1U;
         Action_Localization_ResetArrival();
@@ -199,20 +204,32 @@ static uint8_t Base_Rel_Update(uint32_t now)
     mis_next = mis_auto_nav = mis_debug_enter = 0U;
     mis_debug_start = mis_debug_visual_start = 0U;
     grab3_test = place_test = stack_test = back_test = 0U;
-    if (!Action_Localization_Ready())
+    if (eye_cmd == 1U) eye_cmd = 0U; /* 运行期间不排队启动另一个状态机。 */
+    if (route_cmd == 1U) route_cmd = 0U;
+    if (mis_stop || route_estop)
+    {
+        Base_Rel_Finish(9U);
+    }
+    else if (!Action_Localization_Ready())
     {
         Base_Rel_Finish(5U);
     }
-    else if ((uint32_t)(now - base_rel_start_us) >= base_rel_limit_us)
+    else if ((uint32_t)(now - base_rel_start_us) * 1e-6f >= base_rel_limit_s)
     {
         Base_Rel_Finish(8U);
     }
-    else if (Action_Localization_MoveTo(base_rel_target_x, base_rel_target_y,
+    else if (Action_Localization_RelativeMoveTo(base_rel_target_x, base_rel_target_y,
                  base_rel_target_yaw, base_rel_run_speed, base_rel_run_turn))
     {
         Base_Rel_Finish(2U);
     }
     return 1U;
+}
+
+/* 新主循环独立调度本单测，不重新启用旧版整套任务调度。 */
+uint8_t AgvMission_RelativeUpdate(void)
+{
+    return Base_Rel_Update(RTOS_Get_RealTime_Us());
 }
 
 /* mis_wait等待原因，供Watch/面板定位卡在哪：

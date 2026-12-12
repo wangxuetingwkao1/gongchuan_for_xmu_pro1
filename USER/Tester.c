@@ -1,3 +1,4 @@
+#include "motor_bus.h"
 #include "Tester.h"
 //distance3代表y方向激光测距机构
 //distance4代表x方向激光测距机构，特别的注意99及100状态中返回原状态的条件限幅要大于进入限幅
@@ -316,7 +317,7 @@ void JDQ_TEST()
 //电机节点及其宏定义（若要测试多个电机请自行添加）
 
 
-#define Test_CAN_GROUP CAN_GROUP_1
+#define Test_CAN_GROUP MOTOR_BUS_GROUP
 
 #define Test1_ID 1
 #define Test1_Type 1 
@@ -382,8 +383,7 @@ void RMmotor_node_easy_init()
 	RMmotor_node_init(&RMmotor_Test3, Test3_Type, Test_CAN_GROUP, Test3_ID, &Test3_Spd_Pid, &Test3_angle_Pid);
 	RMmotor_node_init(&RMmotor_Test4, Test4_Type, Test_CAN_GROUP, Test4_ID, &Test4_Spd_Pid, &Test4_angle_Pid);
 	//初始化RM电机（留意其他地方有没有调用，避免重复调用，先初始化can1再初始化can2，can2无法单独初始化）
-	Motor_Init();//CAN1
-	Motor_Init2();//CAN2	
+	MOTOR_CAN_INIT();// selected motor bus	
 }
 
 #define Test_Spd 1500.0f  //测试电机速度，自行修改

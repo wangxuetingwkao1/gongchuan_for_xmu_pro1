@@ -54,6 +54,7 @@ extern volatile float nav_edit_yaw;
 extern volatile float mis_nav_speed;
 extern volatile float mis_nav_turn_speed;
 void AgvMission_Update(void);
+uint8_t AgvMission_RelativeUpdate(void); /* 本周期执行相对单测时返回1。 */
 uint8_t AgvMission_StartVisionFlow(void); /* 0x45前准备；0占用/停止，1已进入全流程待命。 */
 void AgvMission_OnCommand(uint8_t code, const uint8_t *data);
 void AgvMission_OnVision(uint8_t code);
@@ -65,6 +66,8 @@ extern volatile uint8_t mis_debug_visual_start; /* 写1启动所选动作三件�
 /* 底盘相对移动单测，场地坐标mm、相对转角度。 */
 extern volatile float base_rel_dx, base_rel_dy, base_rel_dyaw;
 extern volatile float base_rel_speed, base_rel_turn_speed, base_rel_timeout_s;
+extern const uint8_t base_rel_axes_version;
+extern volatile uint8_t base_rel_block; /* 启动拒绝原因位图。 */
 extern volatile uint8_t base_rel_unmapped, base_rel_cmd, base_rel_state, base_rel_active;
 extern volatile float base_rel_target_x, base_rel_target_y, base_rel_target_yaw;
 uint8_t AgvMission_HeartbeatState(void);

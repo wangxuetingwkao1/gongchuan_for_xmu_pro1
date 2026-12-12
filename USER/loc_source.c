@@ -1,4 +1,4 @@
-#include "loc_source.h"
+﻿#include "loc_source.h"
 #include "route_exec.h"
 #include "G431_GPS.h"
 #include "GPS_Action.h"
@@ -19,9 +19,9 @@ volatile float zone2_x, zone2_y, zone2_yaw;
 volatile float loc_x, loc_y, loc_yaw;
 volatile float g431_dir_x = 1, g431_dir_y = 1, g431_yaw_dir = 1;
 volatile float g431_yaw_off;
-volatile float field_rot_deg = 45; /* loc frame -> current field frame (CCW); +x left-up,+y left-down = +45 */
+volatile float field_rot_deg = 45; /* 仅定位XY安装方向旋转，不叠加到航向角。 */
 static Loc_Pose current;
-static Action_Pose backend, zero, anchor;
+static Action_Pose backend, field_pose, zero, anchor; /* 原始后端与场地XY转换结果分开存放。 */
 static uint32_t source_stamp;
 static uint8_t source_fresh;
 
@@ -38,7 +38,7 @@ void Loc_Init(void)
 {
     current = (Loc_Pose){0};
     loc_valid = loc_zeroed = source_fresh = 0;
-    backend = zero = anchor = (Action_Pose){0};
+    backend = field_pose = zero = anchor = (Action_Pose){0};
     source_stamp = 0;
     action_localization_pose = backend;
     Action_Localization_ClearAlignment();
@@ -69,7 +69,7 @@ void Loc_Zero(uint8_t zone)
         loc_result = 3;
         return;
     }
-    zero = backend;
+    zero = field_pose;
     anchor = zone == 2 ? (Action_Pose){zone2_x, zone2_y, zone2_yaw} : (Action_Pose){0};
     loc_zeroed = 1;
     loc_result = 1;
@@ -106,14 +106,15 @@ void Loc_Update(void)
         if (!mask)
             __enable_irq();
     }
+    field_pose = backend;
     if (field_rot_deg != 0.0f)
     {
         float a = field_rot_deg * DEG2RAD;
         float c = cosf(a), s = sinf(a);
         float bx = backend.x, by = backend.y;
-        backend.x = c * bx - s * by;
-        backend.y = s * bx + c * by;
-        backend.yaw = remainderf(backend.yaw + field_rot_deg, 360.0f);
+        field_pose.x = c * bx - s * by;
+        field_pose.y = s * bx + c * by;
+        /* yaw保持模块航向；初始0度不会因XY安装角变为45度。 */
     }
     source_fresh =
         source_fresh && isfinite(backend.x) && isfinite(backend.y) && isfinite(backend.yaw);
@@ -126,7 +127,7 @@ void Loc_Update(void)
         Loc_Zero(zone);
     }
     float angle = (anchor.yaw - zero.yaw) * DEG2RAD;
-    float dx = backend.x - zero.x, dy = backend.y - zero.y;
+    float dx = field_pose.x - zero.x, dy = field_pose.y - zero.y;
     current.x = anchor.x + cosf(angle) * dx - sinf(angle) * dy;
     current.y = anchor.y + sinf(angle) * dx + cosf(angle) * dy;
     current.yaw = remainderf(backend.yaw - zero.yaw + anchor.yaw, 360);
@@ -152,4 +153,18 @@ uint8_t Loc_Ready(void)
 float Loc_GetYaw(void)
 {
     return Loc_Ready() ? current.yaw : NAN;
+}
+
+/* Loc_Update增加了XY安装旋转和起点角变换；电机仍沿用原版GPS坐标到轮组的约定。
+ * 位移向量不含平移量，只逆转这两个角度，避免拿新轴直接套旧位置环。 */
+void Loc_FieldVectorToSource(float *x, float *y)
+{
+    float angle = (field_rot_deg + anchor.yaw - zero.yaw) * DEG2RAD;
+    float c = cosf(angle), s = sinf(angle), fx = *x, fy = *y;
+    *x = c * fx + s * fy;
+    *y = -s * fx + c * fy;
+}
+float Loc_GetSourceYaw(void)
+{
+    return backend.yaw;
 }

@@ -1,0 +1,84 @@
+{
+  "date": "2026-12-12",
+  "project": "C:\\Users\\16844\\Desktop\\agv_stm32_eye_hand_stations_20261209",
+  "axis": "camera X right, Y down, mm; no wire swapping",
+  "targets": {
+    "grab": [
+      8,
+      4
+    ],
+    "circle": [
+      39,
+      -1
+    ],
+    "back_preserved": [
+      -0.8,
+      6.6
+    ],
+    "stack_preserved": [
+      -2.7,
+      8.2
+    ],
+    "align_preserved": [
+      -1.21,
+      -3.73
+    ]
+  },
+  "source_sha256": {
+    "USER/coord_tf.c": "76c038ae4256ad81d96c69ee623e40a1e99d5674db87846d254103739fa9baa5",
+    "USER/coord_tf.h": "37b8698e256b23c58de0f3318a71b374cdb24a409e8ed43700626e03e8295031",
+    "USER/eye_station.c": "71f66e622f143330d9790a39783086172af0a035101e2cfe6af5367b6b42c476",
+    "USER/eye_station.h": "41992b111a4c83a5f418fd9da75ef082b518c3f513c940d4c3d6c36d47c5a40d",
+    "USER/eye_params.c": "903dde5a2f3e7d37b8263c62f056f65ea76fb06e37d9ac147bd0e162da05077a",
+    "USER/eye_link.h": "9aafa0da23af9e72cfd7365ff7a6dbead904f15463113b86a90b0687d8081ff7",
+    "USER/eye_debug_table.inc": "438c0fcd22cb6c4873e270a8823b6cd2d23a04619496cefc94d38e4921730af7",
+    "pid_tuner/action_tuner.py": "912aa057b7982c8ed4fba1c34c61e46bd89dfc5e19f355b566fd6a139962eab7",
+    "pid_tuner/action_tuning_data.py": "855b4d30c59bbfb6562eb0d0e5ac7a1b94a0e21122afbef77636fa0295fa342b",
+    "pid_tuner/agv_observe_panel.py": "77ed9b3145a8179c60abd7960c4febad5bba726bdf17656394004cd8c4856d86",
+    "pid_tuner/case_action_test_panel.py": "4997e39dc7a2b94c3517df04652d056eff6dab59ad8889b3411020942657b4fb"
+  },
+  "files": {
+    "CAN1": {
+      "path": "OBJ\\F407Practice_CAN1.hex",
+      "sha256": "31694381a92cbeda73e4197cf8aa40770a5aa7262680a65e5a56f9b268331f39",
+      "errors": 0,
+      "warnings": 0,
+      "log": "USER\\build_camera_xy_can1_20261212.log"
+    },
+    "CAN2": {
+      "path": "OBJ\\F407Practice_CAN2.hex",
+      "sha256": "b83b64009d529acf298f85914e8398da2a28e869091a3783f2086375a3554ceb",
+      "errors": 0,
+      "warnings": 0,
+      "log": "USER\\build_camera_xy_can2_20261212.log"
+    }
+  },
+  "default_can": 1,
+  "main_hex_matches": "CAN1",
+  "flashed": false,
+  "physical_motion": false,
+  "backup": "backups/camera_right_down_before_20261212_215909",
+  "tests_passed": [
+    "test_camera_axis_routing_c.py",
+    "test_coord_calibration_c.py",
+    "test_actual_c.py",
+    "test_route_c.py",
+    "test_case_actions_c.py",
+    "test_action_calibration_panel.py",
+    "test_observe35_panel.py (7 cases)",
+    "test_case_action_panel.py",
+    "test_live_mechanism_panel.py"
+  ],
+  "pair_simulation": {
+    "input_zip": "agv_vision_pro-main (1) (1).zip",
+    "stages": 8,
+    "completed_each_stage": 3,
+    "received43": 24,
+    "mcu_errors": 0,
+    "stack_mask": 7,
+    "record": "VISION_RIGHT_DOWN_PAIR_20261212.json",
+    "limitations": "Synthetic image measurements and simplified feedback; no actual-camera servo convergence, real serial, inter-station navigation or hardware verification."
+  },
+  "preserved": "Other calibrated targets, mechanical parameters, gains/signs/PIDs, global localization and routes, screen source.",
+  "superseded_by": "BUILD_LIMITS_WHEELS_20261212.json"
+}

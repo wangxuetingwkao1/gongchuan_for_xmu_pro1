@@ -4,6 +4,7 @@ import time
 from PyQt5 import QtWidgets as W
 from numeric_inputs import unlimit_numeric_input
 from action_tuning_data import CASE_HELP, case_parameter_groups
+from case_action_test_panel import CaseActionTestPanel
 
 
 def case_parameters(kind, step):
@@ -69,10 +70,12 @@ class CaseServoPanel(W.QWidget):
         self.title.setStyleSheet('font-size:16px;font-weight:bold')
         layout.addWidget(self.title)
         note = W.QLabel('点Case只查看，不执行动作。参数改后需“应用并回读”；已下发的机构目标不会因编辑参数自动重发。全参数页仍保留。')
-        note.setToolTip('已下发目标要在停止/复位后重新试动作。当前固件不支持按Case单步暂停，不把点击行当成暂停。')
+        note.setToolTip('点左侧行只查看；执行动作请使用下方独立单Case按钮。正式自动流程不在这里改步号。')
         note.setWordWrap(True)
         self.title.setToolTip(note.text()+"\n"+note.toolTip())
         layout.addWidget(note)
+        self.case_test = CaseActionTestPanel(workspace)
+        layout.addWidget(self.case_test)
         self.area = workspace.area()
         layout.addWidget(self.area, 1)
         test = W.QGroupBox('直接单测舵机绝对角（复用已有点动保护）')
@@ -108,6 +111,7 @@ class CaseServoPanel(W.QWidget):
         if self.workspace.follow.isChecked() and values.get('eye_active'):
             station = int(values.get('eye_station', station))
         self.display_station = 4 if kind == 2 and station == 4 else 2
+        self.case_test.render(kind, step, self.display_station)
         groups = case_parameter_groups(kind, step, self.display_station)
         self.shown_names = [name for _, names in groups for name in names]
         self.workspace.fill_groups(self.area, groups, show_all=True)

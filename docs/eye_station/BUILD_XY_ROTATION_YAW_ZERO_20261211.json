@@ -1,0 +1,40 @@
+{
+  "change": "field_rot_deg45只转换XY，不叠加yaw；源坐标backend与field_pose分离；初始源航向0保持0。",
+  "validation": [
+    "actual loc C: Action/G431 zero yaw with 45deg XY installation, XY alignment, held pose no repeated rotation",
+    "actual station C",
+    "actual route C",
+    "Keil 0 errors 0 warnings"
+  ],
+  "flashed": false,
+  "files": {
+    "USER/loc_source.c": {
+      "size": 4764,
+      "sha256": "e3415327075c3fd011567c2ecdfeeda0557783ec2c874c688de534667b353a40"
+    },
+    "USER/loc_source.h": {
+      "size": 774,
+      "sha256": "8f07303caca6dc7b38b244f432ed3029970009ff82eaa30911c9378ab37d786b"
+    },
+    "USER/eye_debug_table.inc": {
+      "size": 26030,
+      "sha256": "2d8f8b876436de18732f6cca9f72696ea8d0b7b257105334983b63814047d9d7"
+    },
+    "pid_tuner/action_tuning_data.py": {
+      "size": 43338,
+      "sha256": "f774ea44db1bdfa61dad186efce02c8916e7a29dfd70f3c898e4779ea4416110"
+    },
+    "tests/eye_station/test_loc_c.py": {
+      "size": 6327,
+      "sha256": "18280929a9057581b3030c7a0b583191d4ecc47e4f83d259c012118ec7b1161d"
+    },
+    "OBJ/F407Practice.hex": {
+      "size": 634827,
+      "sha256": "46d2f60333496e56cc5a049cfc6ca67b635b776b961b91a9c9054a96760cc953"
+    },
+    "USER/build_xy_rotation_yaw_zero_20261211.log": {
+      "size": 491,
+      "sha256": "59b7b738d92b64aebcb24bb165d7c6f6c9f56b32adbbbd16fa9cd4c1153cac64"
+    }
+  }
+}

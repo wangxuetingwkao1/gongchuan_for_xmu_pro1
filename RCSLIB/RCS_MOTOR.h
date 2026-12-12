@@ -134,6 +134,10 @@ void RM_Motor_Data_Filter1(RCS_CAN2B_DATA_FM_RX rx_message);
 void RM_Motor_Data_Filter2(RCS_CAN2B_DATA_FM_RX rx_message);
 
 
+/* CAN2 RM feedback diagnostics, indexed by ESC ID 1..8. */
+extern volatile int16_t rm2_feedback_current[9];
+extern volatile uint8_t rm2_feedback_aux[9];
+extern volatile uint32_t rm2_rx_us[9], rm2_rx_count[9];
 #endif
 
 

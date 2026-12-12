@@ -421,6 +421,11 @@
           <GroupName>Business/Functions</GroupName>
           <Files>
             <File>
+              <FileName>eye_case_test.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\eye_case_test.c</FilePath>
+            </File>
+            <File>
               <FileName>mech_calibration.c</FileName>
               <FileType>1</FileType>
               <FilePath>.\mech_calibration.c</FilePath>
@@ -434,6 +439,11 @@
               <FileName>loc_source.c</FileName>
               <FileType>1</FileType>
               <FilePath>.\loc_source.c</FilePath>
+            </File>
+            <File>
+              <FileName>motor_bus.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>motor_bus.h</FilePath>
             </File>
             <File>
               <FileName>arm_motor.c</FileName>

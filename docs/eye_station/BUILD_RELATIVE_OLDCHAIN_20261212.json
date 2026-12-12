@@ -1,0 +1,73 @@
+{
+  "date": "2026-12-12",
+  "project": "C:\\Users\\16844\\Desktop\\agv_stm32_eye_hand_stations_20261209",
+  "known_good_reference": "C:/Users/16844/Desktop/agv_stm32_v1.0_0x42grab (read only)",
+  "files": {
+    "CAN1": {
+      "path": "OBJ\\F407Practice_CAN1.hex",
+      "sha256": "2317667b757b6c9630069e83e306ba519adbdc072202e07a2a27096f1b50807f",
+      "errors": 0,
+      "warnings": 0,
+      "log": "USER\\build_relative_oldchain_can1_20261212.log"
+    },
+    "CAN2": {
+      "path": "OBJ\\F407Practice_CAN2.hex",
+      "sha256": "7edd4ec4da8b329256e9621ee0f27500653087272ea37f89b381cb6b2b624f2c",
+      "errors": 0,
+      "warnings": 0,
+      "log": "USER\\build_relative_oldchain_can2_20261212.log"
+    }
+  },
+  "default_can": 1,
+  "base_rel_axes_version": 3,
+  "flashed": false,
+  "physical_motion": false,
+  "fix": "Invert Loc field_rot_deg plus zero/anchor vector rotation, then reuse the known-good native GPS yaw/direction signs and BaseMove_P2P motor convention; EyeStation base-return shares conversion. Public pose/calibration unchanged.",
+  "wheel_ids_LF_RF_RR_LR": [
+    3,
+    4,
+    1,
+    2
+  ],
+  "source_sha256": {
+    "USER/loc_source.c": "c45c662e6470b31f1bc9426b1c66cb9c6c1b7385c0aba380f3efce1bfdfd11f8",
+    "USER/loc_source.h": "9e66208f16540cfcd9413edaf3758278108bf64022c6a7aa562a50b264e5a09e",
+    "USER/action_localization.c": "b5a57c09386c0bd3a82d7a8d8e818bb9536982af95b0e484bceece944c404ff7",
+    "USER/action_localization.h": "35557b88b53da392860a716f0e42447f1c8eee8c934d94f0ca6870ea9d49e367",
+    "USER/eye_station.c": "8f39cbbe22139f377ba7332be16a6d5bcf33e26bd03987aff80c6bab4be7b456",
+    "USER/agv_mission.c": "ce4991b4a200a80229468d09f00993c36091bec903ea8f14bc546520ba979e9c",
+    "USER/eye_debug_table.inc": "839a981081932cc0ce3e23d389911695b598e16bea9e9d53db388dccb816be9d",
+    "pid_tuner/agv_setup_panel.py": "570a73eb4855076d04e0b9eb02b6a2c1056f57b598003839ae82f295b85da090",
+    "RCSLIB/RCS_BaseMove.c": "e143057e67999c18306e7a9f3c18ce957f223154e8b7294ec4d313eb88ce9b3a"
+  },
+  "comparison": {
+    "same": [
+      "Wheel_Init geometry",
+      "wheel speed equation",
+      "wheel radius/ratio",
+      "RM2006 speed PID factory",
+      "PID_Normal_Ctrl",
+      "MotorNode_Init_C610 and Add",
+      "GPS getters and mounting macros",
+      "AgvAction_ApplyBasePid"
+    ],
+    "key_difference": "New Loc rotation/zero frame not fully paired with new v2 relative axis mapping"
+  },
+  "tests_passed": [
+    "test_relative_legacy_chain_c.py:72 exact original-controller body-output oracle comparisons through real Loc_Update, repeated+Y10/-X5",
+    "test_loc_c.py",
+    "test_relative_panel.py:rejectv2, acceptv3",
+    "test_relative_dispatch_c.py",
+    "test_actual_c.py",
+    "test_signed_station_c.py",
+    "test_grab_blockers_c.py",
+    "test_route_c.py (scheduler only)",
+    "test_can2_base_c.py:bothCAN",
+    "test_arm_limits_c.py",
+    "test_action_calibration_panel.py"
+  ],
+  "limitations": "No hardware validation/flash. The earlier idealized position-injection test omitted Loc_Update and has been superseded. Body-output equality is before geometry filtering; real wheel behavior and image convergence still require vehicle testing. Old route physical migration not included.",
+  "report": "RELATIVE_OLDCHAIN_COMPARISON_20261212.md",
+  "backup": "backups/legacy_chain_restore_before_20261212",
+  "superseded_by": "BUILD_WHEEL1234_20261212.json"
+}

@@ -1,0 +1,73 @@
+{
+  "date": "2026-12-13",
+  "version": 5,
+  "project": "C:\\Users\\16844\\Desktop\\agv_stm32_eye_hand_stations_20261209",
+  "evidence": {
+    "screenshot_target": [
+      5,
+      0,
+      0
+    ],
+    "screenshot_after_stop": [
+      -91.2,
+      37.6,
+      -0.4
+    ],
+    "user_motion": "right-forward",
+    "old_v4_test": "FAILED explicit physical-axis test: expected body right0, got30.950mm/s in first signed pure-X case"
+  },
+  "cause": "Old relative path undid Loc installation transform and applied old negative signs before directly calling right/front wheel interface, mixing coordinate contracts. Equality to old controller was an invalid physical correctness oracle.",
+  "new_contract": "public field X=back/Y=right, yaw CCW; rotate by negative published yaw, map to wheel body(right,-back), use BackRight adapter for old geometry filter; do not undo installation rotation twice.",
+  "kept": {
+    "wheel_ids_lf_rf_rr_lr": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "action_sensor_offset_mm": [
+      0,
+      0
+    ],
+    "old_route_compatibility_entry": "unchanged",
+    "mechanism_pid_and_steps": "unchanged; only shared BaseAt base return conversion corrected"
+  },
+  "telemetry": {
+    "8372": "base_body_right",
+    "8373": "base_body_front",
+    "8374": "base_body_turn",
+    "panel_and_csv": "raw Action, latched target, body output, four actual wheel target RPM"
+  },
+  "tests_passed": [
+    "actual Loc+controller+wheel mixer 96 physical direction cases and six sequential +X5/+Y10 simulated commands",
+    "screenshot recovery direction in declared physical model",
+    "relative dispatcher and target locking",
+    "four-station actual C and signed motor scale paths",
+    "grab blockers and actual ext/lift gate",
+    "CAN1/CAN2 node IDs and command ownership",
+    "panel rejects firmware versions1 and4, accepts5; syntax"
+  ],
+  "builds": {
+    "CAN1": "0 errors / 0 warnings",
+    "CAN2": "0 errors / 0 warnings"
+  },
+  "sha256_hex": {
+    "F407Practice.hex": "2f97a4d7f8200c418f574cc81db41caa6624c2fbe903c7505d5beb695935a004",
+    "F407Practice_CAN1.hex": "2f97a4d7f8200c418f574cc81db41caa6624c2fbe903c7505d5beb695935a004",
+    "F407Practice_CAN2.hex": "4e27d810128066295cccb7cd96063a1aa9a431cc9fe278658d30db06605815e6"
+  },
+  "sources": {
+    "USER/action_localization.c": "4767ef8b17f4f7a087d6c7b6e48546cd7a6108b36b2ced1be997b34feb9bf6a4",
+    "USER/eye_station.c": "b99b6bccbf7d71f585bb993b2c89a13b0c9706fd9720905b2b8fa2e080fba1fc",
+    "USER/agv_mission.c": "c5159093b6e10ad1ebccc6e9b7b6de82b321efcdd3244bf6b29aae738e019e44",
+    "RCSLIB/RCS_BaseMove.c": "09686b9720a2194b798da6cdb006a7b4b75473a68b3a87dad9c922b2db196db6",
+    "RCSLIB/RCS_BaseMove.h": "283007addc91a9ae3a839bbc77d75313ee6a202c64ab294e2f08c45c814b77be",
+    "USER/eye_debug_table.inc": "a838784deba40ab2e3f7eeb5f1c986de6063d7c3e5211ab0278bf488c1ee2da4",
+    "pid_tuner/action_tuner.py": "815045f459b51f4c149eae43d47c4aad619ab73946853519ad1d6d727bcd3a51",
+    "pid_tuner/agv_setup_panel.py": "d0f34bd244376c6062729d232b592e2ca4134809aefff0707232d9962903f61f",
+    "pid_tuner/mission_panel.py": "491cd2eea4bfce5fddefe08b69103f6bc7f0c5ccb4469100b9934daec79070ff"
+  },
+  "flashed": false,
+  "hardware_verified": false,
+  "limitation": "Simulation assumes documented wheel right/front geometry and user-confirmed public localization axes; it is not a measured lateral hardware calibration. Old v4 output-equivalence check retired to backups/relative_v4_rejected_20261212."
+}

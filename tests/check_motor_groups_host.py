@@ -55,8 +55,8 @@ int main(void){
 }
 '''
 names = ['Reset_RMESC_OutputCurrent','Update_RMESC_OutputCurrent','Excute_RMESC_OutputCurrent','MotorList_Excute']
-assert b'MotorList_Excute_RM_Group(CAN_GROUP_1, 1U)' in (D/'RCSLIB/RCS_BaseMove.c').read_bytes()
-assert 'MotorList_Excute_RM_Group(CAN_GROUP_1, 5U)' in (D/'USER/mechanism_control.c').read_text(encoding='utf-8')
+assert b'MotorList_Excute_RM_Group(MOTOR_BUS_GROUP, 1U)' in (D/'RCSLIB/RCS_BaseMove.c').read_bytes()
+assert 'MotorList_Excute_RM_Group(MOTOR_BUS_GROUP, 5U)' in (D/'USER/mechanism_control.c').read_text(encoding='utf-8')
 assert 'Motor_Send_ADD(' not in (D/'USER/UpctrlTask.c').read_text(encoding='utf-8')
 group_checks = ''
 if 'void MotorList_Excute_RM_Group(' in source:

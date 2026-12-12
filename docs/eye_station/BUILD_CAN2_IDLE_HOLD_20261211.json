@@ -1,0 +1,94 @@
+{
+  "change": "启用七电机全部CAN2；CAN2反馈计数/电流/新鲜度与分组发送；无命令的周期补底盘零速闭环。",
+  "validation": [
+    "actual CAN2 parser/node binding/base idle tests",
+    "actual motor group frame isolation",
+    "actual arm startup and calibration C tests",
+    "actual station and route C tests",
+    "actual Qt calibration and USB/BT live values",
+    "Keil 0 errors 0 warnings"
+  ],
+  "flashed": false,
+  "files": {
+    "USER/arm_motor.c": {
+      "size": 6898,
+      "sha256": "59d1d31e7a53febcdb0adc6f3231e3efeaa301ac180de3e3add90e2331419ce0"
+    },
+    "USER/arm_motor.h": {
+      "size": 933,
+      "sha256": "85a9c9d93a076235fb784bf91d0b1ca3d7a8874518b17cd0ddb872400770508e"
+    },
+    "USER/mechanism_control.c": {
+      "size": 26674,
+      "sha256": "c8a5c403b8066afed13ad650f811b390144cc8fcd1d73cf5f18301f1fc4a7804"
+    },
+    "USER/mech_calibration.c": {
+      "size": 14217,
+      "sha256": "bc5b4a84110c8b59f2b85b5fdaa5047b3dbf7718dc6e15ec979965afc5168a01"
+    },
+    "USER/mech_calibration.h": {
+      "size": 1619,
+      "sha256": "315f40be6d6b8df32c056941cf08fb3be0b0bb445c11a9f230a1b91a0e6383e6"
+    },
+    "USER/dbg_link.c": {
+      "size": 88180,
+      "sha256": "4f0abae536881dbdf88be3393f5ce1e974213d7cc5db1b38f4f46865544d40f5"
+    },
+    "USER/eye_debug_table.inc": {
+      "size": 26339,
+      "sha256": "73ba54857396c6a26805859e1dc4935516233dcd8d85ad8e7eda54bc5de0be57"
+    },
+    "USER/UpctrlTask.c": {
+      "size": 7477,
+      "sha256": "016781e990023ad3696470ac9d1f2ec815df08a9669766b98a5c405fae7b0282"
+    },
+    "USER/Ch_Ctrl.c": {
+      "size": 13106,
+      "sha256": "a76e322fdba9089571b4871c8d61459506320c535724a16d647785f412e5fd79"
+    },
+    "USER/Tester.c": {
+      "size": 8971,
+      "sha256": "863bcadfb678b9fb5c7414915eadc4c35109ff5e8e7f156a62ef2c1d662277a6"
+    },
+    "RCSLIB/RCS_BaseMove.c": {
+      "size": 8302,
+      "sha256": "51cefc5b1b9a1721edbb6ee328c09f3ec11b8aa0f3afbd8bea169190a19085d7"
+    },
+    "RCSLIB/RCS_BaseMove.h": {
+      "size": 1654,
+      "sha256": "d307c3fa11f1e76c2bed26e167a1150ebbb4113bef2b464c8730cacecee9d2db"
+    },
+    "RCSLIB/RCS_MOTOR.c": {
+      "size": 29420,
+      "sha256": "b3b846a19ef095e90337960347b15117f857733dc4a13ee1827272ad841f3861"
+    },
+    "RCSLIB/RCS_MOTOR.h": {
+      "size": 7236,
+      "sha256": "d82e0f5cf44ef01c518fc9daea0d02a212735d5c4bc9b85f7a975b2ae6a06819"
+    },
+    "RCSLIB/RCS_CAN.c": {
+      "size": 11335,
+      "sha256": "ccf52136b6f9f17cc43cbfac958dfeef35f969c8c1f321ca963dd55324b1dcd8"
+    },
+    "pid_tuner/action_tuner.py": {
+      "size": 69047,
+      "sha256": "62e72da8a883ca5c94607049a5b963470eedc77c149a29400791ff4b8b8ad45d"
+    },
+    "pid_tuner/action_tuning_data.py": {
+      "size": 43460,
+      "sha256": "ca9caeddf51f8441a21c22376a9ac03d1c06a2cad7234b1c6daf84c79f40587a"
+    },
+    "tests/eye_station/test_can2_base_c.py": {
+      "size": 5209,
+      "sha256": "0623d88b9cb18659ad2305d4ae5940727ecb688ac694626524808199306c79eb"
+    },
+    "OBJ/F407Practice.hex": {
+      "size": 636026,
+      "sha256": "a676d0b3cf8c1936afd340ab75d0e0c8730e4892a34cc32f83ef66dbee13c9d4"
+    },
+    "USER/build_can2_idle_hold_20261211.log": {
+      "size": 1888,
+      "sha256": "6ffd7383b1a59be340169bbed99c6b9fb2843b87f06aec963c244b5bd99fe7c1"
+    }
+  }
+}

@@ -22,6 +22,7 @@ import pyqtgraph as pg
 import serial
 from serial.tools import list_ports
 from ble_transport import BleSerial, scan_devices, device_address
+from session_recorder import SessionRecorder
 
 try:
     import pid_analysis as PA            # 旧工具的分析层(阶跃指标/推荐)
@@ -55,9 +56,11 @@ class Link(QtCore.QThread):
     got_line   = QtCore.pyqtSignal(str)
     failed     = QtCore.pyqtSignal(str)
 
-    def __init__(self, ser, nchan=1):
+    def __init__(self, ser, nchan=1, record=None):
         super().__init__()
         self.ser = ser
+        self.record = record or (lambda *args, **kwargs: None)
+        self.record_id = id(self)
         self.nchan = nchan
         self.buf = b''
         self.run_flag = True
@@ -83,6 +86,7 @@ class Link(QtCore.QThread):
     def set_nchan(self, n):
         with self.lock:
             self.nchan = int(n)
+        self.record('wire_channel_count',link_id=self.record_id,nchan=self.nchan)
 
     def send(self, s):
         # GUI只入队；驱动write即使等待100ms也只占工作线程。
@@ -105,6 +109,8 @@ class Link(QtCore.QThread):
         if payload is None: return
         try:
             written = self.ser.write(payload)
+            if written:
+                self.record('tx_wire',link_id=self.record_id,data=payload[:written],command=payload.decode('ascii',errors='replace').rstrip())
             if written != len(payload):
                 raise IOError('仅写入%d/%d字节' % (written or 0, len(payload)))
         except Exception as error:
@@ -133,6 +139,7 @@ class Link(QtCore.QThread):
 
     def consume(self, data):
         """按完整包拆分文字回复和浮点帧；串口任意分包都不会把两者粘在一起。"""
+        self.record('raw_rx',link_id=self.record_id,nchan=self.nchan,data=bytes(data))
         self.rx_preview = (self.rx_preview + data)[-96:]
         self.buf += data
         prefixes = (b'#', b'V ', b'OK', b'ERR', b'ACK', b'BEGIN Q ', b'BEGIN N ', b'NP ', b'NF ', b'ND ', b'NS ', b'DL ', b'DT ', b'VF ', b'DBGLINK', b'PID', b'DS ', b'EV ', b'PA ', b'US4 ', b'US4S ')
@@ -383,6 +390,9 @@ class Main(QtWidgets.QMainWindow):
     ble_scanned = QtCore.pyqtSignal(int, object)
     def __init__(self):
         super().__init__()
+        self.recorder = SessionRecorder()
+        self._record_catalog_key = None
+        self._record_snapshot_at = 0
         self.setWindowTitle("AGV 调试上位机 · BLE / USB 2026-11-06")
         self.resize(1280, 820)
         self.link = None; self.ser = None
@@ -556,6 +566,89 @@ class Main(QtWidgets.QMainWindow):
         self.tabs.currentChanged.connect(lambda _: self.update_live_labels())
 
         self.plot_timer = QtCore.QTimer(); self.plot_timer.timeout.connect(self.redraw); self.plot_timer.start(33)
+        self.record_label = QtWidgets.QLabel('全量记录：'+self.recorder.directory.name)
+        self.record_label.setToolTip(str(self.recorder.directory))
+        self.record_label.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
+        self.statusBar().addPermanentWidget(self.record_label,1)
+        self.record_timer = QtCore.QTimer(self)
+        self.record_timer.timeout.connect(self.record_snapshot)
+        self.record_timer.start(1000)
+        QtWidgets.QApplication.instance().installEventFilter(self)
+        for widget in self.findChildren(QtWidgets.QWidget): self.bind_record_widget(widget)
+
+
+    def record_event(self, kind, **fields):
+        recorder=getattr(self,'recorder',None)
+        if recorder:recorder.record(kind,**fields)
+
+    def record_snapshot(self, force=False):
+        recorder=getattr(self,'recorder',None)
+        if not recorder:return
+        if recorder.error:
+            self.record_label.setText('全量记录失败：'+recorder.error)
+            self.record_label.setStyleSheet('color:#c30')
+            return
+        now=time.monotonic()
+        self.record_label.setText('全量记录：%s ｜ 已写%d条（悬停看路径）' % (recorder.directory.name,recorder.written))
+        if not force and now-self._record_snapshot_at<5:return
+        self._record_snapshot_at=now
+        table={str(i):dict(item)for i,item in self.table.items()}
+        key=(getattr(self,'handshake_generation',0),tuple((i,item.get('name'))for i,item in self.table.items()))
+        if key!=self._record_catalog_key:
+            self.record_event('catalog',parameters=table,source_defaults=getattr(self,'code',{}))
+            self._record_catalog_key=key
+        values={}
+        for item in self.table.values():
+            name=item['name'];stamp=self.value_times.get(name)
+            values[name]={'value':self.mission_values.get(name),
+                          'age_ms':None if stamp is None else (now-stamp)*1000,
+                          'received':stamp is not None}
+        for name,value in self.mission_values.items():
+            if name not in values:
+                stamp=self.value_times.get(name)
+                values[name]={'value':value,'age_ms':None if stamp is None else (now-stamp)*1000,'received':stamp is not None}
+        controls=[]
+        for edit in self.findChildren(QtWidgets.QLineEdit):
+            if edit.isVisible():
+                controls.append({'class':'QLineEdit','context':self.record_context(edit),'text':edit.text()})
+        for box in self.findChildren(QtWidgets.QComboBox):
+            if box.isVisible():controls.append({'class':'QComboBox','context':self.record_context(box),'text':box.currentText()})
+        for box in self.findChildren(QtWidgets.QCheckBox):
+            if box.isVisible():controls.append({'class':'QCheckBox','text':box.text(),'checked':box.isChecked()})
+        self.record_event('snapshot',connected=bool(self.link and self.ser),parameters_loaded=self.parameters_loaded,
+                          subscription=list(self.sel),values=values,controls=controls)
+
+    def record_context(self, widget):
+        result={'class':type(widget).__name__,'object':widget.objectName()}
+        parent=widget
+        for _ in range(7):
+            item=getattr(parent,'item',None)
+            if isinstance(item,dict) and 'name' in item:
+                result.update(id=item.get('id'),name=item['name']);break
+            parent=parent.parentWidget()
+            if parent is None:break
+        if hasattr(self,'tabs'):result['page']=self.tabs.tabText(self.tabs.currentIndex())
+        return result
+
+    def bind_record_widget(self, widget):
+        if widget.property('_full_record_bound'):return
+        widget.setProperty('_full_record_bound',True)
+        if isinstance(widget,QtWidgets.QLineEdit):
+            widget.textEdited.connect(lambda text,w=widget:self.record_event('ui_edit',context=self.record_context(w),text=text))
+        elif isinstance(widget,QtWidgets.QAbstractSpinBox) and hasattr(widget,'valueChanged'):
+            widget.valueChanged.connect(lambda value,w=widget:self.record_event('ui_edit',context=self.record_context(w),value=value))
+        elif isinstance(widget,QtWidgets.QComboBox):
+            widget.activated.connect(lambda index,w=widget:self.record_event('ui_action',context=self.record_context(w),text=w.currentText(),index=index))
+        elif isinstance(widget,QtWidgets.QAbstractButton):
+            widget.clicked.connect(lambda checked=False,w=widget:self.record_event('ui_action',context=self.record_context(w),text=w.text(),checked=checked))
+        elif isinstance(widget,QtWidgets.QTabBar):
+            widget.currentChanged.connect(lambda index,w=widget:self.record_event('ui_action',context=self.record_context(w),page=w.tabText(index),index=index))
+
+    def eventFilter(self, obj, event):
+        if isinstance(obj,QtWidgets.QWidget) and obj.window() is self:
+            if event.type() in (QtCore.QEvent.Show,QtCore.QEvent.FocusIn):
+                self.bind_record_widget(obj)
+        return super().eventFilter(obj,event)
 
     # ---------- 界面 ----------
     def build_over(self):
@@ -970,7 +1063,8 @@ class Main(QtWidgets.QMainWindow):
         self.setup_panel.complete_snapshot = False
         self.observe_panel.start_session()
         self.screen_uart4_panel.start_session()
-        self.link = Link(self.ser, 12)  # 当前固件上电默认12路，避免把半帧当成文字。
+        self.record_event('connection',port=port,baud=baud,transport=self.cmb_transport.currentText(),generation=generation)
+        self.link = Link(self.ser, 12, record=self.record_event)  # 当前固件上电默认12路，避免把半帧当成文字。
         current_link = self.link
         self.link.got_frames.connect(lambda frame, link=current_link: self.on_frames(frame) if self.link is link else None)
         self.link.got_line.connect(lambda line, link=current_link: self.on_line(line) if self.link is link else None)
@@ -1012,6 +1106,7 @@ class Main(QtWidgets.QMainWindow):
         self.heartbeat()
 
     def send(self, s):
+        self.record_event('command_requested',command=s)
         setup = getattr(self, 'setup_panel', None)
         if setup and setup.operation_busy and not setup.sending:
             if s.strip() == 'H':
@@ -1149,7 +1244,7 @@ class Main(QtWidgets.QMainWindow):
         self.poll_visible_count = len(visible)
         extra = {'obj_cam.x', 'obj_cam.y', 'ring_off.x', 'ring_off.y', 'ring_yaw',
                  'mis_batch', 'mis_allowed', 'act_done_count', 'act_tx43_count', 'mis_tx39_count',
-                 'base_rel_state', 'base_rel_active', 'base_rel_target_x', 'base_rel_target_y', 'base_rel_target_yaw', 'mis_skip_vision'}
+                 'base_rel_state', 'base_rel_axes_version', 'base_rel_block', 'base_rel_active', 'cal_enabled', 'loc_valid', 'loc_zeroed', 'loc_age_ms', 'motor_can_bus', 'base_rx_1', 'base_rx_2', 'base_rx_3', 'base_rx_4', 'base_rel_target_x', 'base_rel_target_y', 'base_rel_target_yaw', 'mis_skip_vision'}
         # 超出R/B通道上限的必需字段也轮询，不能因列表截断永久不刷新。
         extra.update(getattr(self, 'telemetry_names', ()))
         candidates = set(visible) | {i for i, it in self.table.items() if it['name'] in extra}
@@ -1194,13 +1289,20 @@ class Main(QtWidgets.QMainWindow):
                 health = '已断联，以下为最后值'
             elif age > 1:
                 health = '面板回传中断 %.1fs，以下为最后值' % age
-            elif d.get('mis_loc_age_ms', 1000) > 500:
-                health = '全场定位已过期，GPS帧龄 %.0fms' % d.get('mis_loc_age_ms', 1000)
+            elif d.get('loc_age_ms', d.get('mis_loc_age_ms', 1000)) > 500:
+                health = '定位帧已过期，帧龄 %.0fms' % d.get('loc_age_ms', d.get('mis_loc_age_ms', 1000))
+            elif d.get('loc_zeroed') == 0:
+                health = '未建立定位起点（loc_zeroed=0），相对移动/跑点未放行'
+            elif d.get('loc_valid') == 0:
+                health = '定位未放行（loc_valid=0）；有坐标不代表可用于运动'
+            elif d.get('loc_valid') == 1 and d.get('loc_zeroed') == 1:
+                health = '定位有效，帧龄 %.0fms' % d.get('loc_age_ms', d.get('mis_loc_age_ms', 0))
             else:
-                health = '定位新鲜，GPS帧龄 %.0fms' % d.get('mis_loc_age_ms', 0)
+                health = '已收到坐标，定位有效性/起点状态尚未读到'
             self.live_pose.setText('全场定位（车体中心）：X = %+.1f mm    Y = %+.1f mm    yaw = %+.1f°  |  %s' %
                                    (d['loc_x'], d['loc_y'], d['loc_yaw'], health))
-        fresh = have_pose and self.link and age <= 1 and d.get('mis_loc_age_ms', 1000) <= 500
+        fresh = (have_pose and self.link and age <= 1 and d.get('loc_valid') == 1 and
+                 d.get('loc_zeroed') == 1 and d.get('loc_age_ms', d.get('mis_loc_age_ms', 1000)) <= 500)
         self.live_pose.setStyleSheet('font-size:20px; font-weight:bold; color:' + ('#067' if fresh else '#b06000'))
         number = lambda n: '--' if n not in d else str(int(d[n]))
         code = '--' if 'mis_rx_code' not in d else '0x%02X' % int(d['mis_rx_code'])
@@ -1227,6 +1329,9 @@ class Main(QtWidgets.QMainWindow):
 
     # ---------- 数据 ----------
     def on_frames(self, fr):
+        self.record_event('telemetry',ids=list(self.sel),names=[self.id2name.get(i) for i in self.sel],values=list(fr),
+                          mapping_valid=bool(self.parameters_loaded and not getattr(self,'awaiting_r',False) and len(fr)==len(self.sel)),
+                          accepted=bool(fr and self.parameters_loaded and not getattr(self,'awaiting_r',False) and len(fr)==len(self.sel) and all(math.isfinite(v) for v in fr)))
         if not fr:
             return
         # 帧计数与参数映射分开；开机默认12路也是完整帧，不能显示为0帧。
@@ -1322,6 +1427,7 @@ class Main(QtWidgets.QMainWindow):
                 self._drawn_plot_versions[k] = version
 
     def on_line(self, s):
+        self.record_event('rx_line',line=s)
         ss = s.strip()
         if ss.startswith(('SERIAL TX ERROR:', 'SERIAL RX ERROR:')):
             self.log(ss); self.lbl.setText('通信异常；任务继续，请重连核对')
@@ -2073,9 +2179,13 @@ class Main(QtWidgets.QMainWindow):
             if self.ble_mode() and self.ser is not None: self.ser.close()
             self.link.wait(500)
             if self.ser is not None: self.ser.close()
+        if hasattr(self,'record_timer'): self.record_timer.stop()
+        self.record_snapshot(force=True)
+        if hasattr(self,'recorder'): self.recorder.close()
         event.accept()
 
     def log(self, s):
+        self.record_event('ui_log',text=str(s))
         self.log_lines.append(s)
         if len(self.log_lines) > 400: self.log_lines = self.log_lines[-300:]
         self.logbox.appendPlainText(s)

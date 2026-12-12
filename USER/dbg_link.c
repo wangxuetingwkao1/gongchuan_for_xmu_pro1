@@ -1,4 +1,4 @@
-/* ============================================================================
+﻿/* ============================================================================
  * dbg_link.c  —  通用调试链路 (实现)
  * 详见 dbg_link.h。表是 const, 值通过 ptr 写到可变的全局变量 -> 运行期可改。
  * ========================================================================== */
@@ -6,10 +6,12 @@
 #include "mech_calibration.h"
 #include "route_exec.h"
 #include "eye_station.h"
+#include "eye_case_test.h"
 #include "eye_link.h"
 #include "arm_motor.h"
 #include "loc_source.h"
 #include "G431_GPS.h"
+#include "GPS_Action.h"
 #include "agv_mission.h"
 #include "agv_actions.h"
 #include "agv_observe.h"
@@ -186,13 +188,13 @@ const DbgItem g_dbg_tab[] =
  U8RO(2393,"route_snapshot_version",route_snapshot_version,"",'S',"整套路线快照N协议版本"),
  F32RW(2394,"field_edge_tolerance_mm",field_edge_tolerance_mm,0,10,"mm",'S',"仅外边界测量容差；禁区仍保留20mm余量"),
  U8RO(2395,"route_config_estimated",route_config_estimated,"",'S',"1默认路线含估算值，仍需现场核对"),
- F32RW(2380,"base_rel_dx",base_rel_dx,-5000,5000,"mm",'S',"底盘单测：场地X相对位移，向上正"),
- F32RW(2381,"base_rel_dy",base_rel_dy,-5000,5000,"mm",'S',"底盘单测：场地Y相对位移，向左正"),
+ F32RW(2380,"base_rel_dx",base_rel_dx,-5000,5000,"mm",'S',"底盘单测：场地X相对位移；零航向向车后正"),
+ F32RW(2381,"base_rel_dy",base_rel_dy,-5000,5000,"mm",'S',"底盘单测：场地Y相对位移；零航向向车右正"),
  F32RW(2382,"base_rel_dyaw",base_rel_dyaw,-180,180,"deg",'S',"底盘单测：相对转角，沿定位yaw正方向"),
  F32RW(2383,"base_rel_speed",base_rel_speed,0.1f,3.402823466e38f,"mm/s",'S',"底盘单测平移限速，默认50"),
  F32RW(2384,"base_rel_turn_speed",base_rel_turn_speed,0.01f,1.5f,"rad/s",'S',"底盘单测转向限速，默认0.4"),
  F32RW(2385,"base_rel_timeout_s",base_rel_timeout_s,1,120,"s",'S',"底盘单测超时自动停车，默认20秒"),
- U8RW(2386,"base_rel_unmapped",base_rel_unmapped,0,1,"",'S',"1允许未完成地图空地单测，限200mm/90度/50mm每秒"),
+ U8RW(2386,"base_rel_unmapped",base_rel_unmapped,0,1,"",'S',"1允许地图未完成时相对移动，无额外位移速度上限"),
  U8RW(2387,"base_rel_cmd",base_rel_cmd,0,2,"",'S',"1锁定当前位姿加增量启动，2取消本单测；自动清0"),
  U8RO(2388,"base_rel_state",base_rel_state,"",'S',"0待命1运行2完成3取消4任务占用5定位过期6地图7参数8超时9停止"),
  U8RO(2389,"base_rel_active",base_rel_active,"",'S',"相对移动单测正在占用底盘"),
@@ -210,7 +212,7 @@ const DbgItem g_dbg_tab[] =
  F32RO(2371,"lift.can_current",s_lift_can_cur,"指令值",'M',"升降CAN组帧电流指令，非电调实测"),
  U8RW(2250,"field_reverse_x",field_reverse_x,0,1,"",'S',"反转X显示与运动；改后旧采点全部失效"),
  U8RW(2251,"field_reverse_y",field_reverse_y,0,1,"",'S',"反转Y显示与运动；改后旧采点全部失效"),
- U8RW(2200,"test_send_resp",test_send_resp,0,6,"",'S',"1发39，3发43，4启动全流程并发45，5发真实25，6重发24；自动清0"),
+ U8RW(2200,"test_send_resp",test_send_resp,0,6,"",'S',"1发39，3发43，4启动全流程并发45，5已停用25，6重发24；自动清0"),
  U32RO(2201,"manual_tx39_count",manual_tx39_count,"",'S',"手动39次数"),
  U32RO(2202,"manual_tx43_count",manual_tx43_count,"",'S',"手动43次数"),
  U8RW(2203,"nav_edit_kind",nav_edit_kind,0,0,"",'S',"仅0目标，旧转向点已取消"),
@@ -264,8 +266,8 @@ const DbgItem g_dbg_tab[] =
  F32RW(2665,"stack_place_gim",stack_place_gim,0,270,"deg",'P',"码垛Case7独立云台放料角"),
  F32RW(2666,"back_place_gim",back_place_gim,0,270,"deg",'B',"抓回Case8独立云台回盘角"),
  F32RW(2667,"back_home_gim",back_home_gim,0,270,"deg",'B',"抓回Case14独立云台返回角"),
- F32RW(2684,"claw_servo_scale",claw_servo_scale,0.1,5,"x",'M',"夹爪独立倍率，默认1.5"),
- F32RW(2662,"gimbal_servo_scale",gimbal_servo_scale,0.1,3.402823466e38f,"x",'M',"云台独立响应倍率，默认5"),
+ F32RW(2684,"claw_servo_scale",claw_servo_scale,0.1,5,"x",'M',"旧夹爪倍率；当前直接下发角度不使用"),
+ F32RW(2662,"gimbal_servo_scale",gimbal_servo_scale,0.1,3.402823466e38f,"x",'M',"旧PWM云台倍率；当前RM2006不使用"),
  F32RW(2682,"gimbal_soft_wait_ms",gimbal_soft_wait_ms,0,2000,"ms",'M',"四动作共用，云台软件角到位后补等，默认650ms"),
  F32RO(2630,"grab_gimbal_wait_ms",gimbal_soft_wait_ms,"ms",'G',"旧参数名，统一修改gimbal_soft_wait_ms"),
  F32RW(2238,"grab_servo_scale",grab_servo_scale,0.1,5,"",'G',"抓取料盘倍率，默认1.5"),
@@ -1436,8 +1438,8 @@ void DbgLink_Update(void)
     s_lift_spd = (float)lift_motor.Now_Speed;
     s_ext_cur  = (float)ext_motor.Out_Current;
     s_lift_cur = (float)lift_motor.Out_Current;
-    s_ext_can_cur = (float)RMESC_Current[CAN_GROUP_1][6];
-    s_lift_can_cur = (float)RMESC_Current[CAN_GROUP_1][5];
+    s_ext_can_cur = (float)RMESC_Current[MOTOR_BUS_GROUP][6];
+    s_lift_can_cur = (float)RMESC_Current[MOTOR_BUS_GROUP][5];
     {   uint8_t wi; for (wi = 0U; wi < 4U; wi++) {
             s_wh_t[wi] = (float)base_move_node[wi].Out_Spd;
             s_wh_a[wi] = (float)base_move_node[wi].Now_Speed;

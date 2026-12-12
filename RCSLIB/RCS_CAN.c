@@ -135,7 +135,8 @@ void RCS_CAN2_Config(RCS_PIN_CAN CANx_MAP,FNCT_VOID _isr, uint32_t _baudRate)//(
     RCC_ClocksTypeDef rcc_clocks;                   //can不能用一般与时钟有关
     RCC_GetClocksFreq(&rcc_clocks);
     RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIOB, ENABLE);
-    RCC_APB1PeriphClockCmd(RCC_APB1Periph_CAN2, ENABLE);
+    /* CAN2 uses the shared CAN1 filter clock (STM32F407 dual bxCAN). */
+    RCC_APB1PeriphClockCmd(RCC_APB1Periph_CAN1 | RCC_APB1Periph_CAN2, ENABLE);
     RCC_APB2PeriphClockCmd(RCC_APB2Periph_SYSCFG, ENABLE);
 
     GPIO_StructInit(&GPIO_InitStructure);
@@ -170,6 +171,7 @@ void RCS_CAN2_Config(RCS_PIN_CAN CANx_MAP,FNCT_VOID _isr, uint32_t _baudRate)//(
 
 /*******************************CAN的过滤器设置********************************/
     // CAN_FilterInit(&CAN_FilterInitStructure);     //初始化CAN_FilterInitStructrue结构体变量 
+    CAN_SlaveStartBank(14); /* Filters 14..27 belong to CAN2. */
     CAN_FilterInitStructure.CAN_FilterNumber = 14; //选择过滤器14，范围为14~27 
     CAN_FilterInitStructure.CAN_FilterMode=CAN_FilterMode_IdMask;//设置过滤器组0为屏蔽模式  
     CAN_FilterInitStructure.CAN_FilterScale=CAN_FilterScale_32bit;//设置过滤器组0位宽为32位

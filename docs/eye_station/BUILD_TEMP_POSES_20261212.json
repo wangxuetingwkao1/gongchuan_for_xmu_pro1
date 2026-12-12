@@ -1,0 +1,42 @@
+{
+  "date": "2026-12-12",
+  "change": "same measured placement poses for eye_place and eye_temp",
+  "poses": [
+    {
+      "ring": 1,
+      "ext": 102.31,
+      "absolute_yaw": -112.94
+    },
+    {
+      "ring": 2,
+      "ext": 40.35,
+      "absolute_yaw": -155.04
+    },
+    {
+      "ring": 3,
+      "ext": 104.72,
+      "absolute_yaw": -196.57
+    }
+  ],
+  "contact_lift": 166.33,
+  "binaries": {
+    "1": {
+      "log": "USER\\build_temp_poses_can1_20261212.log",
+      "sha256": "cc4fd87dcebb3d2304d7264298a029715cd6bccc68b5a6e3f398138bcb90a957"
+    },
+    "2": {
+      "log": "USER\\build_temp_poses_can2_20261212.log",
+      "sha256": "00fb94d937752420090ce87942a3d9ac6b70cc73d13798fd77428556553b9090"
+    }
+  },
+  "default_can": 1,
+  "flashed": false,
+  "tests": [
+    "actual station C all five with real defaults",
+    "single-case C",
+    "route C",
+    "Qt case actions",
+    "Qt calibration"
+  ],
+  "superseded_by": "BUILD_SCREEN_LATEST_20261212.json"
+}

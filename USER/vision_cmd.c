@@ -84,10 +84,8 @@ static void VisCmd_Process(const Vision_Comm_Rx *frame,uint32_t now)
     if(code==0x43U) {
         if(data[0]==1U) {
             Screen_ReportGrabSuccess();
-            Screen_SetText("t4", "G-TEST");   /* 临时诊断，确认0x43测试分支已执行 */
         } else if((data[0]==2U)||(data[0]==3U)) {
             Screen_ReportPlaceSuccess();
-            Screen_SetText("t4", "P-TEST");   /* 临时诊断，确认0x43测试分支已执行 */
         }
         cmd_err=CMD_OK;
         return;

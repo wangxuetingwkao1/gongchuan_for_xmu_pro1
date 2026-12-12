@@ -294,8 +294,19 @@ uint8_t Action_Localization_Move(float target_x, float target_y, float move_spee
 //@param: target_yaw    目标偏航角(度)
 //@param: rotate_speed_max  正值限制转速(rad/s)，0时使用未限幅的航向P输出
 //@return: 位置和角度都到位返回1，否则返回0
-uint8_t Action_Localization_MoveTo(float target_x, float target_y, float target_yaw, float move_speed_max,
-                                   float rotate_speed_max)
+/* 场地X后/Y右 → 车体X右/Y前，航向逆时针为正。
+ * 定位入口已完成安装角/起点转换，这里只撤销当前公开yaw，不能再次撤销安装角或取旧符号。 */
+void Action_Localization_FieldVelocityToBody(float vx, float vy, float *body_x, float *body_y)
+{
+    float angle = action_localization_pose.yaw * DEG2RAD;
+    float c = cosf(angle), s = sinf(angle);
+    float back = c * vx + s * vy;
+    float right = -s * vx + c * vy;
+    *body_x = right;
+    *body_y = -back;
+}
+static uint8_t Action_MoveTo(float target_x, float target_y, float target_yaw, float move_speed_max,
+                                   float rotate_speed_max, uint8_t back_right_axes)
 {
     float error_x;
     float error_y;
@@ -334,15 +345,23 @@ uint8_t Action_Localization_MoveTo(float target_x, float target_y, float target_
                 v = move_speed_max;
             }
 
-            /* 场地系方向单位向量 → 车体系 */
-            float dir_x = error_x / dist * ACTION_FIELD_XY_DIR * (field_reverse_x ? -1.0f : 1.0f);
-            float dir_y = error_y / dist * ACTION_FIELD_XY_DIR * (field_reverse_y ? -1.0f : 1.0f);
-            float yaw_rad = action_localization_pose.yaw * DEG2RAD;
-            float c = cosf(yaw_rad);
-            float s = sinf(yaw_rad) * ACTION_COORD_ROT_DIR;
-
-            spd_x = v * (c * dir_x + s * dir_y);
-            spd_y = v * (-s * dir_x + c * dir_y);
+            float dir_x = error_x / dist, dir_y = error_y / dist;
+            if (back_right_axes)
+            {
+                Action_Localization_FieldVelocityToBody(dir_x, dir_y, &spd_x, &spd_y);
+                spd_x *= v;
+                spd_y *= v;
+            }
+            else
+            {
+                /* 旧入口保持原版函数的坐标、符号和航向处理。 */
+                dir_x *= ACTION_FIELD_XY_DIR * (field_reverse_x ? -1.0f : 1.0f);
+                dir_y *= ACTION_FIELD_XY_DIR * (field_reverse_y ? -1.0f : 1.0f);
+                float angle = action_localization_pose.yaw * DEG2RAD;
+                float c = cosf(angle), s = sinf(angle) * ACTION_COORD_ROT_DIR;
+                spd_x = v * (c * dir_x + s * dir_y);
+                spd_y = v * (-s * dir_x + c * dir_y);
+            }
         }
         /* 旋转速度(rad/s)，度→弧度 */
         nav_yaw_error = error_yaw;
@@ -352,7 +371,15 @@ uint8_t Action_Localization_MoveTo(float target_x, float target_y, float target_
             spd_z = fmaxf(-rotate_speed_max, fminf(spd_z, rotate_speed_max));
         }
 
-        BaseMove_P2P(spd_x, spd_y, spd_z);
+        if (back_right_axes)
+        {
+            /* 新坐标入口：传入后/右速度，统一处理旧场地过滤与实际轮组轴。 */
+            BaseMove_BackRight(-spd_y, spd_x, spd_z);
+        }
+        else
+        {
+            BaseMove_P2P(spd_x, spd_y, spd_z);
+        }
         move_to_arrive_count = 0;
         return 0;
     }
@@ -365,6 +392,17 @@ uint8_t Action_Localization_MoveTo(float target_x, float target_y, float target_
         return 1;
     }
     return 0;
+}
+
+uint8_t Action_Localization_MoveTo(float x, float y, float yaw, float speed, float turn_speed)
+{
+    return Action_MoveTo(x, y, yaw, speed, turn_speed, 0U);
+}
+
+/* 相对单测使用新作业轴：零航向时+X向车后、+Y向车右；航向始终单独闭环。 */
+uint8_t Action_Localization_RelativeMoveTo(float x, float y, float yaw, float speed, float turn_speed)
+{
+    return Action_MoveTo(x, y, yaw, speed, turn_speed, 1U);
 }
 
 //@name: Action_Localization_Turn

@@ -1,0 +1,43 @@
+{
+  "date": "2026-12-12",
+  "project": "C:\\Users\\16844\\Desktop\\agv_stm32_eye_hand_stations_20261209",
+  "new_function": "No-vision single-Case mechanical checks; real shared motion and arrival gates",
+  "default_bus": 1,
+  "flashed": false,
+  "physical_test": false,
+  "binaries": {
+    "CAN1": {
+      "log": "USER\\build_case_can1_20261212.log",
+      "sha256": "0ca0c9b932ba6f55fd0d6a6ce6b6ddec4c423c8307a474f78342a9b27bb246bc",
+      "bytes": 657057,
+      "result": "0 Error(s), 0 Warning(s)"
+    },
+    "CAN2": {
+      "log": "USER\\build_case_can2_20261212.log",
+      "sha256": "63ac109aa26210d1560cf49f18e8af5dec7965667ef9772c0b7d9a3b84f41687",
+      "bytes": 657057,
+      "result": "0 Error(s), 0 Warning(s)"
+    }
+  },
+  "passed": [
+    "test_case_actions_c.py",
+    "test_case_action_panel.py",
+    "test_action_calibration_panel.py",
+    "test_live_mechanism_panel.py",
+    "test_actual_c.py",
+    "test_route_c.py",
+    "test_calibration_c.py",
+    "test_relative_dispatch_c.py",
+    "test_page_source.py",
+    "test_calibration_panel.py",
+    "test_wire_c.py"
+  ],
+  "vision_review": {
+    "zip_sha256": "4cdc0d79dff6c6e9831d49312796dcf2c479c6566569c3814f9c0cbb777a9bf4",
+    "existing_unit_tests": 53,
+    "current_zip_integration_passed": false,
+    "evidence": "VISION_CROSS_SIM_20261212.json",
+    "ros_camera_real_world_tested": false
+  },
+  "superseded_by": "BUILD_STACK_SCREEN_20261212.json"
+}

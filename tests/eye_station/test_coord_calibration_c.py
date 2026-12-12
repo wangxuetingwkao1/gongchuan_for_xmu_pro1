@@ -34,8 +34,13 @@ int main(void){
  arm_ext_now=80;arm_lift_now=100;q=Cam_To_Grip(p);
  near(q.x,0);near(q.y,0);near(q.z,0); // same rigid wrist offset
  q=Cam_To_Gim(p);near(q.x,44.8f+80);near(q.y,187.3f);near(q.z,-17.3f-100);
- arm_yaw_now=arm_work_yaw=35;q=Cam_Vec_To_Base((Vec3){10,20,0});
- near(q.x,20);near(q.y,10); // default body installation yaw180
+ arm_yaw_now=arm_work_yaw=35;q=Cam_Vec_To_Base((Vec3){20,10,0});
+ near(q.x,10);near(q.y,20); // default body installation yaw180
+ q=Cam_Vec_To_Base((Vec3){10,0,0});near(q.x,0);near(q.y,10);
+ q=Cam_Vec_To_Base((Vec3){0,10,0});near(q.x,10);near(q.y,0);
+ arm_ext_now=10;Vec3 fixed=Cam_To_Gim((Vec3){12,20,0});
+ arm_ext_now=30;Vec3 tracked=Cam_To_Gim((Vec3){12,40,0});
+ near(fixed.x,tracked.x);near(fixed.y,tracked.y);near(fixed.z,tracked.z);
  Cam_Set_Yaw(0);q=Cam_To_Grip(p);near(q.x,0);near(q.y,0);
  Cam_Set_Yaw(90);q=Cam_To_Grip((Vec3){0,1,0});
  near(q.x,2.6f);near(q.y,138.4f);

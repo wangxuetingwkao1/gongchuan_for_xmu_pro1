@@ -1,0 +1,27 @@
+{
+  "files": {
+    "screen_hmi.c": "804da864e539644f32527f87f6de663093229516f73396e32ff8c52303023814",
+    "screen_hmi.h": "a0e5de0715f332cd9d12715c1767988c700b806c89c1c0f03874cb63b29a9ec8",
+    "CAN1": {
+      "sha256": "dfc0511263240b2370ab00bd9428cb0f7c4e6602dfb78d4f2ade97e063b5183e",
+      "errors": 0,
+      "warnings": 0,
+      "log": "USER\\build_screen_latest_can1_20261212.log"
+    },
+    "CAN2": {
+      "sha256": "e2f69d3cd0249a915aa96c0cd0601752e4edf12e1164da22a4aab6a9c6d666ad",
+      "errors": 0,
+      "warnings": 0,
+      "log": "USER\\build_screen_latest_can2_20261212.log"
+    }
+  },
+  "screen_controls": {
+    "t0": "task text two lines",
+    "n0": "place/stack number",
+    "n1": "grab number"
+  },
+  "default_can": 1,
+  "flashed": false,
+  "backup": "backups/screen_replace_20261212_214621",
+  "superseded_by": "BUILD_LIMITS_WHEELS_20261212.json"
+}

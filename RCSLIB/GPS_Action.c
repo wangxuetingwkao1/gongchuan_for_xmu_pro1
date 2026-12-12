@@ -9,18 +9,22 @@
 /* 全场定位坐标系→车体坐标系 逆时针旋转角(度)，实测标定用 */
 #define ACTION_TO_BODY_ROT_DEG   135.0f
 
-/* 全场定位模块相对底盘中心在车体系下的偏移(mm)，前正/左正，实测标定用 */
-#define ACTION_SENSOR_OFFSET_X_MM   47.0f
-#define ACTION_SENSOR_OFFSET_Y_MM   27.0f
+/* 模块已装在车体中心，偏心设0；安装轴方向由上面的旋转角单独处理。 */
+#define ACTION_SENSOR_OFFSET_X_MM   0.0f
+#define ACTION_SENSOR_OFFSET_Y_MM   0.0f
+
+/* Center-mounted Action: no yaw-dependent lever-arm correction. */
+const float gps_action_offset_x_mm = ACTION_SENSOR_OFFSET_X_MM;
+const float gps_action_offset_y_mm = ACTION_SENSOR_OFFSET_Y_MM;
 
 /* 定位模块转反后：原始XY先恢复旧方向，再做偏心补偿和场地旋转。 */
 #define ACTION_RAW_X_DIR    -1.0f
 #define ACTION_RAW_Y_DIR    -1.0f
 
 /*---------------ȫ�ֱ���-------------*/
-static float pos_x = 0;
-static float pos_y = 0;
-static float zangle = 0;
+volatile float gps_action_raw_x = 0;
+volatile float gps_action_raw_y = 0;
+volatile float gps_action_raw_yaw = 0;
 static float xangle = 0;
 static float yangle = 0;
 static float w_z = 0;
@@ -106,11 +110,11 @@ static void GPS_Action_Interrupt(void)
 						
 		case 4: if((ch==0x0d)&&isfinite(posture.ActVal[0])&&isfinite(posture.ActVal[3])&&isfinite(posture.ActVal[4]))
 						{
-							zangle=posture.ActVal[0];
+							gps_action_raw_yaw=posture.ActVal[0];
 							xangle=posture.ActVal[1];
 							yangle=posture.ActVal[2];
-							pos_x=posture.ActVal[3];
-							pos_y=posture.ActVal[4];
+							gps_action_raw_x=posture.ActVal[3];
+							gps_action_raw_y=posture.ActVal[4];
 							w_z=posture.ActVal[5];
                             gps_action_rx_us=RTOS_Get_RealTime_Us();
                             gps_action_rx_count++;
@@ -132,12 +136,12 @@ static void GPS_Action_Interrupt(void)
 float Get_GPS_Action_X(void)
 {
 	float rad = ACTION_TO_BODY_ROT_DEG * DEG2RAD;
-	float s = sinf(zangle * DEG2RAD);
-	float c = cosf(zangle * DEG2RAD);
+	float s = sinf(gps_action_raw_yaw * DEG2RAD);
+	float c = cosf(gps_action_raw_yaw * DEG2RAD);
 	/* 偏心修正：把传感器读数换算回底盘中心(原始坐标系)，再旋转到车体系 */
 	/* 模块已置零：报告值相对初始传感器位置，需加回初始杆臂(dx,dy) */
-	float center_x = ACTION_RAW_X_DIR * pos_x - (ACTION_SENSOR_OFFSET_X_MM * c - ACTION_SENSOR_OFFSET_Y_MM * s) + ACTION_SENSOR_OFFSET_X_MM;
-	float center_y = ACTION_RAW_Y_DIR * pos_y - (ACTION_SENSOR_OFFSET_X_MM * s + ACTION_SENSOR_OFFSET_Y_MM * c) + ACTION_SENSOR_OFFSET_Y_MM;
+	float center_x = ACTION_RAW_X_DIR * gps_action_raw_x - (ACTION_SENSOR_OFFSET_X_MM * c - ACTION_SENSOR_OFFSET_Y_MM * s) + ACTION_SENSOR_OFFSET_X_MM;
+	float center_y = ACTION_RAW_Y_DIR * gps_action_raw_y - (ACTION_SENSOR_OFFSET_X_MM * s + ACTION_SENSOR_OFFSET_Y_MM * c) + ACTION_SENSOR_OFFSET_Y_MM;
 	return -(center_x * cosf(rad) + center_y * sinf(rad));
 }
 
@@ -149,12 +153,12 @@ float Get_GPS_Action_X(void)
 float Get_GPS_Action_Y(void)
 {
 	float rad = ACTION_TO_BODY_ROT_DEG * DEG2RAD;
-	float s = sinf(zangle * DEG2RAD);
-	float c = cosf(zangle * DEG2RAD);
+	float s = sinf(gps_action_raw_yaw * DEG2RAD);
+	float c = cosf(gps_action_raw_yaw * DEG2RAD);
 	/* 偏心修正：把传感器读数换算回底盘中心(原始坐标系)，再旋转到车体系 */
 	/* 模块已置零：报告值相对初始传感器位置，需加回初始杆臂(dx,dy) */
-	float center_x = ACTION_RAW_X_DIR * pos_x - (ACTION_SENSOR_OFFSET_X_MM * c - ACTION_SENSOR_OFFSET_Y_MM * s) + ACTION_SENSOR_OFFSET_X_MM;
-	float center_y = ACTION_RAW_Y_DIR * pos_y - (ACTION_SENSOR_OFFSET_X_MM * s + ACTION_SENSOR_OFFSET_Y_MM * c) + ACTION_SENSOR_OFFSET_Y_MM;
+	float center_x = ACTION_RAW_X_DIR * gps_action_raw_x - (ACTION_SENSOR_OFFSET_X_MM * c - ACTION_SENSOR_OFFSET_Y_MM * s) + ACTION_SENSOR_OFFSET_X_MM;
+	float center_y = ACTION_RAW_Y_DIR * gps_action_raw_y - (ACTION_SENSOR_OFFSET_X_MM * s + ACTION_SENSOR_OFFSET_Y_MM * c) + ACTION_SENSOR_OFFSET_Y_MM;
 	return -(-center_x * sinf(rad) + center_y * cosf(rad));
 }
 
@@ -165,7 +169,7 @@ float Get_GPS_Action_Y(void)
 **/
 float Get_GPS_Action_Z(void)
 {
-	return zangle;
+	return gps_action_raw_yaw;
 }
 
 /**
@@ -175,7 +179,7 @@ float Get_GPS_Action_Z(void)
 **/
 float Get_GPS_Action_Raw_X(void)
 {
-	return pos_x;
+	return gps_action_raw_x;
 }
 
 /**
@@ -185,5 +189,5 @@ float Get_GPS_Action_Raw_X(void)
 **/
 float Get_GPS_Action_Raw_Y(void)
 {
-	return pos_y;
+	return gps_action_raw_y;
 }

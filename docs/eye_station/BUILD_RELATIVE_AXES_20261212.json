@@ -1,0 +1,33 @@
+{
+  "date": "2026-12-12",
+  "change": "relative back/right to legacy RCS right/front mapping; Q8332 axes version=1",
+  "default_can": 1,
+  "hardware_motion_tested": false,
+  "flashed": false,
+  "keil_settings_changed": false,
+  "keil_observed": {
+    "max_clock": "10MHz",
+    "port": "SW",
+    "erase": "Erase Sectors",
+    "program": true,
+    "verify": true,
+    "algorithm": "STM32F4xx 512KB Flash",
+    "algorithm_ram": "0x20000000 +0x1000",
+    "probe_status": "No Debug Unit Device found"
+  },
+  "scope": "relative move only; old route/vision/controller APIs retained; location45 unchanged; current eye_close_deg10 unchanged",
+  "files": {
+    "OBJ/F407Practice.hex": {
+      "sha256": "2d53c8b771f4f920fc4b0cb0c18194c6cb03e76ffcb33379527d7965fae238c7",
+      "size": 641712
+    },
+    "OBJ/F407Practice_CAN1.hex": {
+      "sha256": "2d53c8b771f4f920fc4b0cb0c18194c6cb03e76ffcb33379527d7965fae238c7",
+      "size": 641712
+    },
+    "OBJ/F407Practice_CAN2.hex": {
+      "sha256": "210c76c363b2d3c05279eee1b83e5c3d2eeda38b6206eb819b1f87a9f95edaf5",
+      "size": 641712
+    }
+  }
+}

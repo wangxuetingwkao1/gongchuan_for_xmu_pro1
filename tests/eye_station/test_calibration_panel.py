@@ -64,7 +64,7 @@ fake = FakeSerial()
 with patch('serial.Serial', return_value=fake):
     transport.run('FAKE', 460800, 1)
 assert fake.closed and fake.writes[-1] == b'H\n'
-assert fake.writes[0] == b'P\nCT 1\n'
+assert fake.writes[0] == b'P\nCT 1\nQ 8330\n'
 assert not any(b'MC ' in value or b'Q\n' in value for value in fake.writes)
 events = list(transport.events.queue)
 samples = [event[1][1] for event in events if event[0] == 'sample']
@@ -85,6 +85,10 @@ assert row['temperature_c'] == '' and row['feedback_current_raw'] == '-200.0'
 assert '5.000' in ui.readout.get()
 ui.axis.set(7);ui.select_axis();assert(ui.pid_base()==11104)
 assert str(ui.pid_entries[4]['state'])=='disabled'
+assert str(ui.relative_button['state'])=='disabled'
+ui.board_values['8330']={'value':2}
+ui.sample(1700000000, dict(data,axis=7))
+assert 'CAN2 ID2' in ui.feedback_notice.get()
 class Commands:
     def __init__(self): self.sent=[]
     def send(self,value): self.sent.append(value);return True
@@ -95,10 +99,20 @@ ui.move_speed(1);ui.move_speed(-1)
 assert commands.sent[-2:]==['MS 7 100 300','MS 7 -100 300']
 ui.transport=None
 ui.axis.set(3);ui.select_axis();assert(ui.pid_base()==8220)
+assert str(ui.relative_button['state'])=='normal'
 for i in range(240):
     ui.append(f'test {i}')
 assert int(ui.log.index('end-1c').split('.')[0]) < 185
 ui.csv_file = ui.writer = None
+ui.latest = data
+class ErrorTransport:
+    events = panel.queue.Queue()
+ErrorTransport.events.put(('error', 'GetOverlappedResult failed: permission denied'))
+ui.transport=ErrorTransport()
+ui.poll()
+assert ui.latest is None and '串口已断开' in ui.status.get()
+assert '无法判断CAN' in ui.feedback_notice.get()
+ui.transport=None
 window.destroy()
 with tempfile.TemporaryDirectory() as folder:
     source = Path(folder)/'capture.csv'

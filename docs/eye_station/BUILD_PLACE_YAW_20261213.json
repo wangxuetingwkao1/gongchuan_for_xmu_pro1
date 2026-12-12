@@ -1,0 +1,22 @@
+{
+  "date": "2026-12-13",
+  "change": "Place/temp visual yaw -> negative sign in AlignBase only; station2/4. Stack5 and global localization hold and route yaw unchanged.",
+  "axes_version": 6,
+  "calibration_preserved": true,
+  "calibration_sha256": "5c04882f3f3dcfb19d1e5d686beb575687d07f6990fb598d7843b771490d405e",
+  "tests": [
+    "actual AlignBase positive/negative yaw in2/4/5, stale frame zero speed, BaseAt global hold sign",
+    "actual full station suite using explicit image coordinate fixture; user field calibration not overwritten"
+  ],
+  "builds": {
+    "CAN1": "0 errors / 0 warnings",
+    "CAN2": "0 errors / 0 warnings"
+  },
+  "hex_sha256": {
+    "F407Practice.hex": "6c7a33de5001935f290befeb9c784cdbf8b136a9dc153cbbf1abf628177ead0f",
+    "F407Practice_CAN1.hex": "6c7a33de5001935f290befeb9c784cdbf8b136a9dc153cbbf1abf628177ead0f",
+    "F407Practice_CAN2.hex": "eb11acf7a76e088e1a88da8509baef71366aa9a122ebf0a5b2cb213dffbf694c"
+  },
+  "flashed": false,
+  "hardware_verified": false
+}

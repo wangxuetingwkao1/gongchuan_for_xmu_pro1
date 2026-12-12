@@ -1,0 +1,49 @@
+"""只解释板端实际卡点；不发送命令，不改变状态机。"""
+def grab_condition_text(values):
+    step = int(values.get('eye_step', -1))
+    if step == 250:
+        return '已停止，不执行跟随；需要复位后重新启动。'
+    if step == 251:
+        return '已锁定在故障Case251，错误%s；后续帧不会恢复动作，需先复位。' % values.get('eye_error', '--')
+    if not values.get('eye_active'):
+        return '尚未启动抓取。'
+    code = values.get('eye_block')
+    if code is None:
+        return '当前固件缺少明确卡点字段；先看顶部实际Case和等待号，不以选中的参数页判断。'
+    code = int(code)
+    a, b = values.get('eye_block_actual', 0), values.get('eye_block_limit', 0)
+    if code in (1, 11):
+        return ('本轮还没有采用过有效身份的圆心帧，尚不能跟物块。' if code == 1 else
+                '本轮还没有采用过物块帧，尚不能跟随；检查站号、件号、type和槽号。')
+    labels = {2:'圆心',3:'圆心',4:'圆心',5:'圆心',6:'圆心',12:'物块',13:'物块',14:'物块',15:'物块',16:'物块'}
+    if code in labels:
+        name=labels[code]; reason=code if code<10 else code-10
+        if reason == 2:return '%s缓存属于上一轮，等待本轮新帧。' % name
+        if reason == 3:return '%s帧标记“不可见”，有坐标也不会用于运动。' % name
+        if reason == 4:return '%s被视觉标记“贴边截断”，暂停运动。' % name
+        if reason == 5:return '%s被视觉标记“同色多个”，暂停运动。' % name
+        if reason == 6:return '%s帧已过期：%.3fms，允许最多%.3fms。' % (name,a,b)
+    if code == 7:return '圆心帧早于本Case；等待进入本Case之后的新圆心。'
+    if code == 21:return '尚未开始跟物块：圆心XY还差%.2fmm，要求≤%.2fmm。' % (a,b)
+    if code == 22:return '航向尚未到位：差%.2f°，要求小于%.2f°。' % (a,b)
+    if code == 23:return '圆心位置和航向已满足；稳定新帧%.0f/%.0f，尚未完成圆心确认。' % (a,b)
+    if code == 24:return ('圆心已完成；正在等本件有效物块新帧，已确认%.0f/%.0f帧。' if step == 1 else '位置已进入抓取窗口，连续稳定新帧%.0f/%.0f，暂不进入下一步。') % (a,b)
+    if code == 25:return '圆心已完成，底盘尚未回到记录位置：还差%.2fmm，要求小于%.2fmm。' % (a,b)
+    if code == 26:return '当前物块帧已经用过，等待下一张新图再修正目标。'
+    if code == 27:return '跟随在执行，但升降还差%.2fmm，要求小于%.2fmm，暂不进入下一步。' % (a,b)
+    if code == 28:return '跟随在执行，但伸缩还差%.2fmm，要求小于%.2fmm，暂不闭爪。' % (a,b)
+    if code == 32:return '升降仍在运动：%.0frpm，要求小于%.0frpm，暂不进入下一步。' % (a,b)
+    if code == 33:return '伸缩实际%.2fmm越过允许边界%.2fmm，暂不闭爪。' % (a,b)
+    if code == 35:return '固定抓取时伸缩仍在运动：%.0frpm，要求小于%.0frpm。' % (a,b)
+    if code == 30:return '全场定位无效，圆心逼近暂停。'
+    if code == 31:
+        text=('物块跟随已执行；XY尚未进入抓取窗口，X误差%.2fmm，Y误差%.2fmm。' if step in (2,3) else '本帧继续跟随；相机X误差%.2fmm，Y误差%.2fmm。') % (a,b)
+        if 'arm_ext_now' in values and 'eye_ext_error' in values:
+            current=values['arm_ext_now'];text+=' 伸缩%.2f→%.2fmm。' % (current,current+values['eye_ext_error'])
+        if all(n in values for n in ('base_body_right','base_body_front')):
+            text+=' 底盘右/前速度%.1f/%.1fmm/s。' % (values['base_body_right'],values['base_body_front'])
+        return text
+    wait=int(values.get('eye_wait',0))
+    return {100:'还在回初始姿态，尚未开始圆心逼近。',101:'观察姿态还未完成机构到位确认。',
+            107:'抓取高度还未完成升降到位/低速确认。',108:'伸缩还未到当前目标。',109:'已闭爪，正在等夹紧保持时间。',
+            110:'底盘原位停车，机构回车盘放料。',111:'已抓稳，正在抬高。',112:'旧版丢失恢复，需确认是否已烧入新版。'}.get(wait,'本步执行或正在切换。')

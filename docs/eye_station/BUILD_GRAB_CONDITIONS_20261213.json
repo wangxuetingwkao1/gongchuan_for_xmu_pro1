@@ -1,0 +1,63 @@
+{
+  "date": "2026-12-13",
+  "objective": "Explain exact grab progression blocker in user language and record actual eye step/targets; do not add control gates.",
+  "axes_version": 6,
+  "read_only_params": {
+    "8375": "eye_block",
+    "8376": "eye_block_actual",
+    "8377": "eye_block_limit"
+  },
+  "conditions": {
+    "1-7": "circle cache identity/visibility/clipping/ambiguity/freshness/new case",
+    "11-16": "object cache identity/visibility/clipping/ambiguity/freshness",
+    "21": "circle XY distance",
+    "22": "hold yaw error",
+    "23": "circle stable fresh frame count",
+    "24": "object confirmation/window stable count",
+    "25": "base return distance",
+    "26": "no new object image",
+    "27": "lift position error",
+    "28": "extension target error",
+    "30": "invalid localization",
+    "31": "tracking executed, X/Y image error recorded",
+    "32": "lift RPM gate",
+    "33": "actual extension outside bounds",
+    "35": "fixed-pick extension RPM gate"
+  },
+  "record_fixes": [
+    "grab state.csv reads eye_step instead of legacy grab_test",
+    "actual block, value, requirement, adopted-cache flags, arm target error, body outputs prioritized within existing43 USB channels",
+    "mission CSV records actual eye and diagnostic fields",
+    "panel 250/251 labeled stopped/fault, not running"
+  ],
+  "tests_passed": [
+    "actual grab gate diagnostic cases and real observer snapshot",
+    "Chinese condition text and43 distinct priority channels",
+    "actual full stations C",
+    "signed mechanisms full station paths",
+    "actual grab blockers",
+    "live Qt USB/BT mechanical/circle updates and overflow polling",
+    "relative panel",
+    "action calibration panel",
+    "Python syntax"
+  ],
+  "builds": {
+    "CAN1": "0 errors / 0 warnings",
+    "CAN2": "0 errors / 0 warnings"
+  },
+  "hex_sha256": {
+    "F407Practice.hex": "ca6d0519bb1f5824ef886f39c22fa740af522156c4ec5e7a5769c6038e5752cf",
+    "F407Practice_CAN1.hex": "ca6d0519bb1f5824ef886f39c22fa740af522156c4ec5e7a5769c6038e5752cf",
+    "F407Practice_CAN2.hex": "112c5d02c41a5fb170a08155c8a3aa0676ed477a3bd81d6d60b117b6309fb517"
+  },
+  "flashed": false,
+  "hardware_verified": false,
+  "evidence_limit": "Old log contains usable type1 observations, but real eye step/outputs were absent or stale. At UI inspection operator had stopped: step250/error30. Cannot reconstruct a definitive pre-stop blocker from old legacy Case0 entries.",
+  "ram_note": "Operator wrote eye_grab_observe_ext=32 to RAM. Source default100 deliberately unchanged; after flash reapply current field parameters before starting.",
+  "preserved": [
+    "grab no per-step timeout",
+    "relative v6 measured lateral direction",
+    "motion predicates and calibrated source parameters",
+    "all vision protocol formats"
+  ]
+}

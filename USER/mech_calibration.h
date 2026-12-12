@@ -1,10 +1,11 @@
 #ifndef MECH_CALIBRATION_H
 #define MECH_CALIBRATION_H
 #include <stdint.h>
+#include "motor_bus.h"
 /* 四状态机版：采集模块保留但默认关闭，主循环走 RouteExec/EyeStation。 */
 #define MECH_COLLECTION_ONLY 0U
-#define MECH_EXT_RANGE_MM    188.0f
-#define MECH_LIFT_RANGE_MM   148.0f
+#define MECH_EXT_RANGE_MM    139.98f
+#define MECH_LIFT_RANGE_MM   168.45f
 #define MECH_BODY_WIDTH_MM   190.0f
 #define MECH_BODY_LENGTH_MM  270.0f
 extern volatile float mech_body_width, mech_body_length;
@@ -20,8 +21,8 @@ extern volatile float mech_cal_speed_rpm;
 extern volatile uint32_t mech_cal_speed_ms;
 uint8_t MechCal_RequestSpeed(uint8_t axis, float rotor_rpm, uint32_t duration_ms);
 uint8_t MechCal_DriveSpeed(uint8_t axis); /* 返回1表示本周期已处理所选轴，不再算位置环。 */
-extern volatile int16_t rm1_feedback_current[9];
-extern volatile uint8_t rm1_feedback_aux[9];
+
+
 uint8_t MechCal_Owns(void);
 uint8_t MechCal_Enable(uint8_t enable);
 uint8_t MechCal_Request(uint8_t axis, uint8_t relative, float value);

@@ -1,0 +1,22 @@
+{
+  "converter_input_right_down": [
+    20,
+    10
+  ],
+  "grab_wire_xy": [
+    10.0,
+    20.0
+  ],
+  "place_wire_xy": [
+    20,
+    10
+  ],
+  "back_measurement_xy": [
+    20.0,
+    10.0
+  ],
+  "stack_wire_xy": [
+    20,
+    10
+  ]
+}

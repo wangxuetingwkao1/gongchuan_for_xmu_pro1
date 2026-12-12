@@ -1,4 +1,4 @@
-#include "mechanism_control.h"
+﻿#include "mechanism_control.h"
 #include "arm_motor.h"
 #include "mech_calibration.h"
 #include "agv_mission.h"
@@ -131,8 +131,8 @@ void Mech_Init(void)
 
     ext_motor.Motor_Type = RMESC_M2006;
     lift_motor.Motor_Type = RMESC_M2006;
-    MotorNode_Init_C610(CAN_GROUP_1, 6, &ext_motor);
-    MotorNode_Init_C610(CAN_GROUP_1, 5, &lift_motor);
+    MotorNode_Init_C610(MOTOR_BUS_GROUP, 6, &ext_motor);
+    MotorNode_Init_C610(MOTOR_BUS_GROUP, 5, &lift_motor);
 
     ext_spd_pid = PID_Get_RM2006_Speed_Pid();
     ext_ang_pid = PID_Get_RM3508_Angle_Pid();
@@ -145,8 +145,8 @@ void Mech_Init(void)
      * 下面数值为起始值, 现场整定后请固化在此处。
      * -------------------------------------------------------------------------- */
     /* —— 伸缩 —— */
-    ext_spd_pid.P  = 12.0f;   ext_spd_pid.I  = 0.25f;   ext_spd_pid.D  = 0.2f;   /* 速度环 */
-    ext_ang_pid.P  = 15.0f;   ext_ang_pid.I  = 0.01f;   ext_ang_pid.D  = 0.2f;    /* 角度环 */
+    ext_spd_pid.P  = 12.0f;   ext_spd_pid.I  = 0.02f;  ext_spd_pid.D  = 0.10f;   /* 速度环 */
+    ext_ang_pid.P  = 18.0f;   ext_ang_pid.I  = 0.00f;  ext_ang_pid.D  = 0.05f;   /* 角度环 */
     ext_spd_pid.Limit_Output  = 10000.0f;                                        /* 速度环电流上限 */
     ext_ang_pid.Limit_Output  = 6000.0f;                                         /* 角度环速度上限(rpm) */
     /* —— 升降 —— */
@@ -162,14 +162,14 @@ void Mech_Init(void)
     MotorNode_Add_SpeedPid(&lift_motor, &lift_spd_pid);
     MotorNode_Add_AnglePid(&lift_motor, &lift_ang_pid);
 
-    MotorNode_Add(CAN_GROUP_1, &ext_motor);
-    MotorNode_Add(CAN_GROUP_1, &lift_motor);
-    /* Motor_Init() 已由 M_BaseMove_Init 调用，避免重复初始化CAN踩内存 */
+    MotorNode_Add(MOTOR_BUS_GROUP, &ext_motor);
+    MotorNode_Add(MOTOR_BUS_GROUP, &lift_motor);
+    /* 四轮及三机构节点注册完后，统一初始化所选电机总线一次。 */
     ArmMotor_Init();
-    Motor_Init();
+    MOTOR_CAN_INIT();
 
     /* 上电把目标锁在当前角，避免开电就驱动机构到0位(自己动)。
-     * 注意: Motor_Init 最后做了角度坐标归零(RM_Motor_Angle_Init), 但
+     * 注意: 电机总线初始化最后做了角度坐标归零(RM_Motor_Angle_Init), 但
      * Get_Motor_Float_Angle 要等"下一帧 CAN 反馈"才更新为归零后的值;
      * 若立刻读会拿到归零前的旧值(≈上电相位角), 导致上电小窜动。
      * 等几帧(5ms; 2006反馈周期1ms)再读, 确保锁到真正的当前角。 */
@@ -199,13 +199,13 @@ void Gimbal_Move_Rel(float delta_angle)
 
 void Gimbal_Move_Abs(float angle)
 {
-    /* 绝对角度，限制在舵机有效范围内。 */
+    /* RM2006云台目标为输出轴绝对角，相对上电零位；不是PWM舵机角。 */
     gimbal_tar = angle;
 }
 
 void Claw_Move_Abs(float angle)
 {
-    /* 直接使用舵机角度：空爪回盘30，作业张开100，闭爪175。 */
+    /* 直接使用绝对角：当前车盘张开160、作业张开140、闭爪10；角度由eye参数下发。 */
     claw_tar = angle;
     if (claw_tar < 0.0f) {
         claw_tar = 0.0f;
@@ -433,7 +433,7 @@ void Mech_Update(void)
     Servo_Ctrl(&claw_servo, claw_tar); /* 夹爪直接到目标，不再按倍率分步 */
 
     /* two RM2006 angle loops, one CAN group execute per cycle (ORIGINAL, no FF) */
-    if (rm1_rx_count[6]>=3 && (uint32_t)(RTOS_Get_RealTime_Us()-rm1_rx_us[6])<100000U)
+    if (motor_rx_count[6]>=3 && (uint32_t)(RTOS_Get_RealTime_Us()-motor_rx_us[6])<100000U)
     {
         if (!MechCal_DriveSpeed(1))
         {
@@ -447,7 +447,7 @@ void Mech_Update(void)
     }
     else MotorNode_Update_Current(0,&ext_motor);
     /* 同一周期只算一次升降PID，重复调用会改写I/D历史并覆盖待发电流。 */
-    if (rm1_rx_count[5]>=3 && (uint32_t)(RTOS_Get_RealTime_Us()-rm1_rx_us[5])<100000U)
+    if (motor_rx_count[5]>=3 && (uint32_t)(RTOS_Get_RealTime_Us()-motor_rx_us[5])<100000U)
     {
         if (!MechCal_DriveSpeed(2))
         {
@@ -460,7 +460,7 @@ void Mech_Update(void)
         }
     }
     else MotorNode_Update_Current(0,&lift_motor);
-    MotorList_Excute_RM_Group(CAN_GROUP_1, 5U);
+    MotorList_Excute_RM_Group(MOTOR_BUS_GROUP, 5U);
 }
 
 void Grab_Start(void)

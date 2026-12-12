@@ -54,7 +54,7 @@ class Observe35Test(unittest.TestCase):
             self.assertEqual((data['x'], data['y'], data['label'], data['job'], data['station']),
                              (100, 50, 1, 1, 1))
             self.assertIn('存料槽1', self.panel.data.text())
-            self.assertIn('X向下/Y向右', self.panel.data.text())
+            self.assertIn('X向右/Y向下', self.panel.data.text())
             self.assertIn(frame.hex(' ').upper(), self.panel.data.text())
             self.panel.close_files()
             with (self.panel.directory / 'vision.csv').open(encoding='utf-8-sig', newline='') as f:

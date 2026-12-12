@@ -1,4 +1,4 @@
-#include "arm_preset.h"
+﻿#include "arm_preset.h"
 #include "agv_actions.h"
 #include "arm_motor.h"
 #include "coord_tf.h"
@@ -47,7 +47,7 @@ void ArmPreset_Start(ArmPose p, uint8_t close, float safe, uint8_t tray)
     pickup_angle = pickup_slot == 1 ? eye_tray_pick1_deg : eye_tray_pick2_deg;
     pickup_moved = 0;
     if (pickup_slot)
-        Claw_Move_Abs(eye_tray_open_deg); /* 空爪回盘：边转云台边保持30度。 */
+        Claw_Move_Abs(eye_tray_open_deg); /* 空爪回盘：边转云台边张开，不额外计时。 */
     if (pickup_slot == 2)
     {
         Tray_Move_Abs(pickup_angle); /* 2槽提前转117，利用机构回盘行程完成转盘。 */
@@ -115,7 +115,7 @@ uint8_t ArmPreset_Update(void)
         /* 1槽：先下降到实际取料高度，再转30→0；3槽不改角。 */
         if (pickup_slot == 1 && !PickupTrayReady())
             break;
-        Claw_Move_Abs(close_claw ? eye_close_deg : eye_release_deg);
+        Claw_Move_Abs(close_claw ? eye_close_deg : wait_tray ? eye_tray_open_deg : eye_release_deg);
         if (!close_claw)
             arm_release_started = 1;
         if (close_claw)

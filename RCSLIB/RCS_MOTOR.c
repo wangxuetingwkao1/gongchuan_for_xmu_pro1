@@ -679,12 +679,21 @@ void RM_Motor_Data_Filter1(RCS_CAN2B_DATA_FM_RX rx_message)
 		}
 }
 //RM电机解包
+volatile int16_t rm2_feedback_current[9];
+volatile uint8_t rm2_feedback_aux[9];
+volatile uint32_t rm2_rx_us[9], rm2_rx_count[9];
 void RM_Motor_Data_Filter2(RCS_CAN2B_DATA_FM_RX rx_message)
 {
 	if ((rx_message.IDE == CAN_Id_Standard) && (rx_message.RTR == CAN_RTR_Data) && (rx_message.DLC == 0x08)) //标准帧、数据帧长度为8
 		{
 			//电机号解析
 			uint8_t motor_number = (rx_message.StdId & 0x000f);
+            if (rx_message.StdId >= 0x201 && rx_message.StdId <= 0x208) {
+                rm2_feedback_current[motor_number] = (int16_t)((uint16_t)rx_message.Data[4] << 8 | rx_message.Data[5]);
+                rm2_feedback_aux[motor_number] = rx_message.Data[6];
+                rm2_rx_us[motor_number] = RTOS_Get_RealTime_Us();
+                rm2_rx_count[motor_number]++;
+            }
 			
 			if(motor_number>0 && motor_number<9)
 			{		

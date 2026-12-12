@@ -55,6 +55,14 @@ TRACE_NAMES = (
     'mis_nav_speed', 'mis_nav_turn_speed', 'nav_yaw_P', 'nav_yaw_error', 'nav_turn_first', 'nav_turning', 'nav_start_area', 'mis_search_state', 'servo_dbg_state', 'servo_stable',
     'mis_stop', 'mis_next', 'mis_allowed', 'act_wait', 'act_slot', 'hold_case', 'base_rel_active',
     'agv_w0_t','agv_w1_t','agv_w2_t','agv_w3_t','field_limit','field_hit','field_center_mode','nav_simple_version',
+    'base_rel_target_x', 'base_rel_target_y', 'base_rel_target_yaw',
+    'base_body_right', 'base_body_front', 'base_body_turn',
+    'action_raw_x', 'action_raw_y', 'action_raw_yaw', 'action_raw_frames', 'action_offset_x', 'action_offset_y',
+    'eye_active', 'eye_station', 'eye_step', 'eye_substep', 'eye_wait', 'eye_error',
+    'eye_home_done', 'eye_front_valid', 'eye_state_ms', 'eye_stable',
+    'eye_block', 'eye_block_actual', 'eye_block_limit',
+    'eye_obs_seq', 'eye_obs_job', 'eye_obs_flags', 'eye_obs_u', 'eye_obs_v', 'eye_rx_reason',
+    'eye_du', 'eye_dv', 'arm_ext_now', 'arm_lift_now', 'arm_yaw_now', 'eye_ext_error', 'eye_lift_error',
     *LOC_RECOVERY_NAMES,
 )
 

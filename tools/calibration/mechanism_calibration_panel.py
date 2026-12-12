@@ -20,7 +20,7 @@ FIELDS = ('version board_us trial axis state target position target_rotor_deg '
           'temperature_c feedback_age_ms settle_ms result feedback_valid').split()
 AXES = {1: '伸缩 ID6 · mm', 2: '升降 ID5 · mm', 3: '云台 ID7 · °',
         4: '料盘 软件角°', 5: '夹爪 软件角°',
-        6: '底盘ID1', 7: '底盘ID2', 8: '底盘ID3', 9: '底盘ID4'}
+        6: '左前（电调ID1）', 7: '右前（电调ID2）', 8: '右后（电调ID3）', 9: '左后（电调ID4）'}
 STATES = {0: '保持/待命', 1: '运动中', 2: '已到位', 4: '人工停止，需重新进入',
           5: '调试链路超时，需重新进入', 6: '电机反馈断流，需重新进入',
           7: '动作超时，需重新进入'}
@@ -96,7 +96,7 @@ class Transport:
         try:
             import serial
             link = serial.Serial(port, baud, timeout=0.03, write_timeout=0.2)
-            link.write(f'P\nCT {axis}\n'.encode('ascii'))
+            link.write(f'P\nCT {axis}\nQ 8330\n'.encode('ascii'))
             self.post('log', f'已打开 {port} @ {baud}；未下发运动')
             buffer = bytearray()
             heartbeat = 0
@@ -182,7 +182,8 @@ class Panel:
         self.status = tk.StringVar(value='未连接')
         self.board_notice = tk.StringVar(value='串口未连接')
         self.feedback_notice = tk.StringVar(value='先选电机；CAN反馈在线后，才具备运动和位置保持条件')
-        self.can_counts = tk.StringVar(value='机构CAN累计反馈：点击右侧按钮读取')
+        self.can_counts = tk.StringVar(value='七电机CAN累计反馈：点击右侧按钮读取')
+        self.bus_notice = tk.StringVar(value='实际电机总线：未读（连接后自动读取）')
         self.readout = tk.StringVar(value='等待 MCAL 遥测；连接不会运动')
         # 竖向滚动容器：窗口不够高时可滚轮/右侧滚动条查看下方功能区。
         outer = ttk.Frame(window)
@@ -213,11 +214,12 @@ class Panel:
         ttk.Label(bar, textvariable=self.status).pack(side='left', padx=12)
         ttk.Label(body, text='连接 → 选电机 → 确认CAN在线 → 进入采集 → 小步测试', foreground='#164b8a').pack(anchor='w', padx=10)
         ttk.Label(body, textvariable=self.board_notice).pack(anchor='w', padx=10)
+        ttk.Label(body, textvariable=self.bus_notice).pack(anchor='w', padx=10)
         ttk.Label(body, textvariable=self.feedback_notice, foreground='#a12800', wraplength=1060).pack(anchor='w', padx=10)
         check = ttk.Frame(body, padding=(10, 2))
         check.pack(fill='x')
         ttk.Label(check, textvariable=self.can_counts).pack(side='left')
-        ttk.Button(check, text='检查机构CAN反馈', command=self.check_can).pack(side='right')
+        ttk.Button(check, text='检查七电机CAN反馈', command=self.check_can).pack(side='right')
         ttk.Label(body, text='采集专版：底盘单轮测试请架空车轮；其余轮零速。机构按上电位置设0，首次只做小步。',
                   foreground='#a34000').pack(anchor='w', padx=10)
         axes = ttk.LabelFrame(body, text='1  选要测的电机（ID对应电调编号）', padding=8)
@@ -234,8 +236,10 @@ class Panel:
         move = ttk.LabelFrame(body, text='2  单次运动：伸缩/升降为毫米，云台为输出轴角度', padding=8)
         move.pack(fill='x', padx=10, pady=5)
         ttk.Entry(move, textvariable=self.value, width=14).pack(side='left')
-        ttk.Button(move, text='相对移动', command=lambda: self.move(1)).pack(side='left', padx=6)
-        ttk.Button(move, text='绝对位置', command=lambda: self.move(0)).pack(side='left')
+        self.relative_button = ttk.Button(move, text='相对移动', command=lambda: self.move(1))
+        self.relative_button.pack(side='left', padx=6)
+        self.absolute_button = ttk.Button(move, text='绝对位置', command=lambda: self.move(0))
+        self.absolute_button.pack(side='left')
         ttk.Label(move, text='闭环到位：位置窗口内＋低转速＋至少3次反馈、稳定50ms').pack(side='left', padx=10)
         speed_box = ttk.Frame(body, padding=(10, 0))
         speed_box.pack(fill='x', pady=3)
@@ -261,13 +265,13 @@ class Panel:
         self.pending_pid = {}
         model = ttk.LabelFrame(body, text='4  标定值（按需读写；修改前先停止）', padding=8)
         model.pack(fill='x', padx=10, pady=5)
-        self.model_ids = [11004, 11017, 11018, 11037, 8081]
+        self.model_ids = [11004, 11017, 11018, 11037, 8081, 8066, 8334]
         self.model_vars = [tk.StringVar() for _ in self.model_ids]
-        for i, title in enumerate(('云台作业角°', '伸缩 mm/转子度', '升降 mm/转子度', '底盘测试rpm上限', '云台 转子度/输出度')):
-            ttk.Label(model, text=title).grid(row=0, column=i*2)
-            ttk.Entry(model, textvariable=self.model_vars[i], width=15).grid(row=0, column=i*2+1)
-        ttk.Button(model, text='读标定值', command=lambda: [self.send(f'Q {i}') for i in self.model_ids]).grid(row=1, column=0, columnspan=2)
-        ttk.Button(model, text='写标定值', command=self.write_model).grid(row=1, column=2, columnspan=2)
+        for i, title in enumerate(('云台作业角°', '伸缩 mm/转子度', '升降 mm/转子度', '底盘测试rpm上限', '云台 转子度/输出度', '伸缩最大行程mm', '升降最大下降mm')):
+            ttk.Label(model, text=title).grid(row=i//5, column=(i%5)*2)
+            ttk.Entry(model, textvariable=self.model_vars[i], width=15).grid(row=i//5, column=(i%5)*2+1)
+        ttk.Button(model, text='读标定值', command=lambda: [self.send(f'Q {i}') for i in self.model_ids]).grid(row=2, column=0, columnspan=2)
+        ttk.Button(model, text='写标定值', command=self.write_model).grid(row=2, column=2, columnspan=2)
         record = ttk.LabelFrame(body, text='5  CSV采集：先开始记录，再发一次运动；每条遥测直接落盘', padding=8)
         record.pack(fill='x', padx=10, pady=5)
         ttk.Combobox(record, textvariable=self.load, values=('空载', '带载'), width=8).pack(side='left')
@@ -281,8 +285,8 @@ class Panel:
         self.seg_ids = [11116, 11117, 11118, 11119]
         self.seg_vars = [tk.StringVar() for _ in self.seg_ids]
         for i, title in enumerate(('近阈值', '中阈值', '近段P倍率', '中段P倍率')):
-            ttk.Label(seg, text=title).grid(row=0, column=i*2)
-            ttk.Entry(seg, textvariable=self.seg_vars[i], width=12).grid(row=0, column=i*2+1)
+            ttk.Label(seg, text=title).grid(row=i//5, column=(i%5)*2)
+            ttk.Entry(seg, textvariable=self.seg_vars[i], width=12).grid(row=i//5, column=(i%5)*2+1)
         ttk.Button(seg, text='读分段参数', command=lambda: [self.send(f'Q {i}') for i in self.seg_ids]).grid(row=1, column=0, columnspan=2)
         ttk.Button(seg, text='写分段参数', command=self.write_seg).grid(row=1, column=2, columnspan=2)
         self.log = tk.Text(body, height=9, wrap='word')
@@ -312,6 +316,8 @@ class Panel:
             return
         self.transport = Transport()
         self.board_values.clear()
+        self.bus_notice.set('实际电机总线：等待读取')
+        self.can_counts.set('七电机反馈计数：未读')
         self.latest = None
         self.sample_time = 0
         self.transport.connect(self.port.get(), int(self.baud.get()), self.axis.get())
@@ -323,12 +329,12 @@ class Panel:
             self.append('命令未发送：串口未连接或发送队列满')
 
     def check_can(self):
-        self.append('检查机构CAN：ID5升降、ID6伸缩、ID7云台；计数为0表示未收到对应反馈')
-        for ident in (8244, 8245, 8246):
+        self.append('检查所选总线：底盘左前1/右前2/右后3/左后4、升降ID5、伸缩ID6、云台ID7；累计计数需连续读取看是否增长')
+        for ident in (8330, 8326, 8327, 8328, 8329, 8244, 8245, 8246):
             self.send(f'Q {ident}')
 
     def update_can_counts(self):
-        names = ((8244, '升降ID5'), (8245, '伸缩ID6'), (8246, '云台ID7'))
+        names = tuple((8325+i, f'轮{i}') for i in range(1,5)) + ((8244, '升降5'), (8245, '伸缩6'), (8246, '云台7'))
         parts = []
         for ident, title in names:
             entry = self.board_values.get(str(ident))
@@ -341,7 +347,10 @@ class Panel:
 
     def select_axis(self):
         self.latest = None
-        self.feedback_notice.set('正在切换电机，等待所选电机的CAN状态')
+        wheel = self.axis.get() >= 6
+        for button in (self.relative_button, self.absolute_button):
+            button.configure(state='disabled' if wheel else 'normal')
+        self.feedback_notice.set('底盘单轮请用下方 +/−转速测试；不需要全场定位' if wheel else '正在切换电机，等待所选电机的CAN状态')
         self.pending_pid.clear()
         for i, var in enumerate(self.pid_vars):
             var.set('')
@@ -501,14 +510,16 @@ class Panel:
         mode = data.get('_mode', 'position')
         self.board_notice.set('串口已通：正在收到板端实时遥测')
         can_id = motor_can_id(axis)
+        bus_entry = self.board_values.get('8330')
+        bus = f"CAN{int(bus_entry['value'])}" if bus_entry else 'CAN（总线未读）'
         if can_id is None:
             self.feedback_notice.set('PWM舵机没有真实角度反馈，软件到位不代表实际到位')
         elif data['feedback_valid']==1:
-            self.feedback_notice.set(f'CAN1 ID{can_id}反馈在线，帧龄 {data["feedback_age_ms"]:.1f}ms；可进行小步测试')
+            self.feedback_notice.set(f'{bus} ID{can_id}反馈在线，帧龄 {data["feedback_age_ms"]:.1f}ms；可进行小步测试')
         else:
             age = data['feedback_age_ms']
             detail = '还没收到反馈' if age<0 else f'反馈已过期：{age:.0f}ms前'
-            self.feedback_notice.set(f'CAN1 ID{can_id}不在线（{detail}）：当前不会驱动/保持该电机；先查电调供电、ID、CAN线')
+            self.feedback_notice.set(f'{bus} ID{can_id}不在线（{detail}）：当前不会驱动/保持该电机；先查电调供电、ID、CAN线')
         self.status.set('速度试次结束，已转回保持' if mode=='speed' and data['state']==2 else STATES.get(int(data['state']), '未知状态'))
         position_line = f"目标 {data['target']:.3f}  位置 {data['position']:.3f}  转子角 {data['rotor_deg']:.2f}"
         if axis >= 6:
@@ -546,17 +557,24 @@ class Panel:
                         self.append('原因：'+explanation)
                         self.feedback_notice.set(explanation)
                     if kind == 'error':
-                        self.status.set('连接已中断；板端1秒超时保持')
+                        self.latest = None
+                        self.sample_time = 0
+                        self.status.set('串口已断开，请重新连接')
+                        self.board_notice.set('串口读取失败：'+value)
+                        self.feedback_notice.set('串口断开后无法判断CAN在线；旧数值已失效')
+                        self.readout.set('没有当前板端数据；请重新连接后查看反馈')
                         self.stop_csv()
                     if value.startswith('<< V '):
                         parts = value.split()
                         try:
                             ident, number = int(parts[2]), float(parts[3])
                             self.board_values[str(ident)] = {'value': number, 'read_at': datetime.now().isoformat(timespec='seconds')}
-                            if ident in (8244,8245,8246):
+                            if ident == 8330:
+                                self.bus_notice.set(f'实际电机总线：CAN{int(number)}（固件编译选择，改 motor_bus.h 后重编重烧）')
+                            if ident in (8326,8327,8328,8329,8244,8245,8246):
                                 self.update_can_counts()
                                 if number==0:
-                                    self.append({8244:'升降ID5',8245:'伸缩ID6',8246:'云台ID7'}[ident]+'：累计反馈为0，还未收到此电调的CAN反馈')
+                                    self.append({8326:'左前ID1',8327:'右前ID2',8328:'右后ID3',8329:'左后ID4',8244:'升降ID5',8245:'伸缩ID6',8246:'云台ID7'}[ident]+'：累计反馈为0，还未收到此电调的CAN反馈')
                             if ident in self.pending_pid:
                                 self.pending_pid[ident].set(str(number))
                             if ident in self.model_ids:

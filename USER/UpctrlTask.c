@@ -1,8 +1,9 @@
-﻿/* ===========澶存枃浠?=============================================*/
+/* ===========澶存枃浠?=============================================*/
 #include "UpctrlTask.h"
 #include "mech_calibration.h"
 #include "route_exec.h"
 #include "eye_station.h"
+#include "eye_case_test.h"
 #include "eye_link.h"
 #include "loc_source.h"
 #include "rcs.h"
@@ -100,6 +101,7 @@ void upctrl_task(void *p_arg)
     while (1)
     {
         /* 1. 搴旂敤鏈懆鏈熸帶鍒跺弬鏁帮紝璇诲彇鏈€鏂板畾浣嶅拰瑙嗚鍛戒护銆?*/
+        BaseMove_BeginCycle();
         AgvAction_ApplyBasePid();
         servo_step_scale = act_kind == AGV_ACT_GRAB ? grab_servo_scale : servo_scale_stack;
         uint8_t previous_area = nav_start_area;
@@ -126,9 +128,14 @@ void upctrl_task(void *p_arg)
         }
 
         /* 3. 浠诲姟璋冨害鎵ц璺戠偣鎴栨満姊板姩浣滐紝搴曠洏涓庢満鏋勫垎鍒彂閫佺數娴併€?*/
-        if (mech_cal_enabled) MechCal_Update();
-        else if (MECH_COLLECTION_ONLY) { /* 閲囬泦/璋冭瘯鐗堬細涓嶈嚜鍔ㄨ窇璺嚎涓庣珯鍐呯姸鎬佹満锛涗笂鐢典繚鎸佸拰 J/A 鐐瑰姩鐢?Mech_Update 璐熻矗銆?*/ }
-        else if (!RouteExec_Update()) EyeStation_Update();
+        if (EyeCaseTest_Update()) { /* 单Case仅拥有机构，底盘保持零速。 */ }
+        else if (!AgvMission_RelativeUpdate())
+        {
+            if (mech_cal_enabled) MechCal_Update();
+            else if (MECH_COLLECTION_ONLY) { /* 閲囬泦/璋冭瘯鐗堬細涓嶈嚜鍔ㄨ窇璺嚎涓庣珯鍐呯姸鎬佹満锛涗笂鐢典繚鎸佸拰 J/A 鐐瑰姩鐢?Mech_Update 璐熻矗銆?*/ }
+            else if (!RouteExec_Update()) EyeStation_Update();
+        }
+        if (!mech_cal_enabled) BaseMove_KeepIdle(); /* Keep zero-speed feedback active without overwriting owner/calibration commands. */
         EyeLink_Status();
         AgvObserve_Update(); /* 鍙璁板綍褰撳墠姝ラ銆佺瓑寰呭師鍥犲拰鏈鑰楁椂銆?*/
         /* heartbeat removed: state changes are sent via 0x29 */

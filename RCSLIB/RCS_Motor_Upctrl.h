@@ -254,6 +254,9 @@ float MotorNode_Get_TargetAngle(Motor_Ctrl_Node* Node);    //输出：角度
 uint8_t MotorNode_Judge_PowerOverload(Motor_Ctrl_Node* Node);
 uint8_t MotorNode_Judge_Selfcheck(Motor_Ctrl_Node* Node,uint8_t state);
 //函数组5：更新电机节点的输出值
+/* Optional target/speed limits; NULL leaves other projects unchanged. */
+void MotorNode_SetLimitHooks(float (*angle_limit)(float, Motor_Ctrl_Node*),
+                            int16_t (*speed_limit)(int16_t, Motor_Ctrl_Node*));
 void MotorNode_Update_Current(int16_t Cur,Motor_Ctrl_Node* Node);//直接更新电机输出电流
 void MotorNode_Update_Spd(int16_t Spd,Motor_Ctrl_Node* Node);//指定速度并更新电流
 void MotorNode_Update_Angle(float angle,Motor_Ctrl_Node* Node);//指定角度更新电流

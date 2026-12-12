@@ -6,7 +6,7 @@ STATUS_NAMES = (
     'mcu_heartbeat_state', 'mcu_boot_id', 'mcu_heartbeat_sequence', 'mcu_heartbeat_tx_count',
     'ring_shift_wait_cause', 'ring_shift_wait_ms', 'ring_shift_id', 'ring_shift_state', 'ring_shift_reason', 'ring_shift_reject_id',
     'ring_shift_reject_reason', 'ring_shift_target_x', 'ring_shift_target_y',
-    'manual_send_state', 'manual_tx45_count', 'ring_shift_tx_count', 'ring_shift_max_mm',
+    'manual_send_state', 'manual_tx39_count', 'manual_tx43_count', 'manual_tx45_count', 'ring_shift_tx_count', 'ring_shift_max_mm',
 )
 
 
@@ -17,7 +17,7 @@ class VisionCommandPanel(W.QWidget):
         self.buttons = {}
         layout = W.QVBoxLayout(self)
         note = W.QLabel('通过调试口请求STM32，从视觉串口发送完整协议帧。0x45先切换板端到完整视觉流程，再通知NX启动；'
-                        '0x25使用真实状态和递增序号。下方0x23测试会实际移动底盘。')
+                        '本版用0x29回传状态，0x25已停用。下方0x23测试会实际移动底盘。')
         note.setWordWrap(True)
         layout.addWidget(note)
 
@@ -27,7 +27,7 @@ class VisionCommandPanel(W.QWidget):
             (0x39, '发0x39 到位通知', 1, '只通知NX到站，不改变下位机跑点进度。'),
             (0x43, '发0x43 单件完成', 3, '只通知NX单件完成，不增加板端件数。'),
             (0x45, '启动全流程并发0x45', 4, '自动开放视觉命令并发送45 FF FF 45；运行中不重置，停止后先复位。'),
-            (0x25, '立即发0x25 真实心跳', 5, '使用当前真实state、boot_id和sequence；不伪造READY，不清零序号。'),
+            (0x25, '0x25已停用（状态看0x29）', 5, '本版不再发送0x25，请看0x29系统状态。'),
             (0x24, '重发0x24 当前粗移状态', 6, '重发当前请求状态，不伪造DONE；还没有粗移记录时不发送。'),
         ]):
             button = W.QPushButton(title)
@@ -103,8 +103,10 @@ class VisionCommandPanel(W.QWidget):
     def refresh(self):
         table = getattr(self.host, 'table', {})
         manual = next((item for item in table.values() if item['name'] == 'test_send_resp'), {})
-        for code in (0x45, 0x25, 0x24):
-            self.buttons[code].setEnabled(float(manual.get('max', 0)) >= 6)
+        available = {item['name'] for item in table.values()}
+        for code, capability in ((0x45, 'manual_tx45_count'), (0x24, 'ring_shift_tx_count')):
+            self.buttons[code].setEnabled(bool(manual) and capability in available)
+        self.buttons[0x25].setEnabled(False)
         self.shift_button.setEnabled(any(item['name'] == 'ring_shift_test_cmd' for item in table.values()))
         data = getattr(self.host, 'mission_values', {})
         def value(name):
@@ -116,10 +118,10 @@ class VisionCommandPanel(W.QWidget):
         heartbeat = {0:'INIT 初始化/未开放', 1:'READY 可接新任务', 2:'BUSY 任务中', 3:'FAULT 故障'}
         shift = {0:'无已接纳请求', 1:'已暂存，等待可执行', 2:'正在移动', 3:'DONE 已停车', 5:'FAILED 失败锁定', 6:'CANCELLED 已取消'}
         sent = {0:'无请求', 1:'已进入发送队列', 2:'无粗移记录，未发送0x24', 3:'命令值无效',
-                4:'启动编号未就绪，未发送心跳', 5:'发送队列忙', 6:'未发45：任务占用或已停止；运行中不重启，停止后先复位'}
+                4:'0x25心跳已停用，未发送', 5:'发送队列忙', 6:'未发45：任务占用或已停止；运行中不重启，停止后先复位'}
         wait_cause = {0:'准备启动',2:'等当前机构动作完成/收回',4:'等新定位'}
         self.status.setText(
-            '心跳：%s | boot_id %s | 下一序号 %s | 心跳已入队 %s帧\n'
+            '历史心跳（本版停用）：%s | boot_id %s | 序号 %s | 历史入队 %s帧；当前状态走0x29\n'
             '粗移：请求%s，%s，原因%s | 最近拒绝：请求%s / 原因%s | 目标XY %s / %s\n'
             '最近手动发送：%s | 面板0x45次数 %s | 0x24累计 %s' % (
                 heartbeat.get(value('mcu_heartbeat_state'), '--'), show('mcu_boot_id'),
@@ -128,4 +130,4 @@ class VisionCommandPanel(W.QWidget):
                 show('ring_shift_reject_id'), show('ring_shift_reject_reason'),
                 show('ring_shift_target_x'), show('ring_shift_target_y'),
                 sent.get(value('manual_send_state'), '--'), show('manual_tx45_count'), show('ring_shift_tx_count')) +
-            '\n暂存等待：%s，已等%s ms；忙时不报FAILED，完成后自动执行' % (wait_cause.get(value('ring_shift_wait_cause'),'--'),show('ring_shift_wait_ms')))
+            '\n手动39次数%s / 43次数%s\n暂存等待：%s，已等%s ms；忙时不报FAILED，完成后自动执行' % (show('manual_tx39_count'),show('manual_tx43_count'),wait_cause.get(value('ring_shift_wait_cause'),'--'),show('ring_shift_wait_ms')))

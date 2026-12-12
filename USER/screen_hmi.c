@@ -53,17 +53,11 @@ static uint32_t screen_raw_first_us, screen_raw_last_us;
 
 /* 显示缓存：只在值变化时发送，避免刷屏占满串口。 */
 static uint8_t screen_task_locked;
-static char screen_task_text[16];
-static char screen_last_task[16];
-static char screen_last_stage[16];
-static char screen_last_grab[16];
-static char screen_last_place[16];
-static char screen_last_mode[16];
-static int32_t screen_last_count = -1;
+static char screen_task_text[24];
+static char screen_last_task[24];
 static uint32_t screen_grab_ok_count;   /* 抓取成功次数 */
 static uint32_t screen_place_ok_count;  /* 放置/码垛成功次数 */
 static uint8_t screen_qr_prev_valid;
-static uint8_t screen_last_act_kind;
 
 static void Screen_IRQHandler(void);
 static void Screen_Task(void *p_arg);
@@ -80,7 +74,7 @@ static void Screen_Clean(char *dst, const char *src, uint8_t size)
     while ((src != 0) && (src[i] != '\0') && (i < (uint8_t)(size - 1U))) {
         char c = src[i];
         /* 串口屏指令用双引号包裹文本，这里过滤控制字符和引号。 */
-        if ((c < 0x20) || (c > 0x7E) || (c == '"') || (c == '\\')) {
+        if (((c < 0x20) && (c != '\r') && (c != '\n')) || (c > 0x7E) || (c == '"') || (c == '\\')) {
             c = '.';
         }
         dst[i] = c;
@@ -160,16 +154,21 @@ void Screen_SetNumber(const char *object, int32_t value)
     Screen_Enqueue(cmd);
 }
 
+static void Screen_SetCount(const char *object, uint32_t value)
+{
+    Screen_SetNumber(object, (int32_t)value);
+}
+
 void Screen_ReportGrabSuccess(void)
 {
     screen_grab_ok_count++;
-    Screen_SetNumber(SCREEN_OBJ_GRAB_COUNT, (int32_t)screen_grab_ok_count);
+    Screen_SetCount(SCREEN_OBJ_GRAB_COUNT, screen_grab_ok_count);
 }
 
 void Screen_ReportPlaceSuccess(void)
 {
     screen_place_ok_count++;
-    Screen_SetNumber(SCREEN_OBJ_PLACE_COUNT, (int32_t)screen_place_ok_count);
+    Screen_SetCount(SCREEN_OBJ_PLACE_COUNT, screen_place_ok_count);
 }
 
 void Screen_ShowPage(uint8_t page)
@@ -183,17 +182,31 @@ void Screen_ShowPage(uint8_t page)
 void Screen_SetTaskCode(const char *text)
 {
     char clean[16];
+    char display[20];
+    uint8_t i;
+    uint8_t j = 0U;
 
     Screen_Clean(clean, text, (uint8_t)sizeof(clean));
     if (clean[0] == '\0') {
         return;
     }
+
+    /* 15-char task code: split after the 8th character, e.g.
+     * 123+321+\r456+123. The t0 control must be tall enough for two lines. */
+    for (i = 0U; (clean[i] != '\0') && ((j + 2U) < sizeof(display)); i++) {
+        if (i == 8U) {
+            display[j++] = '\r';
+        }
+        display[j++] = clean[i];
+    }
+    display[j] = '\0';
+
     strncpy(screen_task_text, clean, sizeof(screen_task_text) - 1U);
     screen_task_text[sizeof(screen_task_text) - 1U] = '\0';
     screen_task_locked = 1U;
-    strncpy(screen_last_task, screen_task_text, sizeof(screen_last_task) - 1U);
+    strncpy(screen_last_task, clean, sizeof(screen_last_task) - 1U);
     screen_last_task[sizeof(screen_last_task) - 1U] = '\0';
-    Screen_SetText(SCREEN_OBJ_TASK, screen_task_text);
+    Screen_SetText(SCREEN_OBJ_TASK, display);
 }
 
 void Screen_ClearTaskCode(void)
@@ -207,68 +220,18 @@ void Screen_ClearTaskCode(void)
 
 /* ---------------- 状态文字映射 ---------------- */
 
-static const char *Screen_GrabStep(uint8_t step)
-{
-    switch (step) {
-    case 1U:  return "PREP";
-    case 2U:  return "ALIGN";
-    case 3U:  return "DOWN";
-    case 4U:  return "DOWN WAIT";
-    case 5U:  return "CLOSE";
-    case 6U:  return "CLOSE WAIT";
-    case 7U:  return "LIFT";
-    case 8U:  return "TRAY";
-    case 9U:  return "TRAY WAIT";
-    case 10U: return "TRAY LOWER";
-    case 11U: return "OPEN";
-    case 13U: return "RETRACT";
-    case 14U: return "GIMBAL";
-    case 15U: return "FINISH";
-    default:  return "RUN";
-    }
-}
 
-static const char *Screen_PlaceStep(uint8_t step)
-{
-    switch (step) {
-    case 1U:  return "ALIGN";
-    case 2U:  return "SLOT";
-    case 3U:  return "PICK";
-    case 4U:  return "PICK WAIT";
-    case 5U:  return "PICK DOWN";
-    case 6U:  return "CLOSE";
-    case 7U:  return "LIFT";
-    case 8U:  return "TO GROUND";
-    case 9U:  return "LOWER";
-    case 10U: return "RELEASE";
-    case 11U: return "FINISH";
-    default:  return "RUN";
-    }
-}
 
-static const char *Screen_PhaseText(uint8_t phase)
-{
-    switch (phase) {
-    case 0U:  return "READY";
-    case 1U:  return "NAV";
-    case 2U:  return "VISION";
-    case 3U:  return "END";
-    case 4U:  return "STOP";
-    default:  return "UNKNOWN";
-    }
-}
+
+
+
 
 /* ---------------- 周期刷新 ---------------- */
 
 void Screen_Refresh(void)
 {
-    char buf[16];
-    char grab[16];
-    char place[16];
-    char mode[16];
     char qr[16];
-    const char *phase_text;
-    uint8_t kind, step, valid, i;
+    uint8_t valid, i;
     uint32_t mask;
 
     if (!screen_ready) {
@@ -302,70 +265,8 @@ void Screen_Refresh(void)
     }
     screen_qr_prev_valid = valid;
 
-    /* 站号/阶段。 */
-    sprintf(buf, "ST%u PH%u", (unsigned)mis_station, (unsigned)mis_phase);
-    if (strcmp(buf, screen_last_stage) != 0) {
-        strcpy(screen_last_stage, buf);
-        Screen_SetText(SCREEN_OBJ_STAGE, buf);
-    }
+    /* Counters are updated by Screen_ReportGrabSuccess/PlaceSuccess. */
 
-    /* 抓取/抓回状态。 */
-    kind = act_kind;
-    step = act_step;
-    if (kind == AGV_ACT_GRAB) {
-        sprintf(grab, "G:%s", Screen_GrabStep(step));
-    } else if (kind == AGV_ACT_BACK) {
-        sprintf(grab, "B:%s", Screen_GrabStep(step));
-    } else if ((screen_last_act_kind == AGV_ACT_GRAB) ||
-               (screen_last_act_kind == AGV_ACT_BACK)) {
-        strcpy(grab, "DONE");
-    } else if (screen_last_grab[0] == '\0') {
-        strcpy(grab, "IDLE");
-    } else {
-        grab[0] = '\0';
-    }
-    if ((grab[0] != '\0') && (strcmp(grab, screen_last_grab) != 0)) {
-        strcpy(screen_last_grab, grab);
-        Screen_SetText(SCREEN_OBJ_GRAB, grab);
-    }
-
-    /* 放置/码垛状态。 */
-    if (kind == AGV_ACT_PLACE) {
-        sprintf(place, "P:%s", Screen_PlaceStep(step));
-    } else if (kind == AGV_ACT_STACK) {
-        sprintf(place, "S:%s", Screen_PlaceStep(step));
-    } else if ((screen_last_act_kind == AGV_ACT_PLACE) ||
-               (screen_last_act_kind == AGV_ACT_STACK)) {
-        strcpy(place, "DONE");
-    } else if (screen_last_place[0] == '\0') {
-        strcpy(place, "IDLE");
-    } else {
-        place[0] = '\0';
-    }
-    if ((place[0] != '\0') && (strcmp(place, screen_last_place) != 0)) {
-        strcpy(screen_last_place, place);
-        Screen_SetText(SCREEN_OBJ_PLACE, place);
-    }
-    screen_last_act_kind = kind;
-
-    /* 总状态：等待原因 Wxx 与主阶段一起显示。 */
-    phase_text = Screen_PhaseText(mis_phase);
-    if ((mis_wait != 0U) && ((mis_phase == 1U) || (mis_phase == 2U))) {
-        sprintf(mode, "%s W%u", phase_text, (unsigned)mis_wait);
-    } else {
-        strncpy(mode, phase_text, sizeof(mode) - 1U);
-        mode[sizeof(mode) - 1U] = '\0';
-    }
-    if (strcmp(mode, screen_last_mode) != 0) {
-        strcpy(screen_last_mode, mode);
-        Screen_SetText(SCREEN_OBJ_MODE, mode);
-    }
-
-    /* 已完成件数。 */
-    if ((int32_t)mis_count != screen_last_count) {
-        screen_last_count = (int32_t)mis_count;
-        Screen_SetNumber(SCREEN_OBJ_COUNT, screen_last_count);
-    }
 }
 
 /* ---------------- 接收中断与按钮事件 ---------------- */
@@ -559,8 +460,8 @@ static void Screen_Task(void *p_arg)
 
     /* 等串口屏启动完成，避免开机指令被吞掉。 */
     delay_ms(SCREEN_BOOT_MS);
-    Screen_SetNumber(SCREEN_OBJ_GRAB_COUNT, 0);
-    Screen_SetNumber(SCREEN_OBJ_PLACE_COUNT, 0);
+    Screen_SetCount(SCREEN_OBJ_GRAB_COUNT, 0U);
+    Screen_SetCount(SCREEN_OBJ_PLACE_COUNT, 0U);
     Screen_ShowPage(0);
     Screen_Flush();
 

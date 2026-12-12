@@ -3,7 +3,7 @@
 #include <stdint.h>
 typedef struct
 {
-    float u, v; /* Camera x/down and y/right, millimetres; historical member names. */
+    float u, v; /* Camera x/right and y/down, millimetres; historical member names. */
     float yaw;
     uint32_t received_us, count;
     uint8_t seq, job, type, label, flags, diameter;

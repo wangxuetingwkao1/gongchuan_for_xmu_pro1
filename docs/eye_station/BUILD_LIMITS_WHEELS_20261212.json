@@ -1,0 +1,81 @@
+{
+  "date": "2026-12-12",
+  "project": "C:\\Users\\16844\\Desktop\\agv_stm32_eye_hand_stations_20261209",
+  "files": {
+    "CAN1": {
+      "path": "OBJ\\F407Practice_CAN1.hex",
+      "sha256": "71da995750c78e7cfb7142311e1126ef0141ead5e37924f61761354da8eb2d7f",
+      "errors": 0,
+      "warnings": 0,
+      "log": "USER\\build_limits_wheels_can1_20261212.log"
+    },
+    "CAN2": {
+      "path": "OBJ\\F407Practice_CAN2.hex",
+      "sha256": "72b82b44580c81195ca08597470c7ee5c6c33594d41c2fbdddbfb6eb1e16736d",
+      "errors": 0,
+      "warnings": 0,
+      "log": "USER\\build_limits_wheels_can2_20261212.log"
+    }
+  },
+  "default_can": 1,
+  "main_hex_matches": "CAN1",
+  "flashed": false,
+  "physical_motion": false,
+  "camera_axes": "X right / Y down; no extra XY swap in hand-eye transform; Y controls extension",
+  "extension_dir": -1,
+  "lift_dir_preserved": -1,
+  "gimbal_dir_preserved": 1,
+  "hard_software_limits_mm": {
+    "extension": [
+      0,
+      139.98
+    ],
+    "lift": [
+      0,
+      168.45
+    ]
+  },
+  "limit_policy": "clamp target before position PID; block outward speed at/beyond bound before speed PID; retain speed control and holding current; allow inward recovery",
+  "logical_wheel_positions": [
+    "left_front",
+    "right_front",
+    "right_rear",
+    "left_rear"
+  ],
+  "physical_can_ids": [
+    3,
+    4,
+    1,
+    2
+  ],
+  "source_sha256": {
+    "USER/coord_tf.c": "c2936b64cb9dc8c22d98f65998299567c7b7ddfcb45ce4346925ae894fa48a4f",
+    "USER/coord_tf.h": "225cf9e7432315806b6300d72487590cc9702a09103b2e2326f37ab832cbd274",
+    "USER/arm_motor.c": "7ea07bb1787e9d481dba0823a2121278af317cd17b24f7887978674abdec2d92",
+    "USER/arm_motor.h": "a921fedbb439b10a9c645f52d3670d33dc2d5fd52738bb82f0c8460ac3b60d52",
+    "USER/mechanism_control.c": "b136df6cdb57042c62824d13656ff64a10c7f36ac7cb21eb2b683206664ffcc6",
+    "USER/mech_calibration.c": "964432b2dd6f2e825b3a9976dd101372174793382900c8f8b42265d2e5b37a04",
+    "USER/eye_params.c": "9ae10f1f1fa4e56be7ee310b8d2fa31efcb76d2d4f5d5d347df5e0243faf0955",
+    "USER/dbg_link.c": "6062085d4c06171eaa673bf469fc6c36135e8d0f22384898d1dab3ffe1deb017",
+    "RCSLIB/RCS_Motor_Upctrl.c": "ba6659aa6934706a8f2ec4b83ef7986966a5971bb6c03ba134a7735749ddc7c7",
+    "RCSLIB/RCS_Motor_Upctrl.h": "4626685d04478570211418cf2c3bee370ede1d10ae0d119859fcbf80239ad79b",
+    "RCSLIB/RCS_BaseMove.c": "e143057e67999c18306e7a9f3c18ce957f223154e8b7294ec4d313eb88ce9b3a",
+    "pid_tuner/action_tuning_data.py": "655d4c82e379dd41ce4d827efdb92580a7d1a7177569f2472e844c4d7feaf11c",
+    "tools/calibration/mechanism_calibration_panel.py": "49b4e5598dd63155b184736d1e97e999cc3a5af04c86d32af9ba5e6dfc2fa565"
+  },
+  "tests_passed": [
+    "test_arm_limits_c.py (actual motor PID entries and actual arm limit functions)",
+    "test_arm_startup_c.py (CAN1 and CAN2)",
+    "test_calibration_c.py (CAN1 and CAN2, actual wheel feedback ID mapping)",
+    "test_can2_base_c.py (CAN1 and CAN2 actual node initialization/getters)",
+    "test_signed_station_c.py (source signs/scales, nonzero rotor origins, all five stations, 15 completions)",
+    "test_coord_calibration_c.py (fixed scene extension/Y invariance)",
+    "test_case_actions_c.py",
+    "test_action_calibration_panel.py",
+    "test_calibration_panel.py",
+    "test_page_source.py"
+  ],
+  "audit": "MECHANISM_VALUES_AUDIT_20261212.md",
+  "unverified": "Hardware direction after flashing, true travel/zero and inertial stopping; camera extrinsic numeric values and actual visual convergence. No physical motor or serial operations performed.",
+  "superseded_by": "BUILD_RELATIVE_V2_GRAB_20261212.json"
+}

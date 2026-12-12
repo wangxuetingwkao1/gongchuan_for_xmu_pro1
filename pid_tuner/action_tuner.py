@@ -15,6 +15,7 @@ from numeric_inputs import unlimit_numeric_input
 from agv_observe_panel import KINDS, STEP_TEXT
 from agv_setup_panel import STATIONS
 from mission_panel import WAIT_TEXT, STATION_ZONES
+from grab_diagnostics import grab_condition_text
 from action_tuning_data import (HELP, MECHANICS, APPROACH, COMMON, MOTOR_GROUPS,
                                 TARGETS, MEASURE_FIELDS, CASE_HELP, description)
 
@@ -22,8 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # 眼在手上固件(eye_station.c)：站内四动作状态/视觉/定位字段名，全部来自 USER/eye_debug_table.inc。
 MECHANISM_LIVE = [
     'arm_ext_now', 'arm_lift_now', 'arm_yaw_now', 'eye_tray_soft', 'eye_claw_soft']
-FAST = MECHANISM_LIVE + [
-    'eye_active', 'eye_step', 'eye_substep', 'eye_station', 'eye_error', 'eye_disk_u', 'eye_disk_v']
+FAST = MECHANISM_LIVE + ['eye_active', 'eye_step', 'eye_substep', 'eye_station', 'eye_error', 'eye_disk_u', 'eye_disk_v', 'eye_disk_flags', 'eye_wait', 'eye_home_done', 'eye_front_valid', 'eye_stable', 'eye_block', 'eye_block_actual', 'eye_block_limit', 'eye_obs_u', 'eye_obs_v', 'eye_obs_flags', 'eye_obs_seq', 'eye_rx_reason', 'eye_target_type', 'eye_target_label', 'eye_ext_error', 'eye_lift_error', 'base_body_right', 'base_body_front', 'base_body_turn', 'loc_x', 'loc_y', 'loc_yaw', 'loc_valid', 'eye_obs_job', 'eye_state_ms', 'eye_wire_count', 'eye_slot', 'eye_test_active', 'eye_test_state', 'eye_test_error']
 # 机构与圆心优先进入R/B；剩余字段由后台Q持续读回。
 LIVE = FAST + [
     'eye_disk_count', 'arm_feedback_ok', 'eye_ext_error', 'eye_lift_error', 'eye_yaw_target_legacy',
@@ -36,7 +36,14 @@ LIVE = FAST + [
     'eye_obs_v', 'eye_queue_drops', 'arm_zeroed', 'loc_zeroed', 'loc_result', 'field_reverse_x',
     'field_reverse_y', 'field_axes_confirmed', 'zone2_x', 'zone2_y', 'zone2_yaw', 'eye_yaw_error',
     'eye_wire_color', 'eye_wire_slot', 'eye_wire_ring', 'eye_wire_job', 'eye_wire_station',
-    'eye_qr_count', 'eye_qr_bad', 'eye_qr_result', 'arm_work_yaw']
+    'eye_qr_count', 'eye_qr_bad', 'eye_qr_result', 'arm_work_yaw',
+    'eye_setup_ready', 'eye_task_valid', 'eye_min_frames']
+LIVE += ['eye_test_station', 'eye_test_case', 'eye_test_slot', 'eye_test_ring', 'eye_test_active', 'eye_test_state', 'eye_test_error', 'eye_test_phase', 'eye_test_ms', 'eye_test_mask']
+LIVE += ['manual_send_state', 'manual_tx39_count', 'manual_tx43_count', 'manual_tx45_count']
+LIVE += ['motor_can_bus', 'base_rel_axes_version', 'base_rel_block',
+    'base_wheel_lf_id', 'base_wheel_rf_id', 'base_wheel_rr_id', 'base_wheel_lr_id']
+LIVE += ['base_rx_%d' % i for i in range(1,5)] + ['arm_rx_5', 'arm_rx_6', 'arm_rx_7']
+LIVE = list(dict.fromkeys(LIVE))  # 前43路必须含真实Case、采用标志、卡点和动作输出。
 FLOW_FIELDS = ['eye_active', 'eye_station', 'eye_batch', 'eye_cmd', 'eye_step', 'eye_substep',
                'eye_wait', 'eye_error', 'eye_done', 'eye_missing']
 GUARD = ['eye_active', 'eye_step', 'eye_wait', 'eye_error', 'loc_valid']
@@ -155,7 +162,7 @@ class ActionWorkspace(W.QWidget):
         self.summary.setWordWrap(True)
         self.summary.setStyleSheet('font-size:18px;font-weight:bold;color:#176276')
         layout.addWidget(self.summary)
-        self.mechanism = W.QLabel('机构反馈：伸缩 -- mm ｜ 升降 -- mm ｜ 云台 --°\n舵机软件角：料盘 --° ｜ 夹爪 --°\n圆心：相机X向下 -- mm ｜ 相机Y向右 -- mm')
+        self.mechanism = W.QLabel('机构反馈：伸缩 -- mm ｜ 升降 -- mm ｜ 云台 --°\n舵机软件角：料盘 --° ｜ 夹爪 --°\n圆心：相机X向右 -- mm ｜ 相机Y向下 -- mm')
         self.mechanism.setWordWrap(True)
         self.mechanism.setStyleSheet('font-size:17px')
         layout.addWidget(self.mechanism)
@@ -175,6 +182,9 @@ class ActionWorkspace(W.QWidget):
         self.button(flow, '停止（eye_cmd=2）', self.eye_stop)
         self.button(flow, '复位（eye_cmd=3）', self.eye_reset)
         self.button(flow, '回读眼状态', self.read_eye_status)
+        self.button(flow, '手动发0x43（只通知视觉）', lambda: self.send_visual_response(0x43))
+        self.button(flow, '手动发0x39（到站通知）', lambda: self.send_visual_response(0x39))
+        self.button(flow, '0x45启动视觉全流程', self.start_visual_flow)
         layout.addLayout(flow)
         self.flow_status = W.QLabel('眼状态：启动后由 eye_station/eye_batch 推进；当前未连接。')
         self.flow_status.setWordWrap(True)
@@ -473,6 +483,10 @@ class ActionWorkspace(W.QWidget):
                   'eye_obs_u', 'eye_obs_v', 'eye_disk_u', 'eye_disk_v', 'eye_wire_count', 'eye_rx_reason',
                   'eye_wire_color', 'eye_wire_slot', 'eye_wire_ring', 'eye_wire_x', 'eye_wire_y',
                   'eye_wire_job', 'eye_wire_station', 'eye_target_type', 'eye_target_label']
+        wanted += ['eye_block', 'eye_block_actual', 'eye_block_limit', 'eye_home_done', 'eye_front_valid',
+                   'eye_circle_stop_v', 'eye_circle_stop_u', 'eye_circle_dead', 'eye_min_frames', 'eye_frame_ms',
+                   'eye_front_x', 'eye_front_y', 'eye_front_yaw',
+                   'base_body_right', 'base_body_front', 'base_body_turn', 'eye_ext_error', 'eye_lift_error']
         wanted += MECHANISM_LIVE
         present = {item['name'] for item in self.host.table.values()}
         names = [name for name in wanted if name in present]
@@ -540,6 +554,18 @@ class ActionWorkspace(W.QWidget):
                 num('eye_active'), num('eye_step'), num('eye_substep'), num('eye_wait'),
                 num('eye_done'), num('eye_missing'), num('eye_error'),
                 num('eye_station'), num('eye_batch'), num('loc_valid'), num('arm_feedback_ok')))
+        grab_wait = {100:'回初始位：抬高、收回0、转作业角', 101:'到观察伸出/高度',
+                     102:'等有效新圆心：type6/label0', 103:'圆心XY或航向尚未对准',
+                     104:'等底盘回到记录位置', 105:'等本件有效新物块：type1/对应槽',
+                     106:'等XY窗口和连续新帧', 107:'等实际抓取高度',
+                     108:'等实际伸缩到当前目标', 109:'闭爪保持等待',
+                     110:'底盘原位停车，机构回车盘放料', 111:'抓稳后抬高', 112:'旧版丢失恢复（新版不再自动进入）'}
+        if int(d.get('eye_station', 0)) == 1 and int(d.get('eye_active', 0)) and int(d.get('eye_step', 0)) < 250:
+            self.eye_status.setText(self.eye_status.text() + '\n抓取正在等：' + grab_wait.get(int(d.get('eye_wait', 0)), '本步执行/切换'))
+        if int(d.get('eye_station', 0)) == 1:
+            self.eye_status.setText(self.eye_status.text() + '\n【当前条件】' + grab_condition_text(d))
+        if int(d.get('eye_error', 0)) == 31:
+            self.eye_status.setText(self.eye_status.text() + '\n启动条件未齐：机械确认=%s，任务有效=%s，连续帧数=%s；还需有效站号1～5/轮次1～2。' % (num('eye_setup_ready'), num('eye_task_valid'), num('eye_min_frames')))
         rx = d.get('eye_wire_count', d.get('eye_rx_count'))
         state = '--'
         if rx is not None:
@@ -552,13 +578,19 @@ class ActionWorkspace(W.QWidget):
                    8: '重复或旧帧', 9: '任务码映射失败'}
         reason = reasons.get(int(d.get('eye_rx_reason', -1)), '等待回读')
         self.eye_vision.setText(
-            '35原始收帧：%s / %s帧；动作采用%s帧；%s\n'
+            '35原始收帧：%s / %s帧；任务缓存%s帧（不代表目标可见）；%s\n'
             '线上站%s / job%s；任务码查出颜色%s → 车盘槽%s → 地面环%s；'
-            '相机X向下=%s，Y向右=%s mm；MCU当前等type%s / label%s' % (
+            '相机X向右=%s，Y向下=%s mm；MCU当前等type%s / label%s' % (
                 state, num('eye_wire_count'), num('eye_rx_count'), reason,
                 num('eye_wire_station'), num('eye_wire_job'), num('eye_wire_color'),
                 num('eye_wire_slot'), num('eye_wire_ring'), num('eye_wire_x', 2), num('eye_wire_y', 2),
                 num('eye_target_type'), num('eye_target_label')))
+        def flag_text(name):
+            if name not in d: return '--'
+            flags = int(d[name])
+            return '%d（%s）' % (flags, '不可见' if not flags & 1 else '触边/歧义，不用于抓取' if flags & 6 else '标记可见，仍需新帧与任务匹配')
+        self.eye_vision.setText(self.eye_vision.text() + '\n圆心原帧标志=%s；本件物块缓存标志=%s。' % (flag_text('eye_disk_flags'), flag_text('eye_obs_flags')))
+
 
     def selected_kind(self):
         return self.kind.currentData()
@@ -781,7 +813,7 @@ class ActionWorkspace(W.QWidget):
     def start_batch(self):
         """启动所选动作对应 eye_station：1抓取 2放置 5码垛 3抓回（写 eye_station/eye_batch/eye_cmd=1）。"""
         kind = self.selected_kind()
-        station = KIND_STATION.get(kind, 1)
+        station = self.eye_station_box.currentData() if kind == 2 and self.eye_station_box.currentData() in (2, 4) else KIND_STATION.get(kind, 1)
         self.eye_station_box.setCurrentIndex(self.eye_station_box.findData(station))
         self.eye_start()
 
@@ -796,10 +828,12 @@ class ActionWorkspace(W.QWidget):
         self.eye_reset()
 
     def start_visual_flow(self):
-        self.eye_start()
+        self.eye_write([('test_send_resp', 4)], '启动全流程并发45')
 
     def send_visual_response(self, code):
-        self.host.log('眼在手上固件无 test_send_resp；请用入口的 eye_cmd 启动/停止/复位。')
+        value = {0x39: 1, 0x43: 3}.get(code)
+        if value is not None:
+            self.eye_write([('test_send_resp', value)], '发0x%02X；不改变板端进度' % code)
 
     def hold_selected(self):
         self.eye_reset()
@@ -814,7 +848,7 @@ class ActionWorkspace(W.QWidget):
         fresh = now - self.host.value_times.get('eye_step', 0) <= 3
         return ('%s眼状态｜站%d(%s) 轮%d｜Case %d 子步 %d｜完成 %d 缺 %d｜等待 %d 错误 %d｜%s' % (
             '' if fresh else '【状态待回传/过期】', station, fam, batch, step, sub,
-            done, miss, wait, err, '运行中' if active else '空闲'))
+            done, miss, wait, err, ('已停止，需复位' if step == 250 else '故障锁定，需复位' if step == 251 else '运行中') if active else '空闲'))
 
     def hold_current(self):
         self.eye_stop()
@@ -1079,13 +1113,13 @@ class ActionWorkspace(W.QWidget):
         fam = KIND_FAMILY[kind]
         def val(name, dec=3):
             return '--' if name not in self.host.value_times else ('%.*f' % (dec, d.get(name, 0.0)))
-        text = '%s：相机目标 X向下=%s / Y向右=%s mm｜当前Y误差=%s / X误差=%s mm' % (
+        text = '%s：相机目标 X向右=%s / Y向下=%s mm｜当前Y误差=%s / X误差=%s mm' % (
             KINDS[kind], val(ty), val(tx), val('eye_du'), val('eye_dv'))
         if kind == 2:
             text += '\nP0/P1共用eye_align_x/y；距离容差%s mm，平移增益%s；各环姿态另看ring_yaw/ext。' % (
                 val('eye_align_dead'), val('eye_align_gain'))
         else:
-            text += '\nX/Y窗口=%s/%s mm；X修伸缩增益=%s；Y修正增益=%s。' % (
+            text += '\nX/Y窗口=%s/%s mm；Y修伸缩增益=%s；X横向修正增益=%s。' % (
                 val('eye_%s_window_v' % fam), val('eye_%s_window_u' % fam),
                 val('eye_%s_gain_v' % fam), val('eye_%s_gain_u' % fam))
         if 'arm_ext_now' in self.host.value_times:
@@ -1109,7 +1143,7 @@ class ActionWorkspace(W.QWidget):
             return text
         return ('机构反馈：伸缩 %s mm ｜ 升降 %s mm ｜ 云台 %s°\n'
                 '舵机软件角：料盘 %s° ｜ 夹爪 %s°\n'
-                '圆心：相机X向下 %s mm ｜ 相机Y向右 %s mm') % (
+                '圆心：相机X向右 %s mm ｜ 相机Y向下 %s mm') % (
                     value('arm_ext_now'), value('arm_lift_now'), value('arm_yaw_now'),
                     value('eye_tray_soft'), value('eye_claw_soft'),
                     value('eye_disk_u'), value('eye_disk_v'))
@@ -1117,6 +1151,7 @@ class ActionWorkspace(W.QWidget):
     def tick(self):
         d, now = self.host.mission_values, time.monotonic()
         self._update_eye_status(d, now)
+        self.case_servos.case_test.tick(d, now)
         self.mechanism.setText(self.mechanism_status_text(d, now))
         fresh = bool(self.host.link) and now - self.host.value_times.get('eye_step', 0) <= 1.5
         self.close_diagnosis.hide()
@@ -1221,14 +1256,19 @@ def configure_action_window(host):
     host.visible_parameters = visible_parameters
 
     # 按可见页面切换遥测；导航页与机构页各自保留高速字段，不增加无线通道上限。
-    nav_fast = MECHANISM_LIVE + ['loc_x', 'loc_y', 'loc_yaw', 'mis_phase', 'mis_wait', 'mis_nav_point', 'mis_nav_running']
-    nav_live = nav_fast + ['eye_disk_u', 'eye_disk_v', 'mis_station', 'act_kind', 'act_step', 'act_slot', 'act_wait',
+    nav_fast = MECHANISM_LIVE + ['loc_x', 'loc_y', 'loc_yaw', 'mis_phase', 'mis_wait', 'mis_nav_point', 'mis_nav_running',
+                'action_raw_x', 'action_raw_y', 'action_raw_yaw',
+                'base_rel_target_x', 'base_rel_target_y', 'base_rel_target_yaw',
+                'base_body_right', 'base_body_front', 'base_body_turn',
+                'agv_w0_t', 'agv_w1_t', 'agv_w2_t', 'agv_w3_t']
+    nav_live = nav_fast + ['action_raw_frames', 'action_offset_x', 'action_offset_y',
+                'base_wheel_lf_id', 'base_wheel_rf_id', 'base_wheel_rr_id', 'base_wheel_lr_id', 'eye_disk_u', 'eye_disk_v', 'mis_station', 'act_kind', 'act_step', 'act_slot', 'act_wait',
                 'mis_target_x', 'mis_target_y', 'mis_target_yaw', 'nav_command_x', 'nav_command_y', 'nav_command_yaw',
                 'nav_fault', 'nav_stage', 'nav_conflict', 'nav_conflict_hit', 'field_fault', 'field_hit', 'field_limit',
                 'field_guard_enabled', 'field_warn_only', 'mis_loc_age_ms', 'mis_skip_vision', 'mis_auto_nav',
                 'mis_nav_speed', 'mis_nav_turn_speed', 'nav_yaw_P', 'nav_yaw_error', 'nav_turn_first', 'nav_start_area',
                 'mis_rx_zone', 'mis_rx_code', 'mis_rx_slot', 'mis_rx_x', 'mis_rx_y', 'mis_rx_yaw', 'mis_vision_age_ms',
-                'mis_tx39_count', 'act_tx43_count', 'mis_stop', 'mis_allowed', 'base_rel_state', 'base_rel_active', 'hold_case']
+                'mis_tx39_count', 'act_tx43_count', 'mis_stop', 'mis_allowed', 'base_rel_state', 'base_rel_axes_version', 'base_rel_block', 'base_rel_active', 'cal_enabled', 'loc_valid', 'loc_zeroed', 'loc_age_ms', 'motor_can_bus', 'base_rx_1', 'base_rx_2', 'base_rx_3', 'base_rx_4', 'hold_case']
     host.navigation_fast_names = nav_fast
     host.navigation_live_names = nav_live
     host.action_navigation_profile = False

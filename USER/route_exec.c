@@ -178,7 +178,7 @@ static uint8_t RequestPath(const uint8_t *d, uint8_t visual)
     uint8_t reason = 0, id = d[0], count = d[1];
     if (visual && route_owner != 1)
         reason = 4;
-    else if (EyeStation_Owns() || shift_pending || ring_shift_state == 2 || search_active)
+    else if (base_rel_active || EyeStation_Owns() || shift_pending || ring_shift_state == 2 || search_active)
         reason = 3;
     else if (route_estop || mis_stop)
         reason = 6;
@@ -229,7 +229,7 @@ static uint8_t RequestPath(const uint8_t *d, uint8_t visual)
 }
 static void LegacyRegion(uint8_t zone)
 {
-    if (route_owner != 1 || mis_stop || route_estop)
+    if (base_rel_active || route_owner != 1 || mis_stop || route_estop)
     {
         mis_reject_count++;
         return;
@@ -267,7 +267,7 @@ static void ShiftCommand(const uint8_t *d)
         return;
     }
     uint8_t station = eye_station;
-    if (shift_pending || ring_shift_state == 2 || route_busy || search_active)
+    if (base_rel_active || shift_pending || ring_shift_state == 2 || route_busy || search_active)
         reason = 2;
     else if (route_estop || mis_stop)
         reason = 10;
@@ -310,7 +310,7 @@ static void SearchCommand(const uint8_t *d)
     int16_t dy = (int16_t)((uint16_t)d[2] | ((uint16_t)d[3] << 8));
     float distance = hypotf(dx, dy);
     uint8_t raw = eye_active && eye_station == 1 && eye_step <= 2;
-    if (route_estop || mis_stop || route_busy || shift_pending || search_active ||
+    if (base_rel_active || route_estop || mis_stop || route_busy || shift_pending || search_active ||
         (!scan_wait && !raw) || !Loc_Ready() || distance <= 0 || distance > (raw ? 100 : 600))
     {
         mis_reject_count++;
@@ -331,7 +331,7 @@ static void SearchCommand(const uint8_t *d)
 }
 uint8_t RouteExec_OnFrame(uint8_t code, const uint8_t *d, uint8_t len)
 {
-    if(MechCal_Owns() && (code==0x21||code==0x22||code==0x23||code==0x36)) {
+    if((MechCal_Owns() || eye_test_active || eye_test_cmd) && (code==0x21||code==0x22||code==0x23||code==0x36)) {
         if(code==0x23 && len==6)ShiftReply(d[5],4,10,eye_station<=3?3:4);
         else if(code==0x36 && len==10)Ack(d[0],2,0,0,4);
         return 1;

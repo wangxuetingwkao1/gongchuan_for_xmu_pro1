@@ -1,7 +1,9 @@
-#include "arm_motor.h"
+﻿#include "arm_motor.h"
 #include "coord_tf.h"
 #include "mech_calibration.h"
+#include "eye_station.h"
 #include "rcs.h"
+const uint8_t motor_can_bus = MOTOR_CAN_BUS;
 Motor_Ctrl_Node gimbal_motor;
 PID_Struct gimbal_spd_pid, gimbal_ang_pid;
 
@@ -40,10 +42,65 @@ float ArmSegScale(float ae)
 static float yaw_origin;
 static const uint8_t arm_ids[3] = {5, 6, ARM_GIMBAL_CAN_ID};
 
+/* 伸缩/升降统一限位：所有位置目标和速度命令在进入PID前经过这里。
+ * 只裁目标与外向速度，不清零电流，边界处仍保留速度环制动/升降支撑。 */
+float ArmMotor_LimitMm(uint8_t axis, float mm)
+{
+    float cap = axis == 1 ? ARM_EXT_MAX_MM : ARM_LIFT_MAX_MM;
+    float low = axis == 1 ? eye_ext_min : eye_lift_min;
+    float high = axis == 1 ? eye_ext_max : eye_lift_max;
+    low = isfinite(low) ? fmaxf(0, fminf(cap, low)) : 0;
+    high = isfinite(high) ? fmaxf(low, fminf(cap, high)) : cap;
+    return fmaxf(low, fminf(high, mm));
+}
+static uint8_t LimitAxis(Motor_Ctrl_Node *node, float *zero, float *scale)
+{
+    if (node == &ext_motor)
+    {
+        *zero = arm_ext_zero;
+        *scale = ext_k / ext_dir;
+        return 1;
+    }
+    if (node == &lift_motor)
+    {
+        *zero = arm_lift_zero;
+        *scale = lift_k / lift_dir;
+        return 2;
+    }
+    return 0; /* 底盘、云台不套用直线机构行程。 */
+}
+float ArmMotor_LimitAngle(float angle, Motor_Ctrl_Node *node)
+{
+    float zero, scale;
+    uint8_t axis = LimitAxis(node, &zero, &scale);
+    if (!axis) return angle;
+    if ((axis == 1 && !arm_ext_zeroed) || (axis == 2 && !arm_lift_zeroed) ||
+        !isfinite(scale) || fabsf(scale) < 1e-9f)
+        return MotorNode_Get_Angle(node);
+    if (!isfinite(angle)) angle = MotorNode_Get_Angle(node);
+    return zero + ArmMotor_LimitMm(axis, (angle - zero) * scale) / scale;
+}
+int16_t ArmMotor_LimitSpeed(int16_t rpm, Motor_Ctrl_Node *node)
+{
+    float zero, scale;
+    uint8_t axis = LimitAxis(node, &zero, &scale);
+    if (!axis) return rpm;
+    if ((axis == 1 && !arm_ext_zeroed) || (axis == 2 && !arm_lift_zeroed) ||
+        !isfinite(scale) || fabsf(scale) < 1e-9f)
+        return 0;
+    float mm = (MotorNode_Get_Angle(node) - zero) * scale;
+    float low = ArmMotor_LimitMm(axis, -1e9f), high = ArmMotor_LimitMm(axis, 1e9f);
+    if (!isfinite(mm) || (mm <= low && rpm * scale < 0) ||
+        (mm >= high && rpm * scale > 0))
+        return 0;
+    return rpm; /* 到边界仍允许向行程内退回。 */
+}
+
 void ArmMotor_Init(void)
 {
+    MotorNode_SetLimitHooks(ArmMotor_LimitAngle, ArmMotor_LimitSpeed);
     gimbal_motor.Motor_Type = RMESC_M2006;
-    MotorNode_Init_C610(CAN_GROUP_1, ARM_GIMBAL_CAN_ID, &gimbal_motor);
+    MotorNode_Init_C610(MOTOR_BUS_GROUP, ARM_GIMBAL_CAN_ID, &gimbal_motor);
     gimbal_spd_pid = PID_Get_RM2006_Speed_Pid();
     gimbal_ang_pid = PID_Get_RM3508_Angle_Pid();
     /* 起调值。速度环电流上限与位置环输出转速上限分别调。 */
@@ -57,7 +114,7 @@ void ArmMotor_Init(void)
     gimbal_ang_pid.Limit_Output = 4000;
     MotorNode_Add_SpeedPid(&gimbal_motor, &gimbal_spd_pid);
     MotorNode_Add_AnglePid(&gimbal_motor, &gimbal_ang_pid);
-    MotorNode_Add(CAN_GROUP_1, &gimbal_motor);
+    MotorNode_Add(MOTOR_BUS_GROUP, &gimbal_motor);
     gimbal_motor.Use_Mech_PID = 1;
 }
 
@@ -65,7 +122,7 @@ uint8_t ArmMotor_Ready(void)
 {
     uint32_t now = RTOS_Get_RealTime_Us();
     for (uint8_t i = 0; i < 3; i++)
-        if (rm1_rx_count[arm_ids[i]] < 3 || (uint32_t)(now - rm1_rx_us[arm_ids[i]]) > 100000U)
+        if (motor_rx_count[arm_ids[i]] < 3 || (uint32_t)(now - motor_rx_us[arm_ids[i]]) > 100000U)
             return 0;
     return arm_zeroed && arm_ext_zeroed && arm_lift_zeroed && arm_feedback_ok;
 }
@@ -75,14 +132,14 @@ void ArmMotor_Update(void)
     uint32_t now    = RTOS_Get_RealTime_Us();
     arm_feedback_ok = 1;
     for (uint8_t i = 0; i < 3; i++)
-        if (rm1_rx_count[arm_ids[i]] < 3 || (uint32_t)(now - rm1_rx_us[arm_ids[i]]) > 100000U)
+        if (motor_rx_count[arm_ids[i]] < 3 || (uint32_t)(now - motor_rx_us[arm_ids[i]]) > 100000U)
             arm_feedback_ok = 0;
     /* 各轴首组有效反馈分别记录上电初始位置，不执行机械寻零。 */
-    if (!arm_ext_zeroed && rm1_rx_count[6] >= 3 && (uint32_t)(now - rm1_rx_us[6]) <= 100000U)
+    if (!arm_ext_zeroed && motor_rx_count[6] >= 3 && (uint32_t)(now - motor_rx_us[6]) <= 100000U)
         ArmMotor_SetZero(1);
-    if (!arm_lift_zeroed && rm1_rx_count[5] >= 3 && (uint32_t)(now - rm1_rx_us[5]) <= 100000U)
+    if (!arm_lift_zeroed && motor_rx_count[5] >= 3 && (uint32_t)(now - motor_rx_us[5]) <= 100000U)
         ArmMotor_SetZero(2);
-    if (!arm_zeroed && rm1_rx_count[ARM_GIMBAL_CAN_ID] >= 3 && (uint32_t)(now - rm1_rx_us[ARM_GIMBAL_CAN_ID]) <= 100000U) {
+    if (!arm_zeroed && motor_rx_count[ARM_GIMBAL_CAN_ID] >= 3 && (uint32_t)(now - motor_rx_us[ARM_GIMBAL_CAN_ID]) <= 100000U) {
         /* 云台同样以上电初始位置为0度；不使用PWM软件角。 */
         yaw_origin = MotorNode_Get_Angle(&gimbal_motor);
         arm_zeroed = 1;
@@ -100,7 +157,7 @@ void ArmMotor_Update(void)
     arm_lift_error           = (lift_motor.Out_Angle - arm_lift_zero) * lift_k / lift_dir - arm_lift_now;
     float base_p    = gimbal_ang_pid.P;
     gimbal_ang_pid.P = base_p * ArmSegScale(fabsf(arm_yaw_error));
-    if (arm_zeroed && rm1_rx_count[ARM_GIMBAL_CAN_ID] >= 3 && (uint32_t)(now - rm1_rx_us[ARM_GIMBAL_CAN_ID]) <= 100000U) {
+    if (arm_zeroed && motor_rx_count[ARM_GIMBAL_CAN_ID] >= 3 && (uint32_t)(now - motor_rx_us[ARM_GIMBAL_CAN_ID]) <= 100000U) {
         if (!MechCal_DriveSpeed(3))
             MotorNode_Update_Angle(gimbal_motor.Out_Angle, &gimbal_motor);
     } else

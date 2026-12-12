@@ -1,0 +1,45 @@
+{
+  "date": "2026-12-12",
+  "authorized_by_user": "烧",
+  "firmware": "OBJ/F407Practice.hex",
+  "sha256": "2d53c8b771f4f920fc4b0cb0c18194c6cb03e76ffcb33379527d7965fae238c7",
+  "can_bus": 1,
+  "flash_result": "Programming Done; Verify OK",
+  "start": "2026-12-12 14:25:59.490 +08:00",
+  "keil_finished_time": "2026-12-12 14:26:41 +08:00 (seconds precision)",
+  "total_seconds_from_keil_log_range": [
+    41.51,
+    42.51
+  ],
+  "first_success_screen_observed_seconds": 51.498,
+  "observations": [
+    {
+      "seconds": 3.303,
+      "stage": "Erase",
+      "address": "0x08010000"
+    },
+    {
+      "seconds": 28.577,
+      "stage": "Program",
+      "address": "0x08025000"
+    },
+    {
+      "seconds": 40.838,
+      "stage": "Verify",
+      "progress_percent": 28
+    },
+    {
+      "seconds": 51.498,
+      "stage": "Success log visible"
+    }
+  ],
+  "stage_duration_note": "Polling did not capture exact phase transitions; do not report exact individual stage times.",
+  "payload_bytes": 228128,
+  "address_range": [
+    "0x8000000",
+    "0x8037b20"
+  ],
+  "settings_changed": false,
+  "reset_or_run_clicked": false,
+  "motion_command_sent": false
+}

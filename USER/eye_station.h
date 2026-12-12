@@ -8,13 +8,21 @@ typedef struct
 typedef struct
 {
     float observe_lift, approach_lift, contact_lift, safe_lift, observe_ext;
-    float target_u, target_v, contact_u, contact_v;
-    float window_u, window_v, gain_u, gain_v, max_step_mm, max_step_deg;
+    float target_u, target_v, contact_u, contact_v; /* 旧名：u存Y下，v存X右。 */
+    float window_u, window_v, gain_u, gain_v, max_step_mm, max_step_deg; /* 窗口u=Y/v=X；增益u=横向X，v=伸缩Y。 */
     float ring_yaw[3], ring_ext[3];
 } EyeSetting;
+/* 无视觉单Case检查：独立于正式站内流程，不推进任务、不发送43。 */
+extern volatile uint8_t eye_test_cmd, eye_test_station, eye_test_case, eye_test_slot, eye_test_ring;
+extern volatile uint8_t eye_test_active, eye_test_state, eye_test_error, eye_test_phase, eye_test_mask;
+extern volatile uint32_t eye_test_ms;
+extern volatile ArmPose eye_test_taught[3];
+extern const uint8_t eye_test_version;
 extern volatile EyeSetting eye_grab, eye_place, eye_back, eye_stack, eye_temp;
 extern volatile ArmPose eye_tray_pose, eye_taught[3];
 extern volatile uint8_t eye_cmd, eye_station, eye_active, eye_step, eye_substep;
+extern volatile uint8_t eye_block; /* 只读：抓取实际卡点，见面板grab_diagnostics.py。 */
+extern volatile float eye_block_actual, eye_block_limit;
 extern volatile uint8_t eye_batch, eye_item, eye_done, eye_missing, eye_error, eye_wait;
 extern volatile uint8_t eye_setup_ready, eye_auto_back, eye_teach_mask, eye_job;
 extern volatile uint8_t eye_colors[2][3], eye_rings[2][3];
@@ -33,6 +41,7 @@ extern volatile float eye_grab_lateral_max, eye_grab_back_max, eye_grab_forward_
 extern volatile float eye_front_x, eye_front_y, eye_front_yaw;
 extern volatile uint8_t eye_front_valid;
 extern volatile float eye_ext_min, eye_ext_max, eye_ext_margin, eye_base_feed_speed;
+extern volatile float eye_lift_min, eye_lift_max;
 extern volatile float eye_circle_stop_v, eye_circle_stop_u, eye_circle_dead, eye_circle_gain;
 extern volatile float eye_circle_mm_px, eye_circle_margin;
 extern volatile float eye_base_hold_speed, eye_base_dead, eye_teach_drift;

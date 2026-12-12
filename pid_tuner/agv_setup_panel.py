@@ -16,6 +16,14 @@ from route_frame import (CURRENT_FRAME, POINTS, ROUTE_SCHEMA, ROUTE_SNAPSHOT_VER
 
 RECTS = ['中心可行外框', '左上中心禁区', '右上中心禁区', '左下中心禁区', '右下中心禁区']
 STATIONS = ['扫码区', '原料①', '粗加工①', '暂存①', '原料②', '粗加工②', '暂存②码垛', '返回起点']
+RELATIVE_DIAGNOSTICS = ['base_rel_axes_version', 'base_rel_state', 'base_rel_block', 'base_rel_active',
+    'base_rel_target_x', 'base_rel_target_y', 'base_rel_target_yaw',
+    'action_raw_x', 'action_raw_y', 'action_raw_yaw', 'action_raw_frames', 'action_offset_x', 'action_offset_y',
+    'base_body_right', 'base_body_front', 'base_body_turn', 'agv_w0_t', 'agv_w1_t', 'agv_w2_t', 'agv_w3_t',
+    'cal_enabled', 'loc_valid', 'loc_zeroed', 'loc_age_ms', 'loc_result', 'motor_can_bus',
+    'base_rx_1', 'base_rx_2', 'base_rx_3', 'base_rx_4',
+    'base_wheel_lf_id', 'base_wheel_rf_id', 'base_wheel_rr_id', 'base_wheel_lr_id', 'field_fault', 'mis_stop', 'route_estop']
+
 
 
 def blank_config():
@@ -318,8 +326,8 @@ class SetupPanel(W.QWidget):
         box = W.QGroupBox('底盘相对移动单测（场地坐标；与任务互斥，不发视觉完成信号）')
         grid = W.QGridLayout(box)
         self.relative_inputs = {}
-        fields = [('base_rel_dx', 'ΔX mm（上为正）', -5000, 5000, 0),
-                  ('base_rel_dy', 'ΔY mm（左为正）', -5000, 5000, 0),
+        fields = [('base_rel_dx', 'ΔX mm（零航向：向车后为正）', -5000, 5000, 0),
+                  ('base_rel_dy', 'ΔY mm（零航向：向车右为正）', -5000, 5000, 0),
                   ('base_rel_dyaw', 'Δyaw 度（定位正方向）', -180, 180, 0),
                   ('base_rel_speed', '平移速度 mm/s', .1, 3.402823466e38, 50),
                   ('base_rel_turn_speed', '转向速度 rad/s', .01, 1.5, .4),
@@ -334,7 +342,7 @@ class SetupPanel(W.QWidget):
             self.relative_inputs[name] = field
             grid.addWidget(W.QLabel(label), row * 2, col)
             grid.addWidget(field, row * 2 + 1, col)
-        self.relative_unmapped = W.QCheckBox('空地小步单测：地图未采完也可动（≤200mm / ≤90°；请先清空周围）')
+        self.relative_unmapped = W.QCheckBox('地图未采完也允许相对移动（不加额外位移/速度上限）')
         grid.addWidget(self.relative_unmapped, 4, 0, 1, 3)
         start = W.QPushButton('执行相对移动')
         start.setObjectName('base_relative_start')
@@ -349,11 +357,26 @@ class SetupPanel(W.QWidget):
         self.relative_status = W.QLabel('等待新固件参数；此处位移是从当前定位加增量。')
         self.relative_status.setWordWrap(True)
         grid.addWidget(self.relative_status, 7, 0, 1, 3)
+        prepare = W.QPushButton('准备相对移动：退出空闲采集／清停止（不移动）')
+        prepare.setObjectName('base_relative_prepare')
+        prepare.clicked.connect(self.prepare_relative)
+        grid.addWidget(prepare, 8, 0, 1, 3)
+        origin = W.QPushButton('启停区1：当前位置设为0（修改定位原点，不移动）')
+        origin.setObjectName('base_relative_zero_1')
+        origin.clicked.connect(lambda: self.set_relative_origin(1))
+        grid.addWidget(origin, 9, 0, 1, 2)
+        origin2 = W.QPushButton('启停区2：按已填坐标对齐')
+        origin2.setObjectName('base_relative_zero_2')
+        origin2.clicked.connect(lambda: self.set_relative_origin(2))
+        grid.addWidget(origin2, 9, 2)
+        note = W.QLabel('相对位移依靠定位闭环。首次先设定位起点；已有有效起点不要重复设零。有坐标不代表loc_valid=1。相对移动前请退出采集。')
+        note.setWordWrap(True)
+        grid.addWidget(note, 10, 0, 1, 3)
         for col, (title, axis) in enumerate([('只执行X位移', 'base_rel_dx'), ('只执行Y位移', 'base_rel_dy'), ('只执行相对转角', 'base_rel_dyaw')]):
             button = W.QPushButton(title)
             button.clicked.connect(lambda checked=False, name=axis: self.start_relative(name))
             grid.addWidget(button, 6, col)
-        grid.setRowStretch(8, 1)
+        grid.setRowStretch(11, 1)
         return box
 
     def start_relative(self, axis=None):
@@ -364,19 +387,72 @@ class SetupPanel(W.QWidget):
                 return
             values = [(name, field.value() if axis is None or name == axis or name not in ('base_rel_dx', 'base_rel_dy', 'base_rel_dyaw') else 0)
                       for name, field in self.relative_inputs.items()]
-            if self.relative_unmapped.isChecked() and self.cache.get('field_guard_enabled', 1):
-                dx, dy = values[0][1], values[1][1]
-                if math.hypot(dx, dy) > 200 or abs(values[2][1]) > 90 or values[3][1] > 50 or values[4][1] > .5:
-                    self.host.log('空地单测上限：合位移200mm、转角90度、50mm/s、0.5rad/s')
-                    return
             if not self.begin_operation(): return
             values += [('base_rel_unmapped', int(self.relative_unmapped.isChecked())), ('base_rel_cmd', 1)]
             def submitted():
-                self.transact(self.queries(['base_rel_state', 'base_rel_active',
-                    'base_rel_target_x', 'base_rel_target_y', 'base_rel_target_yaw']), self.end_operation)
-            self.transact(self.commands(values), submitted)
+                self.transact(self.queries(RELATIVE_DIAGNOSTICS), self.end_operation)
+            def version_checked():
+                if int(self.cache.get('base_rel_axes_version', 0) or 0) < 6:
+                    self.fail('当前固件没有本次轴向修复，请先烧录新HEX；未发送移动命令')
+                    return
+                self.transact(self.commands(values), submitted)
+            # 先问板端真实版本，不能只更新面板就触发仍有轴向错误的旧固件。
+            self.transact(self.queries(['base_rel_axes_version']), version_checked)
         except ValueError as error:
             self.fail(str(error) + '；需要重新编译烧录新固件')
+
+    def set_relative_origin(self, zone):
+        """使用已有loc_zero_cmd；只建立全局坐标基准，不启动底盘。"""
+        if not self.begin_operation():
+            return
+        guards = ['cal_state', 'base_rel_active', 'route_busy', 'eye_active', 'act_kind', 'mis_nav_running', 'ring_shift_state']
+        def checked():
+            busy = [n for n in guards if self.cache.get(n, 0) != 0 and
+                    (n != 'cal_state' or self.cache[n] == 1) and
+                    (n != 'ring_shift_state' or self.cache[n] == 2)]
+            if busy:
+                self.fail('仍在执行：' + '、'.join(busy) + '；停止后再建立定位起点')
+                return
+            def verify():
+                def finish():
+                    if self.cache.get('loc_valid') != 1 or self.cache.get('loc_zeroed') != 1:
+                        self.fail('定位起点未建立：需新鲜定位帧且任务空闲；loc_result=%s，帧龄=%sms' %
+                                  (self.cache.get('loc_result', '--'), self.cache.get('loc_age_ms', '--')))
+                        return
+                    self.host.log('定位起点已建立（启停区%d）；没有发送底盘运动命令。后续相对移动不需重复设零。' % zone)
+                    self.end_operation()
+                self.transact(self.queries(['loc_zero_cmd', 'loc_result', 'loc_zeroed', 'loc_valid',
+                                            'loc_age_ms', 'loc_x', 'loc_y', 'loc_yaw']), finish)
+            self.transact(self.commands([('loc_zero_cmd', zone)]), verify)
+        try:
+            self.transact(self.queries(guards), checked)
+        except ValueError as error:
+            self.fail(str(error))
+
+    def prepare_relative(self):
+        """人工准备不发运动命令；执行中的采集、路线或作业不强行抢占。"""
+        if not self.begin_operation():
+            return
+        guard = ['cal_state', 'base_rel_active', 'route_busy', 'eye_active', 'act_kind', 'mis_nav_running']
+        def checked():
+            busy = [n for n in guard if self.cache.get(n, 0) != 0 and
+                    (n != 'cal_state' or self.cache[n] == 1)]
+            if busy:
+                self.fail('仍在执行：' + '、'.join(busy) + '；先停止当前动作')
+                return
+            def verify():
+                def finish():
+                    if any(self.cache.get(n, 1) != 0 for n in ('cal_enabled', 'mis_stop', 'route_estop')):
+                        self.fail('尚未释放控制权，请查看采集/任务状态')
+                        return
+                    self.host.log('相对移动准备完成：已退出采集并清停止；没有移动，也没有更改定位原点')
+                    self.end_operation()
+                self.transact(self.queries(['cal_enabled', 'mis_stop', 'route_estop']), finish)
+            self.transact(['CE 0'] + self.commands([('route_cmd', 5)]), verify)
+        try:
+            self.transact(self.queries(guard), checked)
+        except ValueError as error:
+            self.fail(str(error))
 
     def transact(self, commands, done=None):
         if self.pending or self.queue:
@@ -432,13 +508,41 @@ class SetupPanel(W.QWidget):
             self.fail('整套快照回复超时；此次读取未写入板端参数' if self.fast_snapshot is not None else '板子回复超时；请重新读取核对')
         d = self.host.mission_values
         states = {0:'待命', 1:'执行中', 2:'已到位', 3:'已取消', 4:'任务占用/停止未复位',
-                  5:'定位无帧或过期', 6:'地图/路径拦截', 7:'参数无效', 8:'超时停车', 9:'已停止'}
+                  5:'定位未清零、无帧或过期', 6:'地图/路径拦截', 7:'参数无效', 8:'超时停车', 9:'已停止'}
         state = d.get('base_rel_state', self.cache.get('base_rel_state'))
         if state is not None:
             get = lambda n: d.get(n, self.cache.get(n, 0))
             self.relative_status.setText('单测：%s | 目标 X %.1f / Y %.1f / yaw %.1f° | 地图故障 %d' % (
                 states.get(int(state), str(state)), get('base_rel_target_x'), get('base_rel_target_y'),
                 get('base_rel_target_yaw'), int(get('field_fault'))))
+            mask = int(get('base_rel_block'))
+            reasons = [(1,'采集模式未退出'), (2,'路线/搜索占用'), (4,'眼手作业占用'), (8,'旧动作占用'),
+                       (16,'旧跑点占用'), (32,'旧搜索占用'), (64,'停止标志未清'), (128,'路线急停未清')]
+            if int(state) == 4:
+                self.relative_status.setText(self.relative_status.text() + '\n启动被拒绝：' +
+                    '；'.join(text for bit,text in reasons if mask & bit))
+            def shown(name):
+                value = d.get(name, self.cache.get(name))
+                return '--' if value is None else '%.0f' % value
+            self.relative_status.setText(self.relative_status.text() +
+                '\n轴转换版本 %s | 定位有效 %s / 已设起点 %s / 帧龄 %sms | 电机总线 CAN%s | 四轮反馈 %s' % (
+                    shown('base_rel_axes_version'),
+                    shown('loc_valid'), shown('loc_zeroed'), shown('loc_age_ms'), shown('motor_can_bus'),
+                    '/'.join(shown('base_rx_%d' % i) for i in range(1,5))))
+            self.relative_status.setText(self.relative_status.text() + '\n板端轮号：左前%s / 右前%s / 右后%s / 左后%s' % tuple(shown('base_wheel_%s_id' % side) for side in ('lf', 'rf', 'rr', 'lr')))
+        if state is not None:
+            def raw_value(name):
+                value = d.get(name, self.cache.get(name))
+                return '--' if value is None else '%.3f' % value
+            self.relative_status.setText(self.relative_status.text() +
+                '\nAction原始：X %s / Y %s mm / yaw %s°；帧数 %s；偏心补偿X %s / Y %s mm' % tuple(
+                    raw_value(name) for name in ('action_raw_x', 'action_raw_y', 'action_raw_yaw',
+                                                 'action_raw_frames', 'action_offset_x', 'action_offset_y')) +
+                '\n顶部是转换后当前位置；两组零点可不同，静止时请比较各自的变化量。')
+            self.relative_status.setText(self.relative_status.text() +
+                '\n轮组输入：右 %s / 前 %s mm/s / 逆时针 %s rad/s；四轮目标rpm %s' % (
+                    raw_value('base_body_right'), raw_value('base_body_front'), raw_value('base_body_turn'),
+                    '/'.join(raw_value('agv_w%d_t' % i) for i in range(4))))
         if 'act_step'  not in d:
             self.status.setText('尚未收到任务实时数据；请连接板子并完成参数表加载。\n'
                                 '坐标与四个状态机步号显示在窗口顶部；未收到时显示 --。')
@@ -478,7 +582,7 @@ class SetupPanel(W.QWidget):
             return
         if line.startswith('ERR'):
             self.fail(line)
-        elif (self.pending.startswith('W ') and line == 'OK W') or (
+        elif (self.pending == 'CE 0' and line == 'OK CAL 0') or (self.pending.startswith('W ') and line == 'OK W') or (
                 self.pending.startswith('Q ') and line.startswith('V ' + self.pending[2:] + ' ')):
             self.advance()
 

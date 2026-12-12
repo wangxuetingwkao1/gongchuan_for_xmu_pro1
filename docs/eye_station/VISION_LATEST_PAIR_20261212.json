@@ -1,0 +1,186 @@
+[
+  {
+    "station": 1,
+    "batch": 1,
+    "mcu_done": 3,
+    "vision_done": 3,
+    "mcu_error": 0,
+    "received43": 3,
+    "case": 8,
+    "teach_mask": 0,
+    "model_seconds": 6.32,
+    "observations": [
+      [
+        1,
+        1
+      ],
+      [
+        1,
+        2
+      ],
+      [
+        1,
+        3
+      ],
+      [
+        6,
+        0
+      ]
+    ]
+  },
+  {
+    "station": 2,
+    "batch": 1,
+    "mcu_done": 3,
+    "vision_done": 3,
+    "mcu_error": 0,
+    "received43": 3,
+    "case": 4,
+    "teach_mask": 0,
+    "model_seconds": 7.22,
+    "observations": [
+      [
+        2,
+        2
+      ]
+    ]
+  },
+  {
+    "station": 3,
+    "batch": 1,
+    "mcu_done": 3,
+    "vision_done": 3,
+    "mcu_error": 0,
+    "received43": 3,
+    "case": 6,
+    "teach_mask": 0,
+    "model_seconds": 4.98,
+    "observations": [
+      [
+        3,
+        1
+      ],
+      [
+        3,
+        2
+      ],
+      [
+        3,
+        3
+      ]
+    ]
+  },
+  {
+    "station": 4,
+    "batch": 1,
+    "mcu_done": 3,
+    "vision_done": 3,
+    "mcu_error": 0,
+    "received43": 3,
+    "case": 4,
+    "teach_mask": 0,
+    "model_seconds": 7.22,
+    "observations": [
+      [
+        2,
+        2
+      ]
+    ]
+  },
+  {
+    "station": 1,
+    "batch": 2,
+    "mcu_done": 3,
+    "vision_done": 3,
+    "mcu_error": 0,
+    "received43": 3,
+    "case": 8,
+    "teach_mask": 0,
+    "model_seconds": 6.32,
+    "observations": [
+      [
+        1,
+        1
+      ],
+      [
+        1,
+        2
+      ],
+      [
+        1,
+        3
+      ],
+      [
+        6,
+        0
+      ]
+    ]
+  },
+  {
+    "station": 2,
+    "batch": 2,
+    "mcu_done": 3,
+    "vision_done": 3,
+    "mcu_error": 0,
+    "received43": 3,
+    "case": 4,
+    "teach_mask": 0,
+    "model_seconds": 7.34,
+    "observations": [
+      [
+        2,
+        2
+      ]
+    ]
+  },
+  {
+    "station": 3,
+    "batch": 2,
+    "mcu_done": 3,
+    "vision_done": 3,
+    "mcu_error": 0,
+    "received43": 3,
+    "case": 6,
+    "teach_mask": 0,
+    "model_seconds": 4.98,
+    "observations": [
+      [
+        3,
+        1
+      ],
+      [
+        3,
+        2
+      ],
+      [
+        3,
+        3
+      ]
+    ]
+  },
+  {
+    "station": 5,
+    "batch": 2,
+    "mcu_done": 3,
+    "vision_done": 3,
+    "mcu_error": 0,
+    "received43": 3,
+    "case": 5,
+    "teach_mask": 7,
+    "model_seconds": 7.98,
+    "observations": [
+      [
+        4,
+        1
+      ],
+      [
+        4,
+        2
+      ],
+      [
+        4,
+        3
+      ]
+    ]
+  }
+]

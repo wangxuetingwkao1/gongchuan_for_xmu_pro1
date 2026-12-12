@@ -9,7 +9,7 @@ typedef struct
 } Vec3;
 
 /* 随手相机：P_gim需叠加实时伸缩/升降。c2g_t仅零位平移，不能当固定外参。 */
-extern float c2g_r[3][3];
+extern float c2g_r[3][3]; /* 直接接收X右/Y下；Y对应云台系伸缩X轴，不再额外互换。 */
 extern float c2g_t[3];
 extern float cam_grip_offset[3];
 
@@ -34,7 +34,7 @@ extern float lift_dir;
 /**
  * @brief 根据相机绕云台z轴的安装偏角更新c2g_r。
  * @param yaw 相机画面相对云台方向的小偏角，单位：度。
- * @note 相机x向下、y向右；俯视安装矩阵在coord_tf.c，先实测方向。
+ * @note 相机x向右、y向下；俯视安装矩阵在coord_tf.c，先实测方向。
  */
 void Cam_Set_Yaw(float yaw);
 

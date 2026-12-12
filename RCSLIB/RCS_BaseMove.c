@@ -5,10 +5,11 @@
 */
 #include "RCS_BaseMove.h"
 #include "agv_navigation.h"
+#include "motor_bus.h"
 
 /*******************
 X型底盘运动学，默认CAN1通讯
-电机编号、相对坐标系及电机正转时轮子的有效方向如下
+实际CAN电调ID、相对坐标系及轮子有效方向如下；数组逻辑顺序仍左前/右前/右后/左后。
         ↑Y
         |
  1Ｊ----+---Ｋ2
@@ -30,6 +31,8 @@ X型底盘运动学，默认CAN1通讯
 static float wheel_dir[4];		   //轮子正向运动的方向
 static float wheel_distance;		 //轮子和底盘中心的距离
 static float wheel_w_dir[4];		 //旋转时轮子切向速度的方向
+volatile float base_body_vx, base_body_vy, base_body_w; /* 过滤后轮组输入：右/前mm/s、逆时针rad/s。 */
+static uint8_t base_commanded; /* This cycle already has an owner command. */
 static float last_wheel_speed[4];  //上一次下发轮速，用于加速度限幅
 PID_Struct base_speed_pid[4];
 Motor_Ctrl_Node base_move_node[4];
@@ -45,15 +48,27 @@ static void Wheel_Init(void);
 	@name: M_BaseMove_Init
 	@brief: 麦轮底盘初始化(节点式,单独测底盘时Motor_Init只在此调用)
 **/
+void BaseMove_BeginCycle(void)
+{
+    base_commanded = 0;
+}
+void BaseMove_KeepIdle(void)
+{
+    if (!base_commanded)
+        BaseMove_P2P(0, 0, 0); /* No command this cycle: keep the zero-speed loop alive. */
+}
+
 void M_BaseMove_Init(void)
 {
+    /* 逻辑1左前/2右前/3右后/4左后，实际电调ID分别1/2/3/4。 */
+    static const uint8_t wheel_id[4] = {1, 2, 3, 4};
 	for(int i=0;i<4;i++)
 	{
 		//RM2006用C610电调,速度环PID
-		MotorNode_Init_C610(CAN_GROUP_1, i+1, &base_move_node[i]);
+		MotorNode_Init_C610(MOTOR_BUS_GROUP, wheel_id[i], &base_move_node[i]);
 		base_speed_pid[i]=PID_Get_RM2006_Speed_Pid();
 		MotorNode_Add_SpeedPid(&base_move_node[i], &base_speed_pid[i]);
-		MotorNode_Add(CAN_GROUP_1, &base_move_node[i]);
+		MotorNode_Add(MOTOR_BUS_GROUP, &base_move_node[i]);
 	}
 
 	Wheel_Init();		//轮子参数初始化
@@ -66,23 +81,23 @@ void M_BaseMove_Init(void)
 	@param:float move_speed_y						底盘平移速度(mm/s)
 	@param:float rotate_speed            旋转角速度(rad/s，顺时针为负)
 **/
-void BaseMove_P2P(float move_speed_x,float move_speed_y,float rotate_speed)
+static void BaseMove_Output(float move_speed_x,float move_speed_y,float rotate_speed)
 {
+    base_commanded = 1;
+    base_body_vx = move_speed_x;
+    base_body_vy = move_speed_y;
+    base_body_w = rotate_speed;
     /* 显式停车直接清四轮目标的斜坡历史；H、定位过期和视觉等待不再缓慢减速。
      * 只影响底盘轮速，不清升降/伸缩PID及其保持目标。 */
     if(move_speed_x==0 && move_speed_y==0 && rotate_speed==0)
         for(int i=0;i<4;i++)last_wheel_speed[i]=0;
-    if(!AgvField_FilterBodyMotion(&move_speed_x,&move_speed_y,&rotate_speed))
-    {
-        move_speed_x=0;move_speed_y=0;rotate_speed=0;
-        for(int i=0;i<4;i++)last_wheel_speed[i]=0;
-    }
     float target_speed[4] = {0,0,0,0};			//目标转速
 		float max_speed= 0;
 
     for(int i=0;i<4;i++)
 		{
-				target_speed[i] += move_speed_x * cos(-pi/2.0f - wheel_dir[i]) + move_speed_y * cos( 0 - wheel_dir[i]); //平移速度在轮子方向上的投影
+                /* 实车横移：原(+,+,-,-)向左，故向右分量取反；前后、转向分量保持。 */
+                target_speed[i] += -move_speed_x * cos(-pi/2.0f - wheel_dir[i]) + move_speed_y * cos(0 - wheel_dir[i]);
 				target_speed[i] += rotate_speed * wheel_distance * cos(wheel_w_dir[i] - wheel_dir[i]);				//旋转速度在轮子方向上的投影
 				target_speed[i] *= MM_S2R_MIN;				//把轮子线速度(mm/s)转换为轮子转速(r/min)
 				target_speed[i] *= SLOWDOWN_RATE_2006;	//把轮子转速转换为电机转速以便给PID
@@ -109,7 +124,26 @@ void BaseMove_P2P(float move_speed_x,float move_speed_y,float rotate_speed)
 	
 	for(int i= 0;i<4;i++)
 		MotorNode_Update_Spd((int16_t)target_speed[i], &base_move_node[i]); //更新各轮目标转速
-	MotorList_Excute_RM_Group(CAN_GROUP_1, 1U);	//统一下发
+	MotorList_Excute_RM_Group(MOTOR_BUS_GROUP, 1U);	//统一下发
+}
+
+/* 保留旧接口和原来的场地过滤约定，不改变视觉逼近等已有调用。 */
+void BaseMove_P2P(float vx, float vy, float omega)
+{
+    if (!AgvField_FilterBodyMotion(&vx, &vy, &omega))
+        vx = vy = omega = 0.0f;
+    BaseMove_Output(vx, vy, omega);
+}
+
+/* 新作业车体系：back向后、right向右，mm/s；omega逆时针rad/s。
+ * 旧轮组接口X向右、Y向前，因此最终轮组输入为(right, -back)。
+ * 场地过滤仍先用旧控制层的(-back, -right)，避免地图检查再错转90度。 */
+void BaseMove_BackRight(float back, float right, float omega)
+{
+    float legacy_x = -back, legacy_y = -right;
+    if (!AgvField_FilterBodyMotion(&legacy_x, &legacy_y, &omega))
+        legacy_x = legacy_y = omega = 0.0f;
+    BaseMove_Output(-legacy_y, legacy_x, omega);
 }
 
 /**

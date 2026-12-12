@@ -1,5 +1,8 @@
 #include "agv_observe.h"
 #include "agv_actions.h"
+#include "eye_station.h"
+#include "eye_link.h"
+#include "arm_motor.h"
 #include "action_localization.h"
 #include "vision_cmd.h"
 #include "mechanism_control.h"
@@ -169,6 +172,44 @@ static void Read_Alignment(AgvObserve_State *s, uint32_t now)
 
 }
 
+/* 新抓取诊断读取真实eye_step，不再把旧grab_test的0当作当前Case。 */
+static void Read_Eye_Grab(AgvObserve_State *s, uint32_t now)
+{
+    s->step = eye_step;
+    s->stage = 2;
+    const EyeObservation *f = eye_step == 1 && !eye_front_valid ? &eye_circle : &eye_object;
+    s->vision_code = 0x35;
+    s->vision_slot = f->label;
+    s->vision_age_ms = f->count ? (uint32_t)(now - f->received_us) / 1000U : 0xffffffffU;
+    if ((eye_block >= 1 && eye_block <= 7) || (eye_block >= 11 && eye_block <= 16) || eye_wait == 105)
+        s->reason |= OBS_VISION;
+    if (eye_block == 21 || eye_block == 25)
+    {
+        s->reason |= OBS_XY;
+        s->xy_mm = eye_block_actual;
+        s->xy_limit = eye_block_limit;
+    }
+    if (eye_block == 22)
+    {
+        s->reason |= OBS_YAW;
+        s->yaw_mode = 3;
+        s->yaw_deg = eye_block_actual;
+        s->yaw_limit = eye_block_limit;
+    }
+    if (eye_block == 23 || eye_block == 24 || eye_block == 26) s->reason |= OBS_STABLE;
+    if (eye_block == 27 || eye_block == 32) s->reason |= OBS_LIFT;
+    if (eye_block == 28 || eye_block == 33 || eye_block == 35) s->reason |= OBS_EXT;
+    if (eye_block == 30) s->reason |= OBS_LOC_YAW;
+    if (eye_block == 31) s->reason |= OBS_XY;
+    if (eye_wait == 100 || eye_wait == 101)
+    {
+        if (fabsf(arm_ext_error) >= 1.5f || abs(MotorNode_Get_Speed(&ext_motor)) >= 80) s->reason |= OBS_EXT;
+        if (fabsf(arm_lift_error) >= 1.5f || abs(MotorNode_Get_Speed(&lift_motor)) >= 80) s->reason |= OBS_LIFT;
+        if (fabsf(gimbal_tar - arm_yaw_now) >= 0.6f || abs(MotorNode_Get_Speed(&gimbal_motor)) >= 80) s->reason |= OBS_GIMBAL;
+    }
+    if (eye_wait == 109) s->reason |= OBS_DELAY;
+}
+
 void AgvObserve_Update(void)
 {
     AgvObserve_State s = {0};
@@ -186,24 +227,29 @@ void AgvObserve_Update(void)
     s.gimbal_err = fabsf(gimbal_servo.Servo_angle - gimbal_tar);
     s.tray_err = fabsf(tray_servo.Servo_angle - tray_tar);
     s.claw_err = fabsf(claw_servo.Servo_angle - claw_tar);
-    if (s.stage == 1) wanted = OBS_TRAY | Mechanical_Waits(s.kind,s.step);
-    else if (s.stage == 3)
-        wanted = OBS_EXT | OBS_LIFT | OBS_CLAW | (s.kind == AGV_ACT_GRAB ? 0 : OBS_GIMBAL) |
-                 (act_tray_next ? 0 : OBS_TRAY);
-    else if (s.stage == 2) wanted = Mechanical_Waits(s.kind, s.step);
-    else wanted = 0;
-    if ((wanted & OBS_EXT) && !(s.ext_err < dbg_err)) s.reason |= OBS_EXT;
-    if ((wanted & OBS_LIFT) && !(s.lift_err < dbg_err)) s.reason |= OBS_LIFT;
-    if ((wanted & OBS_GIMBAL) && !(s.gimbal_err <= 0.15f)) s.reason |= OBS_GIMBAL;
-    if ((wanted & OBS_TRAY) && !(s.tray_err <= 0.15f)) s.reason |= OBS_TRAY;
-    if ((wanted & OBS_CLAW) && !(s.claw_err <= 0.15f)) s.reason |= OBS_CLAW;
-    s.delay_left_ms = AgvAction_DelayLeftMs();
-    if ((wanted & OBS_DELAY) && s.delay_left_ms) s.reason |= OBS_DELAY;
-    if (s.stage == 2 && !dbg_skip_align &&
-        (((s.kind == AGV_ACT_GRAB || s.kind == AGV_ACT_BACK) && s.step == 2) ||
-         ((s.kind == AGV_ACT_PLACE || s.kind == AGV_ACT_STACK) && s.step == 1))) Read_Alignment(&s, now);
-    if (s.stage == 2 && dbg_hold_case &&
-        dbg_hold_case == s.step) s.reason |= OBS_FREEZE;
+    if (eye_active && eye_station == 1)
+        Read_Eye_Grab(&s, now);
+    else
+    {
+        if (s.stage == 1) wanted = OBS_TRAY | Mechanical_Waits(s.kind,s.step);
+        else if (s.stage == 3)
+            wanted = OBS_EXT | OBS_LIFT | OBS_CLAW | (s.kind == AGV_ACT_GRAB ? 0 : OBS_GIMBAL) |
+                     (act_tray_next ? 0 : OBS_TRAY);
+        else if (s.stage == 2) wanted = Mechanical_Waits(s.kind, s.step);
+        else wanted = 0;
+        if ((wanted & OBS_EXT) && !(s.ext_err < dbg_err)) s.reason |= OBS_EXT;
+        if ((wanted & OBS_LIFT) && !(s.lift_err < dbg_err)) s.reason |= OBS_LIFT;
+        if ((wanted & OBS_GIMBAL) && !(s.gimbal_err <= 0.15f)) s.reason |= OBS_GIMBAL;
+        if ((wanted & OBS_TRAY) && !(s.tray_err <= 0.15f)) s.reason |= OBS_TRAY;
+        if ((wanted & OBS_CLAW) && !(s.claw_err <= 0.15f)) s.reason |= OBS_CLAW;
+        s.delay_left_ms = AgvAction_DelayLeftMs();
+        if ((wanted & OBS_DELAY) && s.delay_left_ms) s.reason |= OBS_DELAY;
+        if (s.stage == 2 && !dbg_skip_align &&
+            (((s.kind == AGV_ACT_GRAB || s.kind == AGV_ACT_BACK) && s.step == 2) ||
+             ((s.kind == AGV_ACT_PLACE || s.kind == AGV_ACT_STACK) && s.step == 1))) Read_Alignment(&s, now);
+        if (s.stage == 2 && dbg_hold_case &&
+            dbg_hold_case == s.step) s.reason |= OBS_FREEZE;
+    }
     changed = !have_state || s.kind != last_kind || s.stage != last_stage || s.step != last_step;
     if (changed) step_start_us = now;
     if (changed || s.reason != last_reason) wait_start_us = now;

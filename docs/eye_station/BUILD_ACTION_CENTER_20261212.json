@@ -1,0 +1,57 @@
+{
+  "project": "C:\\Users\\16844\\Desktop\\agv_stm32_eye_hand_stations_20261209",
+  "reason": "User confirmed Action sensor centered; removed obsolete 47/27mm lever arm. User clarified current pose, not locked target, appears to drift.",
+  "center_offset_mm": [
+    0,
+    0
+  ],
+  "fixed_rotations_unchanged": [
+    135,
+    45
+  ],
+  "axes_version": 4,
+  "wheel_ids_lf_rf_rr_lr": [
+    1,
+    2,
+    3,
+    4
+  ],
+  "default_bus": "CAN1",
+  "raw_params": {
+    "8366": "action_raw_frames",
+    "8367": "action_raw_x",
+    "8368": "action_raw_y",
+    "8369": "action_raw_yaw",
+    "8370": "action_offset_x",
+    "8371": "action_offset_y"
+  },
+  "tests": [
+    "test_action_center_c.py",
+    "test_loc_c.py",
+    "test_relative_dispatch_c.py",
+    "test_relative_panel.py",
+    "panel syntax"
+  ],
+  "builds": {
+    "CAN1": "0 errors / 0 warnings",
+    "CAN2": "0 errors / 0 warnings"
+  },
+  "hex_sha256": {
+    "F407Practice.hex": "155a621a19340ea7388bec4b5987e44a37a2d4100204826282f21c8b64e71d78",
+    "F407Practice_CAN1.hex": "155a621a19340ea7388bec4b5987e44a37a2d4100204826282f21c8b64e71d78",
+    "F407Practice_CAN2.hex": "a3542663dba2e253b61c16e8f44375411f13702fda09c653bda2205bdd5daf2c"
+  },
+  "flashed": false,
+  "hardware_verification": false,
+  "limit": "Latest inspected CSV had X peak-to-peak 0.028mm/Y0.017mm. Old records do not include raw Action fields; cannot attribute all earlier large drift to compensation. Raw and converted values are separate, compare changes not absolute equality. No motor/position-loop gain changes.",
+  "changed_files": {
+    "RCSLIB/GPS_Action.c": "229589519857de631e301fd958b9f4c7699f19345beb052bb19f700984b491cb",
+    "RCSLIB/GPS_Action.h": "d89a382a7f0358f1e7fe301cdd117f79fa38ed9f583da36e402700c05ce9c7f8",
+    "USER/dbg_link.c": "4108bb24b9a97798fc3cb15a4b5c73a3b5a757c05b9d079cfad37f6fb8559761",
+    "USER/eye_debug_table.inc": "79e37f89f4abfacf9fea5de944f5dee7f21ee88148b0a8adc7baface424d73e3",
+    "pid_tuner/agv_setup_panel.py": "1cd76987f2bacf028f4b7056ed751c9ad353744bc6055c26e779b22096ae3000",
+    "pid_tuner/action_tuner.py": "dbd8f596d412c098bc8cedcfd9bcc3a5f807b5c67eef19c1c84a4ed9d6caec74",
+    "pid_tuner/mission_panel.py": "edf34debc2e6701994881a6695cdb48ba571332db40c4303ab233b4f0fff93cc",
+    "tests/eye_station/test_action_center_c.py": "af85ab7763a34c3c57e4635819a51102f45f6e6426980a16281217304e8c9bd2"
+  }
+}

@@ -39,7 +39,8 @@ int MotorNode_Get_Speed(Motor_Ctrl_Node*);
 void Claw_Move_Abs(float);void Gimbal_Move_Abs(float);void Tray_Move_Abs(float);
 uint8_t ArmMotor_Ready(void);uint8_t ArmMotor_Settled(void);void ArmMotor_Hold(void);
 uint8_t Loc_Ready(void);Loc_Pose Loc_Get(void);
-void BaseMove_P2P(float,float,float);
+void Action_Localization_FieldVelocityToBody(float,float,float*,float*);
+void BaseMove_P2P(float,float,float);void BaseMove_BackRight(float,float,float);
 Vec3 Cam_Vec_To_Base(Vec3);
 void RouteExec_Status(uint8_t*);
 void Action_PlaceAlign_Reset(void);
@@ -113,7 +114,9 @@ uint8_t ArmMotor_Settled(void){return !ext_motor.Speed&&!lift_motor.Speed&&!gimb
 void ArmMotor_Hold(void){gimbal_tar=arm_yaw_now;ext_motor.Out_Angle=arm_ext_now;lift_motor.Out_Angle=arm_lift_now;}
 uint8_t Loc_Ready(void){return pos.valid;}
 Loc_Pose Loc_Get(void){return pos;}
+void Action_Localization_FieldVelocityToBody(float x,float y,float*bx,float*by){float a=pos.yaw*DEG2RAD;*bx=-(cosf(a)*x+sinf(a)*y);*by=-(-sinf(a)*x+cosf(a)*y);}
 void BaseMove_P2P(float x,float y,float z){vx=x;vy=y;wz=z;}
+void BaseMove_BackRight(float back,float right,float z){vx=-back;vy=-right;wz=z;}
 Vec3 Cam_Vec_To_Base(Vec3 v){return v;}
 
 void Action_PlaceAlign_Reset(void){}
@@ -190,6 +193,8 @@ static void clear(void){
 }
 static void pathcmd(uint8_t id,uint8_t count,uint8_t a,uint8_t b){uint8_t d[10]={id,count,a,b};RouteExec_OnRx(us);RouteExec_OnFrame(0x36,d,10);}
 int main(void){
+ // Functional route simulation uses explicit valid taught extents for the uncalibrated stations.
+ for(int i=0;i<3;i++){eye_stack.ring_ext[i]=999;eye_stack.ring_yaw[i]=999;}
  EyeStation_OnQr("412+321+214+312",15);
  clear();route_auto_work=0;route_owner=1;
  pathcmd(1,1,1,0);run(1);assert(!route_busy&&last_event==2&&last_reason==2);

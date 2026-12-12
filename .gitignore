@@ -12,3 +12,11 @@ Listings/
 
 # 系统文件
 *.log
+
+# 运行生成物，不入库
+__pycache__/
+*.pyc
+capture/
+backups/
+docs/eye_station/backups/
+pid_tuner/logs/

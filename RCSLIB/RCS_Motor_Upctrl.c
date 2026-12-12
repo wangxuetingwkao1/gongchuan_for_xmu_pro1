@@ -14,6 +14,16 @@
 #include "RCS_Motor_Upctrl.h"
 #include "RCS_dsp.h"
 
+static float (*angle_limit_hook)(float, Motor_Ctrl_Node*);
+static int16_t (*speed_limit_hook)(int16_t, Motor_Ctrl_Node*);
+void MotorNode_SetLimitHooks(float (*angle_limit)(float, Motor_Ctrl_Node*),
+                            int16_t (*speed_limit)(int16_t, Motor_Ctrl_Node*))
+{
+    angle_limit_hook = angle_limit;
+    speed_limit_hook = speed_limit;
+}
+
+
 /* ==========静态函数 ========================================*/
 static inline void Reset_RMESC_OutputCurrent(uint8_t CAN_Group);
 static inline void Update_RMESC_OutputCurrent(uint8_t CAN_Group,Motor_Ctrl_Node* Node);
@@ -120,6 +130,8 @@ void MotorNode_Update_Spd(int16_t Spd,Motor_Ctrl_Node* Node)
 		if (Judge_MotorNode_isPosProtect(Node)!=0)
 			Node->Out_Spd=0;
 		
+		if (speed_limit_hook) Node->Out_Spd=speed_limit_hook(Node->Out_Spd,Node);
+		
 		//excute for variables
 		if (Node->Ctrl_Type==CTRL_TYPE_CUR)
 		{
@@ -145,7 +157,7 @@ void MotorNode_Update_Spd(int16_t Spd,Motor_Ctrl_Node* Node)
 void MotorNode_Update_Angle(float angle,Motor_Ctrl_Node* Node)
 {
 	//更新目标值
-	Node->Out_Angle=angle;
+	Node->Out_Angle=angle_limit_hook ? angle_limit_hook(angle,Node) : angle;
 	//更新当前值
 	Node->Now_Angle=Node->Get_Node_Angle(Node->CAN_ID);
 	
@@ -188,7 +200,7 @@ void MotorNode_Update_Angle(float angle,Motor_Ctrl_Node* Node)
 uint8_t MotorNode_Update_AngleEasy(float angle,float speed,float tor_angle,Motor_Ctrl_Node* Node)
 {
 	//update
-	Node->Out_Angle=angle;
+	Node->Out_Angle=angle_limit_hook ? angle_limit_hook(angle,Node) : angle;
 	Node->Now_Angle=Node->Get_Node_Angle(Node->CAN_ID);
 	
 	//protect
@@ -226,7 +238,7 @@ uint8_t MotorNode_Update_AngleEasy(float angle,float speed,float tor_angle,Motor
 uint8_t MotorNode_Update_AngleFull(float angle,Motor_Ctrl_Node* Node)
 {
 	//更新目标值
-	Node->Out_Angle=angle;
+	Node->Out_Angle=angle_limit_hook ? angle_limit_hook(angle,Node) : angle;
 	//更新当前值
 	Node->Now_Angle=Node->Get_Node_Angle(Node->CAN_ID);
 	

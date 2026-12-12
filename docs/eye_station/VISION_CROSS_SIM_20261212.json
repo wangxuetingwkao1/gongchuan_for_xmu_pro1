@@ -1,0 +1,209 @@
+{
+  "grab_current_3s_debounce": {
+    "mcu": [
+      251,
+      0,
+      3,
+      3,
+      2,
+      10,
+      4,
+      1,
+      2,
+      0
+    ],
+    "vision_done": 1,
+    "vision_phase": "crane_wait",
+    "seconds": 16.7,
+    "trace": [
+      [
+        0.0,
+        0,
+        0
+      ],
+      [
+        0.48,
+        1,
+        0
+      ],
+      [
+        0.6,
+        2,
+        0
+      ],
+      [
+        0.88,
+        5,
+        0
+      ],
+      [
+        1.02,
+        6,
+        0
+      ],
+      [
+        1.26,
+        7,
+        0
+      ],
+      [
+        2.16,
+        0,
+        0
+      ],
+      [
+        2.62,
+        1,
+        0
+      ],
+      [
+        2.68,
+        2,
+        0
+      ],
+      [
+        2.96,
+        5,
+        0
+      ],
+      [
+        3.1,
+        6,
+        0
+      ],
+      [
+        3.34,
+        7,
+        0
+      ],
+      [
+        4.24,
+        0,
+        0
+      ],
+      [
+        4.7,
+        1,
+        4
+      ],
+      [
+        16.7,
+        251,
+        4
+      ]
+    ],
+    "sent_types": {
+      "(1, 0, 1)": 1,
+      "(1, 1, 1)": 108,
+      "(6, 1, 0)": 832,
+      "(1, 0, 2)": 1,
+      "(1, 1, 2)": 726
+    }
+  },
+  "grab_proposed_50ms_debounce": {
+    "mcu": [
+      8,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      3,
+      0
+    ],
+    "vision_done": 3,
+    "seconds": 6.32
+  },
+  "grab_back_three": {
+    "mcu": [
+      6,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      3,
+      0
+    ],
+    "vision_grab_count": 3,
+    "phase": "done",
+    "early_manual43_ignored": true
+  },
+  "grab_missing_circle": {
+    "material_frames": 8,
+    "circle_frames": 0
+  },
+  "place_reference_race": {
+    "mcu": [
+      251,
+      0,
+      2,
+      1,
+      0,
+      14,
+      7,
+      1,
+      0,
+      0
+    ],
+    "vision_ring": 1,
+    "vision_waiting": true,
+    "centering_active": false
+  },
+  "stack_current_per_item": {
+    "mcu": [
+      5,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      3,
+      7
+    ],
+    "vision_phase": "DONE",
+    "vision_placed": 3,
+    "received_43": 3,
+    "first_record_had_43": 0,
+    "first_43_teach_mask": 1,
+    "note": "reference alignment primed; current ZIP per-item flow is otherwise unchanged"
+  },
+  "place_proposed_ring2_policy": {
+    "mcu": [
+      4,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      3,
+      0
+    ],
+    "received_43": 3,
+    "note": "proposed producer policy, not current ZIP"
+  },
+  "stack_proposed_state29_policy": {
+    "mcu": [
+      5,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      3,
+      7
+    ],
+    "received_43": 3,
+    "note": "proposed producer policy, not current ZIP"
+  }
+}

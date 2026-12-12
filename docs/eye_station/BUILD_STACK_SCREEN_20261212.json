@@ -1,0 +1,62 @@
+{
+  "date": "2026-12-12",
+  "default_bus": 1,
+  "binaries": {
+    "CAN1": {
+      "log": "USER\\build_stack_screen_can1_20261212.log",
+      "sha256": "1ceed95dd1956a35e9b64e324355fa6f7af484e895f62689469e7a3f1481ba92",
+      "bytes": 652991,
+      "errors": 0,
+      "warnings": 0
+    },
+    "CAN2": {
+      "log": "USER\\build_stack_screen_can2_20261212.log",
+      "sha256": "776b2d7ff895a1ed02640a49313f00c1af6fb240c95a44ae2fb2f2b58998e02e",
+      "bytes": 652991,
+      "errors": 0,
+      "warnings": 0
+    }
+  },
+  "flashed": false,
+  "physical_test": false,
+  "stack": "current-ring teach -> take tray block -> place/raise -> one real43 -> next ring; three real43 total",
+  "confirmed_targets_unchanged": {
+    "back_xy": [
+      -0.8,
+      6.6
+    ],
+    "stack_xy": [
+      -2.7,
+      8.2
+    ],
+    "back_heights": [
+      60,
+      110
+    ],
+    "stack_heights": [
+      60,
+      90
+    ]
+  },
+  "screen_files_exact_copies": true,
+  "screen_widgets": {
+    "task": "t0 double line",
+    "place_stack_count": "t2 text",
+    "grab_count": "t4 text"
+  },
+  "tests_passed": [
+    "test_actual_c.py (per-item ordering, no43 at record, drift recovery without false43)",
+    "test_case_actions_c.py",
+    "test_route_c.py",
+    "test_case_action_panel.py",
+    "test_action_calibration_panel.py",
+    "test_wire_c.py",
+    "simulate_vision_pair.py (current stack flow: three placed/three43 after reference alignment primed)"
+  ],
+  "remaining_vision_changes": [
+    "shorten business3s43 debounce",
+    "keep2 reference until P0/S0 complete"
+  ],
+  "vision_handoff": "给视觉_抓取放置对接修改_20261212.md",
+  "superseded_by": "BUILD_TEMP_POSES_20261212.json"
+}

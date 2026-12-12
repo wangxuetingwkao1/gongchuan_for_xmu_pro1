@@ -1,0 +1,69 @@
+{
+  "date": "2026-12-13",
+  "axes_version": 6,
+  "user_decision": "Lost objects do not raise. No forced return to recorded XY. Follow-mode raise only with actual front+extension limits. Keep recorded minimum X boundary.",
+  "changes": [
+    "G2/G3 lost usable observation holds actual lift/extension and commands chassis zero indefinitely; no500ms raise/restart",
+    "Capture actual chassis offsets while stopped; reset tracking timestamp so recovery does not integrate outage duration",
+    "G1 after circle completed no recorded-XY return gate",
+    "G7 chassis-mounted tray transfer runs at current chassis position, no BaseAt(home) gate",
+    "G0/G6/G7/G8 stop chassis; following targets clamp X>=eye_front_x",
+    "Normal held-block lift remains; existing actual dual-limit G2->G3 lift retained",
+    "Legacy G9 keeps pose and waits fresh object before G2"
+  ],
+  "full_recording": {
+    "folder": "pid_tuner/logs/full_sessions/<time-pid>",
+    "files": [
+      "events.jsonl",
+      "operations.csv",
+      "raw_rx.bin",
+      "raw_tx.bin",
+      "manifest.json",
+      "catalog.json",
+      "latest_snapshot.json"
+    ],
+    "captures": [
+      "all RX bytes before parser",
+      "actual TX bytes accepted by driver",
+      "all received lines and decoded stream values including ignored/unmapped samples",
+      "parameter catalog and source defaults",
+      "commands and UI actions/edits",
+      "all known/unknown cached values with ages, visible input snapshot every5seconds"
+    ],
+    "no_extra_serial_polling": true,
+    "writer": "background thread; status bar reports path,count or actual disk error"
+  },
+  "tests_passed": [
+    "actual grab lost-target3.5s holds in G2/G3; new object resumes actual position",
+    "one limit insufficient; both measured limits trigger G3",
+    "no recorded-XY gate after circle; chassis stays20/30 through real tray preset",
+    "front fieldX target cap",
+    "all station actualC and signed mechanism paths",
+    "journal concurrent300 events and exact binary RX/TX reconstruction",
+    "actual Qt/Link event hooks and unknown-aware snapshots",
+    "Qt live mechanism/relative/action calibration/case checks",
+    "seven existing35 diagnostic parsing cases"
+  ],
+  "builds": {
+    "CAN1": "0 errors / 0 warnings",
+    "CAN2": "0 errors / 0 warnings"
+  },
+  "hex_sha256": {
+    "F407Practice.hex": "2079740c158d6349487c315b0f512da6cbbbc9756fb7f8a39769fa7808e38d59",
+    "F407Practice_CAN1.hex": "2079740c158d6349487c315b0f512da6cbbbc9756fb7f8a39769fa7808e38d59",
+    "F407Practice_CAN2.hex": "bb7482aa9b3dc30bd1063a95885e199d178e25ba0b20a8df0ba22ba0d03ea4dd"
+  },
+  "source_sha256": {
+    "USER/eye_station.c": "94cf2b1327e13ca1f55abaa514ee7b653eb932b675b6f57d1d2aaac367138b6b",
+    "USER/eye_debug_table.inc": "f787448dfc0fe0567fd607b46996889d6ec8088250941fe9902c09456b0961b8",
+    "pid_tuner/session_recorder.py": "64a5db96728c65b662ae52e2ff1356f43786baddb09dbbbd4b5eb527547f4225",
+    "pid_tuner/dbg_panel.py": "8fbfa3d6c9ecb9d35e960e556cf3ec76f69e9eaf2f17991849c5eb1b5d82871e",
+    "pid_tuner/action_tuner.py": "dfb23889e8dfde0d6a5f827b59421da3a584a47dd81cfd053b50273b66c8e30d",
+    "pid_tuner/action_tuning_data.py": "cf9dc3464382a5f1e6432748422700292e137340e876ce5a1ba4f518bc43319d",
+    "pid_tuner/grab_diagnostics.py": "a12eb5c06adf28d9b95c3c8f77630469d8153f4f8005e2eaeed72b218870baf1"
+  },
+  "flashed": false,
+  "hardware_verified": false,
+  "field_parameter_note": "eye_grab_observe_ext32 is user RAM edit, source100 not overwritten; save/reapply current field parameters around flash.",
+  "observed_old_panel": "process started00:34 vs diagnostic source changed00:37; serial reconnect did not reload Python. Close entire panel and restart BAT."
+}

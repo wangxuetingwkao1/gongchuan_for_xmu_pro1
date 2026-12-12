@@ -1,0 +1,39 @@
+{
+  "date": "2026-12-12",
+  "project": "C:\\Users\\16844\\Desktop\\agv_stm32_eye_hand_stations_20261209",
+  "description": "Measured limits/tray/claw/grab/place poses; one-height precision alignment; no empty-claw wait",
+  "default_bus": 1,
+  "flashed": false,
+  "binaries": {
+    "CAN1": {
+      "log": "USER\\build_calibration_can1_20261212.log",
+      "sha256": "be00ec28bc160fb5f2f27d9f9cd8e01d5c58ef92e5411dd01f4d2837589d8dd5",
+      "bytes": 641381,
+      "result": "0 Error(s), 0 Warning(s)"
+    },
+    "CAN2": {
+      "log": "USER\\build_calibration_can2_20261212.log",
+      "sha256": "ff4ab596daba80e62a8ed9ae7217bd404a92125b6a0bd564704e0f53d7f2fa14",
+      "bytes": 641381,
+      "result": "0 Error(s), 0 Warning(s)"
+    }
+  },
+  "tests_passed": [
+    "test_actual_c.py (measured defaults, actual arrival before grip/release, all five station flows, no empty-claw wait, Back/Stack low-height vision absent)",
+    "test_route_c.py (including queued 0x23)",
+    "test_calibration_c.py (CAN1/CAN2)",
+    "test_action_calibration_panel.py",
+    "test_live_mechanism_panel.py",
+    "test_page_source.py",
+    "test_calibration_panel.py",
+    "test_relative_motion_c.py",
+    "test_relative_dispatch_c.py"
+  ],
+  "physical_test": false,
+  "pending": [
+    "eye_temp ring_ext[0/2]=150 exceeds139.98",
+    "Other retained poses/XY/PID need real vehicle verification"
+  ],
+  "stack_teach_correction": "No per-ring fixed yaw/ext reads or start validation; each ring inherits current feedback and applies visual relative XY; compatibility table is read-only. Actual C tests passed with legacy arrays=999 and checked no fixed-pose jump.",
+  "superseded_by": "BUILD_CASE_TEST_20261212.json (same HEX paths now hold newer single-Case build)"
+}

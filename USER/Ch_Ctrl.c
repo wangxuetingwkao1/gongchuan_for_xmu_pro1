@@ -1,7 +1,8 @@
+#include "motor_bus.h"
 #include "Ch_Ctrl.h"
 
 //2006����ڵ㣨�����ڲ��ԣ�
-#define RM2006_Test_CAN_GROUP       CAN_GROUP_1
+#define RM2006_Test_CAN_GROUP       MOTOR_BUS_GROUP
 
 #define RM2006_Test1_CAN_ID        1
 #define RM2006_Test2_CAN_ID        2

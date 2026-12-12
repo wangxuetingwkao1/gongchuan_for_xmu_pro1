@@ -35,6 +35,12 @@ def reason_text(mask):
     return '、'.join(text for bit, text in REASONS.items() if mask & bit) or '本步条件已满足/准备切换'
 
 
+def state_reason(state):
+    if state['step'] == 250: return '已停止，需要复位后启动'
+    if state['step'] == 251: return '故障锁定，需要复位；具体错误看顶部眼状态'
+    return reason_text(state['reason'])
+
+
 def number(value):
     return '无效' if not math.isfinite(value) else '%.3f' % value
 
@@ -212,7 +218,7 @@ class ObservePanel(W.QWidget):
                 self.latest, self.received_at = s, time.monotonic()
                 self.write('state', [pc_time] + [s[n] for n in FIELDS])
                 self.state_rows.append((pc_time, s['time_us'], KINDS[s['kind']], '%s/%d' % (STAGES[s['stage']],s['step']),
-                                        s['step_ms'],s['wait_ms'],reason_text(s['reason']),
+                                        s['step_ms'],s['wait_ms'],state_reason(s),
                                         '%s / %s' % (number(s['xy_mm']),number(s['xy_limit'])),
                                         '%s / %s' % (number(s['yaw_deg']),number(s['yaw_limit']))))
                 self.revisions[1] += 1
@@ -259,7 +265,7 @@ class ObservePanel(W.QWidget):
                         status.append('保留位非零，业务拒用')
                     if (target_type == 6 and label != 0) or (target_type != 6 and not 1 <= label <= 3):
                         status.append('标签超出范围，业务拒用')
-                    note = ('观测帧#%d；type=%d（%s）；%s；相机X向下/Y向右，mm；'
+                    note = ('观测帧#%d；type=%d（%s）；%s；相机X向右/Y向下，mm；'
                             'yaw为相对偏角；颜色由任务码查槽位；记录不代表状态机已采用' %
                             (vision_seq, target_type, EYE_TYPES.get(target_type, '未知类型'), '、'.join(status)))
                     self.last_frames[code] = dict(x=x, y=y, yaw=yaw, label=label,
@@ -306,7 +312,7 @@ class ObservePanel(W.QWidget):
         if not s: return None
         stale = '【诊断回传中断，以下为最后值】' if not self.host.link or time.monotonic()-self.received_at > 1 else ''
         if not s['kind']: return stale + '当前状态机：空闲（等待入口或下一件视觉数据）'
-        title = '当前%s｜%s 第%d步｜本步 %.3fs｜%s' % (KINDS[s['kind']],STAGES[s['stage']],s['step'],s['step_ms']/1000,reason_text(s['reason']))
+        title = '当前%s｜%s 第%d步｜本步 %.3fs｜%s' % (KINDS[s['kind']],STAGES[s['stage']],s['step'],s['step_ms']/1000,state_reason(s))
         if s['stage'] == 2:
             title += '\n' + STEP_TEXT.get(s['kind'],{}).get(s['step'],'')
         if s['xy_limit'] > 0:

@@ -1,0 +1,54 @@
+{
+  "change": "新主循环接回面板相对移动；独立控制权、目标锁定、完成/取消/超时处理；取消旧附加步长上限。",
+  "tests": [
+    "actual relative functions and actual main dispatch",
+    "actual Qt relative command submission and single-axis clearing",
+    "actual route C",
+    "actual CAN2/base C",
+    "Qt Case and live telemetry",
+    "Keil 0 errors 0 warnings"
+  ],
+  "flashed": false,
+  "files": {
+    "USER/agv_mission.c": {
+      "size": 46359,
+      "sha256": "07bf57a9b1eb1079b8e8686dacbc04e43c189183bd973f5b58ec55f6575dd38a"
+    },
+    "USER/agv_mission.h": {
+      "size": 3980,
+      "sha256": "9aee4d19ba38b16a9b2c1fdad688372b20b761a19ee22121eb1b0615422fbdeb"
+    },
+    "USER/UpctrlTask.c": {
+      "size": 7549,
+      "sha256": "6265a60124db62a17ae76c9d1cd69612a52b66b44fe5c98ee5af5e39253d52eb"
+    },
+    "USER/route_exec.c": {
+      "size": 30970,
+      "sha256": "63e2ce532bfd7a765cbae2267af7264dae876e22c8c9022226e969399944b382"
+    },
+    "USER/dbg_link.c": {
+      "size": 88185,
+      "sha256": "a2545befba798130ab1a51218d93283f5930a48c79e2345ab73a7fa7f0a5dab8"
+    },
+    "pid_tuner/agv_setup_panel.py": {
+      "size": 51408,
+      "sha256": "3620a588e01f47dce3c4f8ad3de18f1735e457c9020733c06eaa7c24a24aeca4"
+    },
+    "tests/eye_station/test_relative_dispatch_c.py": {
+      "size": 5216,
+      "sha256": "82f55cb855871c610ccce7cae8aa1a5628747c566ffed4f8f1779ae5419310db"
+    },
+    "tests/eye_station/test_relative_panel.py": {
+      "size": 1341,
+      "sha256": "37a657072038ef22d7174d692447f49d32728b14998e488432f558ed7be2d0c4"
+    },
+    "OBJ/F407Practice.hex": {
+      "size": 639806,
+      "sha256": "092197972540a0f824c8e210ef98f0e38f6368086e03a4694842f2c51f2f1e87"
+    },
+    "USER/build_relative_dispatch_20261211.log": {
+      "size": 608,
+      "sha256": "844d11d6a0a3e4c1b38315892d0d15aa145fa7135f76173f927ab658e1b65906"
+    }
+  }
+}

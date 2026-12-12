@@ -1,0 +1,79 @@
+{
+  "date": "2026-12-12",
+  "project": "C:\\Users\\16844\\Desktop\\agv_stm32_eye_hand_stations_20261209",
+  "files": {
+    "CAN1": {
+      "path": "OBJ\\F407Practice_CAN1.hex",
+      "sha256": "e115fd280dc2e9e6d07776c3ccbbfbf3c56713cb5e4aeb61da2c753e2f613b1f",
+      "errors": 0,
+      "warnings": 0,
+      "log": "USER\\build_relative_v2_grab_can1_20261212.log"
+    },
+    "CAN2": {
+      "path": "OBJ\\F407Practice_CAN2.hex",
+      "sha256": "2752e20ce3ff51018a444792fa72a1567abacbb1d20bb60c3a5340c33903c53a",
+      "errors": 0,
+      "warnings": 0,
+      "log": "USER\\build_relative_v2_grab_can2_20261212.log"
+    }
+  },
+  "default_can": 1,
+  "main_hex_matches": "CAN1",
+  "base_rel_axes_version": 2,
+  "flashed": false,
+  "physical_motion": false,
+  "relative_fix": "Current canonical field pose controls back/right body motion without reapplying legacy signs; legacy route API preserved",
+  "grab_fix": "Canonical base home return; aligned legal max reach can close and return from follow; actual ext/lift goal and fresh visual stability; no added gimbal close gate per user",
+  "prior_fixes_preserved": [
+    "ext_dir=-1",
+    "ext range0..139.98 and lift0..168.45 with motor-entry target/speed limits",
+    "logical wheels LF/RF/RR/LR physical IDs3/4/1/2",
+    "camera X right Y down and Y extension",
+    "calibrated target8/4 circle39/-1 heights and angles/PID"
+  ],
+  "source_sha256": {
+    "USER/action_localization.c": "47c443b132d516a757eb75c2ab552ae9a000fc6140a860d1196c20518986af7c",
+    "USER/agv_mission.c": "e4b7b026e703f28de61ebf51db06c19af2953a232860ecda84c5e8f84fa7a6d7",
+    "USER/eye_station.c": "2d254b400d3b1f32b7c8dfb55a58b33997c2a1521a7bc824bb515ee7e9688796",
+    "USER/eye_debug_table.inc": "76cf3c212a10738b1f7785f428baa19ed2cfc5206973e15b4028542bbf9c561f",
+    "USER/dbg_link.c": "c8fd164a8fbeda35e44d2b2c7635ab9396da00324074cf23c49107314b45cdda",
+    "pid_tuner/agv_setup_panel.py": "c24bda0f7d49d3b40c506f6a08ad42cc0bb3a989bc7cecafc95224f6ec9339d7",
+    "pid_tuner/action_tuner.py": "4bed29fb5252491b693b1b9e241423945f77e64be29bd5ed89788a0b92a7dba6",
+    "pid_tuner/action_tuning_data.py": "cfa8f046dbe682538540b9ae0867477ad3992ce2656e28aa3ed4dc406d235bdf"
+  },
+  "reproduction_before_fix": {
+    "flags": "legacy Y reversal enabled, canonical pose Y right",
+    "goal_xy_mm": [
+      0,
+      10
+    ],
+    "model_pose_after20s_mm": [
+      0,
+      -997.8
+    ],
+    "scope": "actual C controller and wheel forward model; not a claim of reading current board flags"
+  },
+  "tests_passed": [
+    "test_relative_motion_c.py (64 sign/heading/direction combinations plus5 repeated X=-5 withY disturbance)",
+    "test_relative_panel.py (reject v1, submit v2)",
+    "test_relative_dispatch_c.py",
+    "test_grab_blockers_c.py",
+    "test_signed_station_c.py (15 completions)",
+    "test_actual_c.py",
+    "test_case_actions_c.py",
+    "test_route_c.py (scheduler regression only)",
+    "test_action_calibration_panel.py (includes wait102, invisible frames anderror31)",
+    "test_live_mechanism_panel.py"
+  ],
+  "vision_log_evidence": {
+    "path": "pid_tuner/logs/diagnostics/20261212-225101-417029/vision.csv",
+    "type1_total": 1804,
+    "type1_valid": 7,
+    "type6_total": 1804,
+    "type6_valid": 0
+  },
+  "report": "GRAB_RELATIVE_FIX_V2_20261212.md",
+  "limits": "No hardware test or flash, no actual motor direction or camera convergence validation. Old route physical axes not migrated/tested in this change.",
+  "superseded_by": "BUILD_RELATIVE_OLDCHAIN_20261212.json",
+  "diagnosis_superseded": "The idealized model omitted the real Loc_Update transform; see full old/current chain comparison."
+}

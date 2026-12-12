@@ -59,6 +59,16 @@ host.setup_panel.begin_operation=lambda:True
 host.setup_panel.transact=lambda commands,done:sent.extend(commands)
 workspace.apply_values({'eye_grab_contact_lift':-1234.5})
 assert '-1234.5' in repr(sent),sent
+# New localization gate must override the old GPS-fresh caption.
+host.mission_values.update(loc_x=12,loc_y=34,loc_yaw=0,mis_loc_age_ms=0,loc_age_ms=0,loc_valid=0,loc_zeroed=0)
+for name in ('loc_x','loc_y','loc_yaw'):host.value_times[name]=time.monotonic()
+host.update_live_labels()
+assert '未建立定位起点' in host.live_pose.text()
+assert '定位新鲜' not in host.live_pose.text()
+host.mission_values.update(loc_zeroed=1,loc_valid=0)
+host.update_live_labels();assert 'loc_valid=0' in host.live_pose.text()
+host.mission_values['loc_valid']=1
+host.update_live_labels();assert '定位有效' in host.live_pose.text()
 assert host.ser is None
 host.link=None;host.close();app.processEvents()
 print('PASS live Qt: USB/BT streams, repeated actual frame updates, both circle axes, stale labels, overflow polling, unrestricted numeric inputs/writes; no serial opened')
