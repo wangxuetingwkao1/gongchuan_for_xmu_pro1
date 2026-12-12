@@ -34,10 +34,16 @@ volatile float eye_timeout_ms = 12000;
 volatile float eye_lost_ms = 500;
 volatile float eye_frame_ms = 150;
 
-/* 原料底盘位移以进站位置为原点，单位mm。前后限位来自实测圆心。 */
+/* 原料底盘位移以进站位置为原点，单位mm。跟随常态只允许底盘横移+伸缩纵向；
+ * 底盘前后移动仅在伸缩顶到行程端点时作纵向接力。
+ * 前限当前=进站点+eye_grab_forward_max占位；最终前限待由全场定位边界计算给出（留空待填）。 */
 volatile float eye_grab_lateral_max = 120.25f; /* 中心左右各120.25mm，总宽240.5mm。 */
 volatile float eye_grab_back_max = 130;
 volatile float eye_grab_forward_max = 130;
+/* 原料抓取停稳判据：相邻有效帧物块位移与本帧机构修正量都不超过still_mm，
+ * 连续still_frames帧即认为转盘已停（跟随中相机也在动，两项必须同时满足）。 */
+volatile float eye_grab_still_mm = 3.0f;
+volatile float eye_grab_still_frames = 3;
 /* 圆心标定完成时的前限全场坐标；沿建立基准时的车体前进方向限制，面板只读。 */
 volatile float eye_front_x, eye_front_y, eye_front_yaw;
 volatile uint8_t eye_front_valid;
@@ -60,8 +66,10 @@ volatile float eye_teach_drift = 3;
 /* 云台角相对上电零位，单位输出轴度；伸缩以收回零位向外为正，升降以最高零位向下为正。
  * 下列高度/半径仅作起调初值。现场示教并确认eye_setup_ready后才启动。 */
 
-/* 原料 Grab：观察/跟随/抓取/抓后最高；观察位固定伸出。
- * 只有伸缩到最大限位且底盘到圆心标定前限，才抬到跟随高度；跟到目标坐标后下抓。
+/* 原料 Grab：观察/对准/抓取/抓后最高；观察位固定伸出。
+ * G1转动中跟随预置位；停稳后G2底盘锁定+伸缩按帧对准，下降前复核收敛后锁定；
+ * G3锁定伸缩直接盲降到标定抓取高度闭爪。
+ * 前限不用圆心，由进站点+eye_grab_forward_max给出。
  * target_u/contact_u 是相机 y/向下，target_v/contact_v 是相机 x/向右。 */
 volatile EyeSetting eye_grab = {
     .observe_lift = 0,           /* 观察高度 mm */

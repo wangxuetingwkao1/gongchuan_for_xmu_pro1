@@ -34,12 +34,15 @@ static void GrabVisionBlock(const EyeObservation *f, uint8_t circle)
     else GrabBlock(circle ? 7U : 26U, 0, 0);
 }
 static uint32_t entered, last_count, last_good, close_started;
-static uint8_t teach_index, circle_ready, recovering, transit_started;
+static uint8_t teach_index, recovering, transit_started;
 static uint8_t latched_station, latched_batch;
 static ArmPose back_pick, teach_pose;
-static uint32_t track_stamp, align_count, circle_align_count;
-static uint8_t opening, contact_ready, fixed_started;
+static uint32_t track_stamp, align_count;
+static uint8_t opening, contact_ready;
 static float home_x, home_y, home_yaw, base_right, base_forward, forward_limit;
+/* 原料抓取：停稳判据状态与对准后锁定的伸缩位置。 */
+static float lock_ext, still_u, still_v;
+static uint8_t still_count, move_count;
 static float parked_x, parked_y;
 static uint8_t storage_color[3];
 static uint8_t run_colors[2][3], run_rings[2][3]; /* 本站启动时锁定，运行中改面板不换料。 */
@@ -68,7 +71,7 @@ static float Limit(float value, float maximum)
 }
 static void Enter(uint8_t step)
 {
-    transit_started = opening = contact_ready = fixed_started = 0;
+    transit_started = opening = contact_ready = 0;
     eye_substep = 0;
     eye_step = step;
     entered = RTOS_Get_RealTime_Us();
@@ -243,13 +246,10 @@ static uint8_t MetricErrors(volatile EyeSetting *p)
         eye_stable = 0;
         return 0;
     }
-    /* 旧名du为Y向下误差、dv为X向右误差；线上XY不交换。 */
-    float f = 0;
-    if (eye_station == 1 && fabsf(p->contact_lift - p->approach_lift) > 0.1f)
-        f = (arm_lift_now - p->approach_lift) / (p->contact_lift - p->approach_lift);
-    f = fmaxf(0, fminf(1, f));
-    eye_du = p->target_u + (p->contact_u - p->target_u) * f - eye_object.v;
-    eye_dv = p->target_v + (p->contact_v - p->target_v) * f - eye_object.u;
+    /* 旧名du为Y向下误差、dv为X向右误差；线上XY不交换。
+     * 原料只在观察高度用帧对准，停稳后盲降，目标不随升降插值。 */
+    eye_du = p->target_u - eye_object.v;
+    eye_dv = p->target_v - eye_object.u;
     return 1;
 }
 static uint8_t NewObservation(void)
@@ -400,73 +400,51 @@ uint8_t EyeStation_Owns(void)
     return eye_active || eye_cmd != 0 || eye_test_active || eye_test_cmd != 0;
 }
 
-/* Grab 只有一条流程：观察位（固定伸出）→ 抓取位；只有“伸缩到最大限位
- * 且底盘到圆心标定后的前限”同时满足，才抬到 approach_lift 进入跟随；
- * 跟随后能跟到目标坐标，再下降到 contact_lift 执行抓取。
- * 动态/静态由 eye_grab_fixed_mode 决定；静态才在抓取高度用固定伸出。 */
-static uint8_t ExtAtMax(void)
-{
-    return arm_ext_now >= eye_ext_max - eye_ext_margin;
-}
-static uint8_t BaseAtFront(void)
-{
-    Loc_Pose pos = Loc_Get();
-    float a = home_yaw * DEG2RAD;
-    float dx = (pos.x - home_x);
-    float dy = (pos.y - home_y);
-    float actual_forward = -cosf(a) * dx - sinf(a) * dy;
-    return circle_ready && pos.valid && actual_forward >= forward_limit - eye_base_dead;
-}
+/* 原料抓取：转盘每次转120度后停6秒，抓取在停稳窗口内完成。
+ * 流程：观察位张爪 → G1转动中有帧就跟随（底盘横移+伸缩；伸缩顶行程端点时
+ *        底盘纵向接力），停稳判据并行累计
+ *      → G2停稳后底盘锁定（横向超窗才补最后几毫米），伸缩按帧对准；
+ *        下降前在最高点复核“入窗+收敛”双条件成立才锁定伸缩
+ *      → G3锁定伸缩直接盲降到标定抓取高度，实测到位闭爪
+ *      → G5夹紧 → 抬升回车盘。圆心不参与动作；前限=进站点+eye_grab_forward_max。 */
 static uint8_t GrabAligned(volatile EyeSetting *p)
 {
     return eye_stable >= eye_min_frames && InWindow(p);
 }
-/* 动态闭爪允许继续跟随，伸缩/升降必须到各自当前目标；云台保持正对，不加闭爪门槛。
- * 固定模式另等伸缩低速；动态模式不强制底盘/伸缩完全停下。 */
-static uint8_t GrabMechanismReady(volatile EyeSetting *p)
+/* 停稳判据：每收到新有效帧调用一次，累计相邻帧物块位移。
+ * 眼在手上时相机也随机构一起动，必须同时要求“物块在画面里不动”
+ * 且“本帧给机构的修正量很小”，否则完美跟随会把转动误判成静止。 */
+static void TrackStill(float self_mm)
 {
-    float ext = (ext_motor.Out_Angle - arm_ext_zero) * ext_k / ext_dir;
-    return AtLift(p->contact_lift) && fabsf(ext - arm_ext_now) < 1.5f &&
-           arm_ext_now >= eye_ext_min && arm_ext_now <= eye_ext_max &&
-           (!eye_grab_fixed_mode || abs(MotorNode_Get_Speed(&ext_motor)) < 80);
+    if (still_count > 0 &&
+        hypotf(eye_object.u - still_u, eye_object.v - still_v) <= eye_grab_still_mm &&
+        fabsf(self_mm) <= eye_grab_still_mm)
+        still_count++;
+    else
+        still_count = 1;
+    still_u = eye_object.u;
+    still_v = eye_object.v;
+    if (still_count > 20)
+        still_count = 20;
+    /* move_count按帧累计，连续3帧不满足停稳才认为盘又转起来。 */
+    if (still_count >= (uint8_t)eye_grab_still_frames)
+        move_count = 0;
+    else if (move_count < 20)
+        move_count++;
 }
-/* 跟随已执行后的转步卡点，只读解释，不替代原来的到位判断。 */
-static void GrabProgressBlock(volatile EyeSetting *p, float lift, uint8_t check_ext)
+static uint8_t StillOk(void)
 {
-    if (!AtLift(lift))
-    {
-        float error = fabsf(arm_lift_now - lift);
-        if (error >= 1.5f) GrabBlock(27, error, 1.5f);
-        else GrabBlock(32, abs(MotorNode_Get_Speed(&lift_motor)), 80);
-        return;
-    }
-    if (check_ext)
-    {
-        float ext = (ext_motor.Out_Angle - arm_ext_zero) * ext_k / ext_dir;
-        if (fabsf(ext - arm_ext_now) >= 1.5f)
-        {
-            GrabBlock(28, fabsf(ext - arm_ext_now), 1.5f);
-            return;
-        }
-        if (arm_ext_now < eye_ext_min || arm_ext_now > eye_ext_max)
-        {
-            GrabBlock(33, arm_ext_now, arm_ext_now < eye_ext_min ? eye_ext_min : eye_ext_max);
-            return;
-        }
-        if (eye_grab_fixed_mode && abs(MotorNode_Get_Speed(&ext_motor)) >= 80)
-        {
-            GrabBlock(35, abs(MotorNode_Get_Speed(&ext_motor)), 80);
-            return;
-        }
-    }
-    if (InWindow(p)) GrabBlock(24, eye_stable, eye_min_frames);
-    else if (eye_block != 26) GrabBlock(31, eye_dv, eye_du);
+    return still_count >= (uint8_t)eye_grab_still_frames;
 }
-static uint8_t GrabTrack(void)
+/* base_mode：1=始终跟随（转动中预置位），2=仅横向误差超窗时补最后几毫米；
+ * 伸缩在所有模式都按帧修正。底盘纵向只允许接力：伸缩顶到行程最外
+ * 且仍够不着才前进，顶到最内且仍太近才后退，其余情况底盘不做前后移动。 */
+static uint8_t GrabTrack(uint8_t base_mode)
 {
     volatile EyeSetting *p = &eye_grab;
     if (!MetricErrors(p))
     {
+        still_count = 0;
         GrabVisionBlock(&eye_object, 0);
         return 0;
     }
@@ -476,71 +454,41 @@ static uint8_t GrabTrack(void)
         GrabBlock(26, 0, 0);
         return 1;
     }
-    GrabBlock(31, eye_dv, eye_du); /* 本帧已执行跟随；记录相机X/Y误差mm。 */
+    GrabBlock(31, eye_dv, eye_du); /* 本帧误差mm，下面按模式执行修正。 */
     float dt =
         track_stamp ? fminf(0.15f, (float)(eye_object.received_us - track_stamp) * 1e-6f) : 0;
     track_stamp = eye_object.received_us;
-    base_right += Limit(p->gain_u * eye_dv, p->max_step_mm);
-    base_right = Limit(base_right, eye_grab_lateral_max);
+    float prev_right = base_right;
+    float prev_forward = base_forward;
+    float prev_ext = (ext_motor.Out_Angle - arm_ext_zero) * ext_k / ext_dir;
+    uint8_t move_base = base_mode == 1 ||
+                        (base_mode == 2 && fabsf(eye_dv) > p->window_v);
+    if (move_base)
+    {
+        base_right += Limit(p->gain_u * eye_dv, p->max_step_mm);
+        base_right = Limit(base_right, eye_grab_lateral_max);
+    }
     float ext = arm_ext_now + Limit(p->gain_v * eye_du, p->max_step_mm);
     ext = fmaxf(eye_ext_min, fminf(eye_ext_max, ext));
     ext_motor.Out_Angle = arm_ext_zero+ext / ext_k * ext_dir;
-    /* 伸缩到最长且底盘还没到前限：底盘继续向前；到最短：底盘后退。 */
+    /* 纵向接力：伸缩实测顶到行程端点且误差仍指向端点外，底盘才按帧速度补位。 */
     if (arm_ext_now >= eye_ext_max - eye_ext_margin && p->gain_v * eye_du > 0)
         base_forward += eye_base_feed_speed * dt;
     if (arm_ext_now <= eye_ext_min + eye_ext_margin && p->gain_v * eye_du < 0)
         base_forward -= eye_base_feed_speed * dt;
+    /* 后限=-back_max；前限当前为占位值（进站点+forward_max），待改由
+     * 全场定位边界计算给出。 */
     base_forward = fmaxf(-eye_grab_back_max, fminf(forward_limit, base_forward));
+    /* 与跟随同一帧累计停稳；self为本帧机构修正量（横移+纵向接力+伸缩），
+     * 防止完美跟随把转动误判成静止。 */
+    TrackStill(hypotf(hypotf(base_right - prev_right, base_forward - prev_forward),
+                      ext - prev_ext));
     eye_stable = InWindow(p) ? eye_stable + 1 : 0;
     if (eye_stable > eye_min_frames)
         eye_stable = eye_min_frames;
     return 1;
 }
-/* G1：圆心X/Y同时参与底盘逼近；航向锁进入原料站时的方向。 */
-static uint8_t AlignCircle(void)
-{
-    Loc_Pose pos = Loc_Get();
-    if (!EyeLink_Visible(&eye_circle) || !pos.valid ||
-        (uint32_t)(eye_circle.received_us - entered) >= 0x80000000U)
-    {
-        eye_stable = 0;
-        eye_wait = 102;
-        if (!pos.valid) GrabBlock(30, 0, 1);
-        else GrabVisionBlock(&eye_circle, 1);
-        BaseMove_P2P(0, 0, 0);
-        return 0;
-    }
-    eye_dv = eye_circle_stop_v - eye_circle.u; /* 目标X减当前X，mm。 */
-    eye_du = eye_circle_stop_u - eye_circle.v; /* 目标Y减当前Y，mm。 */
-    float yaw_error = remainderf(home_yaw - pos.yaw, 360);
-    uint8_t aligned = hypotf(eye_dv, eye_du) <= eye_circle_dead && fabsf(yaw_error) < 0.5f;
-    eye_wait = 103;
-    if (!aligned)
-        eye_stable = 0;
-    if (circle_align_count != eye_circle.count)
-    {
-        circle_align_count = eye_circle.count;
-        if (aligned && eye_stable < eye_min_frames)
-            eye_stable++;
-    }
-    if (eye_stable >= eye_min_frames)
-    {
-        BaseMove_P2P(0, 0, 0);
-        eye_wait = 0;
-        GrabBlock(0, 0, 0);
-        return 1;
-    }
-    if (hypotf(eye_dv, eye_du) > eye_circle_dead)
-        GrabBlock(21, hypotf(eye_dv, eye_du), eye_circle_dead);
-    else if (fabsf(yaw_error) >= 0.5f)
-        GrabBlock(22, fabsf(yaw_error), 0.5f);
-    else
-        GrabBlock(23, eye_stable, eye_min_frames);
-    Vec3 error = Cam_Vec_To_Base((Vec3){-eye_dv, -eye_du, 0});
-    AlignCameraMove(aligned ? (Vec3){0, 0, 0} : error, eye_circle_gain,
-                    Limit(yaw_error * DEG2RAD * 2, 0.7f));
-    return 0;
-}
+/* G1：有帧即跟随预置位，停稳判据由TrackStill/StillOk并行累计；圆心不再参与最前限。 */
 void EyeStation_Grab(void)
 {
     volatile EyeSetting *p = &eye_grab;
@@ -564,129 +512,88 @@ void EyeStation_Grab(void)
         if (ArmPose_At(view))
             Enter(1);
         break;
-    case 1: /* G1圆心XY逼近到位后，把实际定位记为最前限位。 */
-        if (!circle_ready)
+    case 1: /* G1有帧就跟：伸缩+底盘跟随本件物块预置位，停稳判据并行累计 */
+        eye_wait = 112;
+        if (eye_substep == 0)
         {
-            if (!AlignCircle())
-                return; /* 本步拥有底盘输出，不能被尾部BaseGoal覆盖。 */
-            Loc_Pose center = Loc_Get();
-            home_x = parked_x = eye_front_x = center.x;
-            home_y = parked_y = eye_front_y = center.y;
-            home_yaw = eye_front_yaw = center.yaw;
-            base_forward = base_right = forward_limit = 0;
-            eye_front_valid = circle_ready = 1;
-            eye_stable = 0;
-            last_count = eye_object.count; /* 对圆心时看到的旧物块帧不直接用于抓取确认。 */
+            still_count = 0;
+            move_count = 0;
+            eye_substep = 1;
+        }
+        if (GrabTrack(1))
+        {
+            if (StillOk())
+            {
+                GrabBlock(0, 0, 0);
+                Enter(2);
+            }
+        }
+        else
+            eye_wait = 105; /* 无有效帧：保持指令，等帧恢复 */
+        break;
+    case 2: /* G2盘已停：底盘锁定，横向超窗才补最后几毫米；伸缩按帧对准 */
+        eye_wait = 106;
+        Lift(p->observe_lift); /* 对准全程保持观察高度，不做升降切换 */
+        GrabHoldBase();        /* 先锚定当前位置：底盘默认锁定不动 */
+        if (!GrabTrack(2))
+        {
+            /* 短暂丢帧只保持原位；连续丢帧超过两个帧周期才回G1重新等停稳 */
+            GrabPause();
+            eye_wait = 105;
+            if ((uint32_t)(RTOS_Get_RealTime_Us() - last_good) >
+                (uint32_t)(eye_frame_ms * 2000))
+            {
+                move_count = 0;
+                Enter(1);
+            }
             return;
         }
-        GrabHoldBase(); /* 圆心已标定，只等物块新帧；不把车拉回标定XY。 */
-        if (MetricErrors(p) && NewObservation())
-            eye_stable++;
-        eye_wait = 106;
-        GrabBlock(24, eye_stable, eye_min_frames);
-        if (!EyeLink_Visible(&eye_object))
+        /* 下降前最后复核：窗口内连续新帧 + 最近帧修正量已收敛（≤still_mm）。
+         * 修正量=gain×误差，收敛即底盘和伸缩都实测把物块压在目标点上，
+         * 排除“修正途中路过窗口”的假对准，才允许锁定盲降。 */
+        if (GrabAligned(p) && StillOk())
         {
-            eye_wait = 105;
-            eye_stable = 0;
-            GrabVisionBlock(&eye_object, 0);
-        }
-        if (eye_stable >= eye_min_frames)
-            Enter(2);
-        return;
-    case 2: /* G2：实际伸缩/升降和新帧窗口到位才闭爪；已对准的行程端点也允许抓。 */
-        eye_wait = !AtLift(p->contact_lift) ? 107 : !GrabMechanismReady(p) ? 108 : 106;
-        if (eye_grab_fixed_mode)
-        {
-            if (!fixed_started)
-            {
-                ext_motor.Out_Angle = arm_ext_zero + eye_grab_extend_mm / ext_k * ext_dir;
-                fixed_started = 1;
-            }
-            Lift(p->contact_lift);
-            if (AtLift(p->contact_lift) &&
-                fabsf(arm_ext_now - eye_grab_extend_mm) < 1.5f &&
-                abs(MotorNode_Get_Speed(&ext_motor)) < 80 &&
-                GrabMechanismReady(p) && MetricErrors(p))
-            {
-                /* 固定伸出也必须在抓取高度收到连续新帧对准，不能盲闭爪。 */
-                if (NewObservation())
-                    eye_stable = InWindow(p) ? eye_stable + 1 : 0;
-                if (GrabAligned(p))
-                {
-                    Claw_Move_Abs(eye_close_deg);
-                    close_started = RTOS_Get_RealTime_Us();
-                    Enter(5);
-                    break;
-                }
-            }
-            else
-                eye_stable = 0;
-            if (ExtAtMax() && BaseAtFront() && !InWindow(p))
-            {
-                Lift(p->approach_lift);
-                Enter(3);
-            }
+            lock_ext = arm_ext_now; /* 对准后锁定伸缩，盲降期间保持不变 */
+            GrabBlock(0, 0, 0);
+            Enter(3);
             break;
         }
-        if (!GrabTrack())
+        /* 盘又开始转：连续3个新帧不满足停稳就放弃本次下降，回G1等下一停窗 */
+        if (move_count >= 3)
         {
-            eye_wait = 105;
-            GrabPause();
-            return;
+            move_count = 0;
+            GrabHoldBase();
+            Enter(1);
         }
+        break;
+    case 3: /* G3盘已停：锁定伸缩直接盲降到标定抓取高度，实测到位立即闭爪 */
+        eye_wait = 107;
+        GrabHoldBase(); /* 底盘锁定：下降期间底盘、伸缩都不再动 */
+        ext_motor.Out_Angle = arm_ext_zero+lock_ext / ext_k * ext_dir;
         Lift(p->contact_lift);
-        if (!GrabMechanismReady(p))
-            eye_stable = 0;
-        GrabProgressBlock(p, p->contact_lift, 1);
-        if (GrabMechanismReady(p) && GrabAligned(p))
+        if (AtLift(p->contact_lift) && fabsf(arm_ext_now - lock_ext) < 1.5f)
         {
             Claw_Move_Abs(eye_close_deg);
             close_started = RTOS_Get_RealTime_Us();
             Enter(5);
-            break;
-        }
-        if (ExtAtMax() && BaseAtFront() && !InWindow(p))
-        {
-            Lift(p->approach_lift);
-            Enter(3);
         }
         break;
-    case 3: /* G3双限位后的跟随观察；即使仍在端点，对准后也允许回G2。 */
-        eye_wait = 106;
-        if (!GrabTrack())
-        {
-            eye_wait = 105;
-            GrabPause();
-            return;
-        }
-        Lift(p->approach_lift);
-        GrabProgressBlock(p, p->approach_lift, 0);
-        if (AtLift(p->approach_lift) && GrabAligned(p))
-            Enter(2);
+    case 4: /* G4保留：任何路径回到抓取都先回G1重新等停稳。 */
+        Enter(1);
         break;
-    case 4: /* G4保留：任何路径回到抓取都从G2重新执行。 */
-        Enter(2);
-        break;
-    case 5: /* G5夹紧保持；动态在闭爪期间继续跟。 */
+    case 5: /* G5夹紧保持：盘已停、机构保持，不再跟随 */
         eye_wait = 109;
+        GrabHoldBase();
+        ext_motor.Out_Angle = arm_ext_zero+lock_ext / ext_k * ext_dir;
         if (!arm_holding)
         {
             if ((uint32_t)(RTOS_Get_RealTime_Us() - close_started) <
                     eye_claw_close_ms * 1000 ||
                 fabsf(claw_servo.Servo_angle - claw_tar) > 1)
-            {
-                if (!eye_grab_fixed_mode && !GrabTrack())
-                {
-                    /* 闭爪遮住物块时停止跟随，完成已有闭爪等待，不假报丢物。 */
-                    GrabPause();
-                    return;
-                }
                 break;
-            }
             arm_holding = 1;
         }
-        if (arm_holding)
-            Enter(6);
+        Enter(6);
         break;
     case 6: /* G6抬到最高位，再去放料。 */
         eye_wait = 111;
@@ -710,17 +617,18 @@ void EyeStation_Grab(void)
         if (eye_active)
             Enter(0);
         break;
-    case 9: /* 旧步号兼容：原位等有效物块，不再抬高或回观察位。 */
+    case 9: /* 旧步号兼容：原位等有效物块后回G1重新等停稳。 */
         eye_wait = 105;
         GrabPause();
         if (EyeLink_Visible(&eye_object) && NewObservation())
         {
             recovering = 0;
-            Enter(2);
+            Enter(1);
         }
         return;
     }
-    if (eye_active && (eye_step == 2 || eye_step == 3 || eye_step == 5))
+    if (eye_active &&
+        (eye_step == 1 || eye_step == 2 || eye_step == 3 || eye_step == 5))
         BaseGoal();
 
 }
@@ -1225,9 +1133,11 @@ static uint8_t Begin(void)
     home_yaw = pos.yaw;
     eye_item = eye_done = eye_missing = eye_error = eye_teach_mask = 0;
     base_right = base_forward = 0;
-    circle_ready = recovering = 0;
-    circle_align_count = 0;
-    eye_front_valid = 0;
+    recovering = 0;
+    eye_front_valid = 0;                  /* 圆心不再参与前限 */
+    forward_limit = eye_grab_forward_max; /* 前限占位：进站点+余量；终值待全场定位计算 */
+    still_count = move_count = 0;
+    lock_ext = 0;
     eye_substep = 0;
     eye_home_done = 0;
     latched_station = eye_station;
@@ -1351,7 +1261,8 @@ void EyeStation_CoarseDone(void)
     home_yaw = p.yaw;
     base_forward = base_right = 0;
     eye_teach_mask = 0;
-    circle_ready = 0;
+    forward_limit = eye_grab_forward_max; /* 前限占位：粗移后位置+余量；终值待全场定位计算 */
+    still_count = move_count = 0;
     EyeLink_Task(eye_station == 1   ? 1
                  : eye_station == 3 ? 3
                  : eye_station == 5 ? 4

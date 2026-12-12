@@ -39,6 +39,7 @@ extern volatile float eye_claw_close_ms, eye_claw_open_ms, eye_tray_ms;
 extern volatile float eye_tray_pick1_deg, eye_tray_pick2_deg;
 extern volatile float eye_timeout_ms, eye_lost_ms, eye_frame_ms;
 extern volatile float eye_grab_lateral_max, eye_grab_back_max, eye_grab_forward_max;
+extern volatile float eye_grab_still_mm, eye_grab_still_frames;
 extern volatile float eye_front_x, eye_front_y, eye_front_yaw;
 extern volatile uint8_t eye_front_valid;
 extern volatile float eye_ext_min, eye_ext_max, eye_ext_margin, eye_base_feed_speed;

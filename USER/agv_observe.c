@@ -177,7 +177,7 @@ static void Read_Eye_Grab(AgvObserve_State *s, uint32_t now)
 {
     s->step = eye_step;
     s->stage = 2;
-    const EyeObservation *f = eye_step == 1 && !eye_front_valid ? &eye_circle : &eye_object;
+    const EyeObservation *f = &eye_object; /* 圆心不再参与抓取，诊断只看物块帧。 */
     s->vision_code = 0x35;
     s->vision_slot = f->label;
     s->vision_age_ms = f->count ? (uint32_t)(now - f->received_us) / 1000U : 0xffffffffU;
