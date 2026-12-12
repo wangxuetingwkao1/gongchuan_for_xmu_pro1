@@ -1,0 +1,119 @@
+--- before/eye_params.c
++++ current/eye_params.c
+@@ -11,17 +11,17 @@
+ volatile uint8_t eye_task_valid, eye_slot, eye_label, eye_ring, eye_stable;
+ volatile uint8_t eye_colors[2][3] = {{1, 2, 3}, {1, 2, 3}};
+ volatile uint8_t eye_rings[2][3] = {{1, 2, 3}, {1, 2, 3}};
+-volatile uint8_t eye_min_frames = 3, eye_second_align = 1;
++volatile uint8_t eye_min_frames = 3, eye_second_align = 0;
+ volatile uint8_t eye_grab_fixed_mode; /* 0=动态跟随(当前逻辑),1=静止后固定伸出 */
+ volatile float eye_grab_extend_mm = 100; /* 固定伸出的绝对伸出量，mm */
+ volatile uint32_t eye_state_ms, eye_complete_count;
+ volatile float eye_du, eye_dv;
+ 
+ /* 夹爪/PWM计时。时间从命令发出算，另检查软件角；物理行程现场量。 */
+-volatile float eye_open_deg = 100; /* 直接舵机角：作业姿态张开100度。 */
++volatile float eye_open_deg = 140; /* 直接舵机角：作业姿态张开140度；空爪准备不计软延时。 */
+ volatile float eye_close_deg = 10.0f; /* 机构实际到位才闭爪。 */
+-volatile float eye_release_deg = 100;
+-volatile float eye_tray_open_deg = 30; /* 放置/码垛空爪回车盘时的角度。 */
++volatile float eye_release_deg = 140;
++volatile float eye_tray_open_deg = 160; /* 车盘张开160度：存料放开、空爪取料准备共用。 */
+ volatile float eye_claw_close_ms = 150;
+ volatile float eye_claw_open_ms = 250;
+ volatile float eye_tray_ms = 0; /* 旧面板兼容；不再参与状态机料盘等待。 */
+@@ -34,14 +34,16 @@
+ volatile float eye_frame_ms = 150;
+ 
+ /* 原料底盘位移以进站位置为原点，单位mm。前后限位来自实测圆心。 */
+-volatile float eye_grab_lateral_max = 110;
++volatile float eye_grab_lateral_max = 120.25f; /* 中心左右各120.25mm，总宽240.5mm。 */
+ volatile float eye_grab_back_max = 130;
+ volatile float eye_grab_forward_max = 130;
+ /* 圆心标定完成时的前限全场坐标；沿建立基准时的车体前进方向限制，面板只读。 */
+ volatile float eye_front_x, eye_front_y, eye_front_yaw;
+ volatile uint8_t eye_front_valid;
+ volatile float eye_ext_min = 0;
+-volatile float eye_ext_max = 188;
++volatile float eye_ext_max = 139.98f;
++volatile float eye_lift_min = 0;
++volatile float eye_lift_max = 168.45f; /* 升降下降为正，最高位0。 */
+ volatile float eye_ext_margin = 1.0f;
+ volatile float eye_base_feed_speed = 20;
+ volatile float eye_circle_stop_v = -1.0f; /* G1圆心目标X，向下，mm；保留旧名。 */
+@@ -54,7 +56,7 @@
+ volatile float eye_base_dead = 1.5f;
+ volatile float eye_teach_drift = 3;
+ 
+-/* 角度是云台相对人工正对零位的输出轴度数。新采集坐标：lift下降为正，0~148mm。
++/* 角度是云台相对人工正对零位的输出轴度数。新采集坐标：lift下降为正，0~168.45mm。
+  * 下列高度/半径仅作起调初值。现场示教并确认eye_setup_ready后才启动。 */
+ 
+ /* 原料 Grab：观察/跟随/抓取/抓后最高；观察位固定伸出。
+@@ -62,14 +64,14 @@
+  * target_u/contact_u 是相机 y/向右，target_v/contact_v 是相机 x/向下。 */
+ volatile EyeSetting eye_grab = {
+     .observe_lift = 0,           /* 观察高度 mm */
+-    .approach_lift = 26.28f,        /* 跟随高度（抓取中段） mm */
++    .approach_lift = 26.29f,        /* 跟随高度（抓取中段） mm */
+     .contact_lift = 89.0f,        /* 抓取高度 mm */
+     .safe_lift = 0,              /* 抓后最高位 mm，不是净空 */
+     .observe_ext = 100,          /* 观察位固定伸出 mm */
+     .target_u = 8.0f,             /* 观察目标相机y/向右 mm */
+     .target_v = 4.0f,             /* 观察目标相机x/向下 mm */
+-    .contact_u = 2.6f,            /* 抓取目标相机y/向右 mm */
+-    .contact_v = 139.4f,            /* 抓取目标相机x/向下 mm */
++    .contact_u = 8.0f,            /* 抓取目标相机y/向右 mm */
++    .contact_v = 4.0f,            /* 抓取目标相机x/向下 mm */
+     .window_u = 5,               /* 横向窗口 mm */
+     .window_v = 5,               /* 纵向窗口 mm */
+     .gain_u = 0.15f,             /* 横向增益：抓取mm/mm，其余deg/mm */
+@@ -79,11 +81,11 @@
+     .ring_yaw = {0, 0, 0},       /* 地面环1/2/3相对作业角偏移 deg */
+     .ring_ext = {100, 100, 100}, /* 环1/2/3粗定位伸出 mm */
+ };
+-/* 粗加工 P0/P1观察，P3按工位角和伸出回放。 */
++/* 粗加工 P0观察位一次对环2，P3回放三环实测姿态。 */
+ volatile EyeSetting eye_place = {
+     .observe_lift = 0,          /* 观察高度 mm */
+     .approach_lift = 20,       /* 逼近高度 mm */
+-    .contact_lift = 140,       /* 夹取/放下高度 mm */
++    .contact_lift = 166.33f,       /* 夹取/放下高度 mm */
+     .safe_lift = 0,             /* 拿料/放完先抬最高位 mm */
+     .observe_ext = 95,          /* 观察伸出 mm */
+     .target_u = 2.6f,            /* 目标相机y/向右 mm */
+@@ -96,8 +98,8 @@
+     .gain_v = 0.15f,            /* 伸缩增益 mm/mm */
+     .max_step_mm = 3,           /* 每新帧位移修正上限 mm */
+     .max_step_deg = 0.7f,       /* 每新帧云台修正上限 deg */
+-    .ring_yaw = {-45, 0, 45},   /* 地面环1/2/3相对作业角偏移 deg */
+-    .ring_ext = {150, 95, 150}, /* 环1/2/3粗定位伸出 mm */
++    .ring_yaw = {42.06f, -0.04f, -41.57f}, /* 作业角-155时，绝对角-112.94/-155.04/-196.57。 */
++    .ring_ext = {102.31f, 40.35f, 104.72f}, /* 环1/2/3粗定位伸出 mm */
+ };
+ /* 首批暂存独立参数，不与粗加工混用。 */
+ volatile EyeSetting eye_temp = {
+@@ -119,7 +121,7 @@
+     .ring_yaw = {-45, 0, 45},   /* 地面环1/2/3相对作业角偏移 deg */
+     .ring_ext = {150, 95, 150}, /* 环1/2/3粗定位伸出 mm */
+ };
+-/* 抓回 B0作业角起点，B1下降同时修云台/伸缩，B2/B3抓取高度复核。gain_u单位度/毫米。 */
++/* 抓回 B0作业角起点，B1逼近高度一次精对齐，B2/B3只下降和等实际到位。gain_u单位度/毫米。 */
+ volatile EyeSetting eye_back = {
+     .observe_lift = 0,          /* 观察高度 mm */
+     .approach_lift = 60,       /* 逼近高度 mm */
+@@ -156,11 +158,11 @@
+     .gain_v = 0.15f,            /* 伸缩增益 mm/mm */
+     .max_step_mm = 3,           /* 每新帧位移修正上限 mm */
+     .max_step_deg = 0.8f,       /* 每新帧云台修正上限 deg */
+-    .ring_yaw = {-45, 0, 45},   /* 地面环1/2/3相对作业角偏移 deg */
+-    .ring_ext = {150, 95, 150}, /* 环1/2/3粗定位伸出 mm */
++    .ring_yaw = {0, 0, 0},     /* 兼容预留：码垛不读固定云台表。 */
++    .ring_ext = {0, 0, 0},     /* 兼容预留：码垛不读固定伸出表。 */
+ };
+ /* 三槽从车体看相同爪姿，料盘舵机负责槽位，现场可逐槽调。 */
+-volatile ArmPose eye_tray_pose = {-30, 26, 32};
++volatile ArmPose eye_tray_pose = {-14.43f, 0, 43.66f};
+ volatile ArmPose eye_taught[3];
+ 
+ /* 空爪整车精定位：新0x35的相机X向下/Y向右，P0/P1共用目标。 */
