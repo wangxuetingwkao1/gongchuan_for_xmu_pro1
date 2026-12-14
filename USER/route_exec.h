@@ -26,6 +26,7 @@ void RouteExec_OnRx(uint32_t received_us);
 uint8_t RouteExec_OnFrame(uint8_t code, const uint8_t *data, uint8_t length);
 uint8_t RouteExec_Update(void); /* 返回1：本周期占用底盘，不调用站内状态机。 */
 uint8_t RouteExec_Owns(void);
+uint8_t RouteExec_HasWork(void);
 void RouteExec_Stop(void);
 uint8_t RouteExec_StartVisionFlow(void);
 void RouteExec_Status(uint8_t payload[10]);

@@ -8,7 +8,14 @@ from case_action_test_panel import CaseActionTestPanel
 
 
 def case_parameters(kind, step):
-    close_steps = {1: (5, 6), 2: (2,), 3: (2,), 4: (4,)}
+    if kind in (2, 3):
+        if step == (2 if kind == 2 else 1):
+            return ('eye_tray_pick_close_deg', '反夹取料闭爪角'), ('eye_tray_pick_yaw', '车盘取料角')
+        if step == (3 if kind == 2 else 2):
+            return None, ('arm_work_yaw', '带料观察起始角')
+        if step == 4:
+            return ('eye_release_deg', '三轴到位放料'), None
+    close_steps = {1: (3, 5), 2: (2,), 3: (2,), 4: (4,)}
     release_steps = {1: (7,), 2: (3,), 3: (3,), 4: (5,)}
     if step in close_steps.get(kind, ()):
         claw = ('eye_close_deg', '机构实际到位后闭爪')

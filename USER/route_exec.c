@@ -319,6 +319,11 @@ static void SearchCommand(const uint8_t *d)
     Loc_Pose p = Loc_Get();
     search_x = p.x + dx;
     search_y = p.y + dy;
+    if (raw && !EyeStation_GrabBaseAllowed(search_x, search_y))
+    {
+        mis_reject_count++;
+        return;
+    }
     search_yaw = p.yaw;
     search_speed = d[4] ? distance * 10 / d[4] : 30;
     search_speed = fminf(200, search_speed);
@@ -484,8 +489,8 @@ static uint8_t StraightNext(void)
     if (mode != 1 || route_index + 1 >= route_count)
         return 0;
     RouteNode a = points[route_index], b = points[route_index + 1];
-    float dx = (b.x - a.x) * ACTION_FIELD_XY_DIR * (field_reverse_x ? -1 : 1);
-    float dy = (b.y - a.y) * ACTION_FIELD_XY_DIR * (field_reverse_y ? -1 : 1);
+    float dx = a.x - b.x;
+    float dy = a.y - b.y;
     if (hypotf(dx, dy) < .1f)
         return 0;
     return fabsf(remainderf(atan2f(dy, dx) / DEG2RAD - heading, 360)) <= route_yaw_dead;
@@ -503,11 +508,11 @@ static uint8_t Move(float x, float y, float yaw, float speed, float dead)
     float v = dist <= dead ? 0 : fminf(speed, sqrtf(2 * route_accel * dist));
     if (route_busy && route_stage == 2 && StraightNext() && dist > dead)
         v = speed;
-    float fx = dist > 0 ? v * dx / dist * ACTION_FIELD_XY_DIR * (field_reverse_x ? -1 : 1) : 0;
-    float fy = dist > 0 ? v * dy / dist * ACTION_FIELD_XY_DIR * (field_reverse_y ? -1 : 1) : 0;
-    float a = p.yaw * DEG2RAD;
-    BaseMove_P2P(cosf(a) * fx + sinf(a) * fy, -sinf(a) * fx + cosf(a) * fy,
-                 Clamp(err * 2 * DEG2RAD, route_turn_speed));
+    /* 与相对移动、逐点试跑共用场地X后/Y右变换，0x23也走这条链。 */
+    float right, front;
+    float scale = dist > 0 ? v / dist : 0;
+    Action_Localization_FieldVelocityToBody(dx * scale, dy * scale, &right, &front);
+    BaseMove_BackRight(-front, right, Clamp(err * 2 * DEG2RAD, route_turn_speed));
     return 0;
 }
 static void StationAt(uint8_t station, uint8_t batch)
@@ -899,8 +904,8 @@ uint8_t RouteExec_Update(void)
     uint8_t last = route_index + 1 == route_count;
     if (route_stage == 1)
     {
-        float fx = dx * ACTION_FIELD_XY_DIR * (field_reverse_x ? -1 : 1);
-        float fy = dy * ACTION_FIELD_XY_DIR * (field_reverse_y ? -1 : 1);
+        float fx = -dx;
+        float fy = -dy;
         if (dist > route_final_dead)
             heading = atan2f(fy, fx) / DEG2RAD;
         else
@@ -987,4 +992,12 @@ void RouteExec_Status(uint8_t *d)
 uint8_t RouteExec_Owns(void)
 {
     return route_busy || shift_pending || ring_shift_state == 2 || search_active || route_estop;
+}
+
+/* 已到站的收尾、排队的下一站也需要轮询。急停锁存本身不抢面板复位。 */
+uint8_t RouteExec_HasWork(void)
+{
+    return route_busy || shift_pending || search_active || route_station_owned ||
+           legacy_pending || (legacy_step && route_owner == 1 && !route_estop) ||
+           route_cmd == 5 || route_cmd == 2;
 }

@@ -40,13 +40,13 @@ HEAD = r'''
 #define ENCODER2ANGLE (360.0f/8192.0f)
 #define MAX_RMESC_ON_CAN 13
 #define pi 3.14159265358979323846f
-#define BASE_LENGTH 103.5f
-#define BASE_WIDTH 103.5f
-#define MM_S2R_MIN (60.f/(2.f*26.5f*pi*.70710678f))
+#define BASE_LENGTH 210.0f
+#define BASE_WIDTH 260.0f
+#define MM_S2R_MIN (60.f/(2.f*30.0f*pi*.70710678f))
 #define SLOWDOWN_RATE_2006 36.f
 #define MAX_2006_SPEED 20000.f
 #define BASEMOVE_SLEW_RATE 60.f
-typedef struct {float P;} PID_Struct;
+typedef struct {float P,I,D;} PID_Struct;
 typedef struct {
  uint8_t CAN_ID,Teleport_Type,Ctrl_Type,ESC_Type,Use_Mech_PID;
  int16_t Out_Spd,Now_Speed,Current;float Max_Current;

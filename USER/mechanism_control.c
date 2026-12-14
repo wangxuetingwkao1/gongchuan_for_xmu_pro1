@@ -6,7 +6,7 @@
 /* 五个机构设备，可直接加入Keil Watch查看当前角度。 */
 /* 云台、夹爪和料盘分别调速。云台默认5倍。 */
 volatile float gimbal_servo_scale = 5.0f;
-volatile float claw_servo_scale = 5.0f; /* 夹爪独立响应倍率；默认给到最快 */
+volatile float claw_servo_scale = 10.0f; /* 夹爪独立响应倍率；默认给到最快 */
 PWM_Device_t gimbal_servo;
 PWM_Device_t tray_servo;
 Motor_Ctrl_Node ext_motor;

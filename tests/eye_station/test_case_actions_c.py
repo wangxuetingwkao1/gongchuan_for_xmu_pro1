@@ -26,28 +26,30 @@ int main(void){
  eye_setup_ready=eye_task_valid=loc_zeroed=0;pos.valid=0;int wire_done=done43;
  request(1,0,1,1);complete();assert(claw_tar==140);
  request(1,1,1,1);assert(eye_test_state==4&&!eye_test_active);
- request(1,2,1,1);complete();assert(claw_tar==10&&arm_holding);
+ request(1,2,1,1);assert(eye_test_state==4);
+ request(1,3,1,1);complete();assert(claw_tar==10&&arm_holding);
  request(1,5,1,1);complete();
  request(1,6,1,1);complete();request(1,7,1,1);complete();assert(claw_tar==160&&!arm_holding);
  request(1,5,1,1);assert(eye_test_state==5&&eye_test_error==8);
  for(int slot=1;slot<=3;slot++){
-  request(2,2,slot,slot);complete();assert(claw_tar==10&&arm_holding);
-  request(2,3,slot,slot);complete();assert(claw_tar==140&&!arm_holding);
+  request(2,2,slot,slot);complete();assert(claw_tar==eye_tray_pick_close_deg&&arm_holding);
+  request(2,3,slot,slot);complete();assert(claw_tar==175&&arm_holding);
+  eye_place_extra_mm=12;float initial=arm_ext_now;
+  request(2,4,slot,slot);complete();assert(fabsf(arm_ext_now-initial-12)<1.5f&&arm_holding);
+  assert(fabsf(arm_lift_now-eye_place.contact_lift)<1.5f);arm_holding=0;
  }
  request(4,0,1,1);complete(); // Real temporary-placement defaults now match process placement.
  request(4,3,1,1);complete();assert(claw_tar==140);
- float saved_temp=eye_temp.ring_ext[0];eye_temp.ring_ext[0]=eye_ext_max+1;
- request(4,3,1,1);assert(eye_test_state==5&&eye_test_error==4);eye_temp.ring_ext[0]=saved_temp;
+ float saved_temp=eye_temp_view_ext;eye_temp_view_ext=eye_ext_max+1;
+ request(4,3,1,1);assert(eye_test_state==5&&eye_test_error==4);eye_temp_view_ext=saved_temp;
  request(3,0,2,2);complete();request(3,1,2,2);assert(eye_test_state==4);
  request(3,2,2,2);complete();request(3,3,2,2);complete();
  request(3,4,2,2);complete();assert(arm_holding);request(3,5,2,2);complete();assert(claw_tar==160);
- request(5,1,1,1);assert(eye_test_state==4);
- request(5,3,1,1);assert(eye_test_state==5&&eye_test_error==5);
- eye_taught[1]=(ArmPose){999,999,999};eye_teach_mask=7;
- arm_yaw_now=-160;arm_ext_now=20;arm_lift_now=90;ArmMotor_Hold();
- eye_test_ring=2;eye_test_cmd=3;EyeCaseTest_Update();assert(eye_test_mask==2&&eye_test_taught[1].ext==20);
- assert(eye_taught[1].ext==999&&eye_teach_mask==7);
- request(5,2,2,2);complete();request(5,3,2,2);complete();assert(claw_tar==140);
+ request(5,1,2,2);complete();assert(arm_holding&&claw_tar==175);
+ request(5,2,2,2);complete();assert(fabsf(arm_ext_now-eye_stack_view_ext)<1.5f);
+ eye_stack_extra_mm=10;float before=arm_ext_now;
+ request(5,3,2,2);complete();assert(fabsf(arm_ext_now-before-10)<1.5f&&arm_holding);
+ arm_holding=0;
  // Single test ownership blocks normal starts and calibrator/route arbitration uses Owns.
  request(1,0,1,1);assert(eye_test_active&&EyeStation_Owns());
  eye_cmd=1;EyeCaseTest_Update();assert(eye_cmd==0&&!eye_active);

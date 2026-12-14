@@ -1,0 +1,37 @@
+{
+  "time": "2026-12-13T08:46:22.840461",
+  "backup": "C:\\Users\\16844\\Desktop\\agv_stm32_eye_hand_stations_20261209\\backups\\grab_lateral_sign_20261213_084418",
+  "source_change": "Only BaseGoal and GrabHoldBase lateral signs and comments",
+  "parameter_defaults_changed": false,
+  "extension_changed": false,
+  "other_stations_changed": false,
+  "baseline_reproduced": true,
+  "tests_passed": [
+    "test_grab_base_direction_c.py",
+    "test_turntable_grab_c.py",
+    "test_actual_c.py",
+    "test_camera_axis_routing_c.py",
+    "test_relative_motion_c.py"
+  ],
+  "baseline_unrelated_test_failure": "test_actual_c stack drift injection10 equaled current drift threshold10; fixture now injects threshold+5, production threshold unchanged",
+  "source_sha256": "30941877e9f569c5f80a532dee62067e038dfd25a6057271e02bee39c8b2ea32",
+  "flashed": false,
+  "real_vehicle_verified": false,
+  "committed": false,
+  "builds": {
+    "CAN1": {
+      "hex": "OBJ/F407Practice_CAN1.hex",
+      "sha256": "b65f4b934aca172aebb70771d8a1a87252a8a224c0189f24896ae14ddd77e183",
+      "log": "USER/build_grab_lateral_sign_can1_20261213.log",
+      "errors": 0,
+      "warnings": 0
+    },
+    "CAN2": {
+      "hex": "OBJ/F407Practice_CAN2.hex",
+      "sha256": "c6fc3c83f4ad38964cb09186e49ffed7ba394e9d0800185a679515c44f81759c",
+      "log": "USER/build_grab_lateral_sign_can2_20261213.log",
+      "errors": 0,
+      "warnings": 0
+    }
+  }
+}

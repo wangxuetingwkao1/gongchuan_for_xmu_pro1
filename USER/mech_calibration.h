@@ -1,4 +1,4 @@
-#ifndef MECH_CALIBRATION_H
+﻿#ifndef MECH_CALIBRATION_H
 #define MECH_CALIBRATION_H
 #include <stdint.h>
 #include "motor_bus.h"
@@ -20,6 +20,7 @@ extern volatile uint8_t mech_cal_mode; /* 0位置双环，1独立速度环；保
 extern volatile float mech_cal_speed_rpm;
 extern volatile uint32_t mech_cal_speed_ms;
 uint8_t MechCal_RequestSpeed(uint8_t axis, float rotor_rpm, uint32_t duration_ms);
+uint8_t MechCal_RequestSpeedMask(uint8_t mask, float rotor_rpm, uint32_t duration_ms); /* base_move_node bit0..3, same rpm */
 uint8_t MechCal_DriveSpeed(uint8_t axis); /* 返回1表示本周期已处理所选轴，不再算位置环。 */
 
 

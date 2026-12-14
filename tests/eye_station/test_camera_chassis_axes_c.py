@@ -48,16 +48,19 @@ static void BaseMove_Output(float x,float y,float z){vx=x;vy=y;wz=z;}
 code += r'''
 int main(void){
  eye_align_x=eye_align_y=0;eye_align_x_dir=eye_align_y_dir=1;
- eye_align_gain=1;eye_base_hold_speed=100;
+ eye_align_kp=eye_stack_align_kp=1;eye_base_hold_speed=100;
+ eye_stack_align_x=eye_stack_align_y=0;eye_stack_align_x_dir=eye_stack_align_y_dir=1;
+ eye_align_accel=eye_stack_align_accel=1000;
+ eye_stack_base_gain=1;eye_stack_base_speed=100;
  for(int station=2;station<=5;station++){
   if(station==3)continue;
   for(int heading=0;heading<4;heading++)for(int g=0;g<3;g++)for(int axis=0;axis<2;axis++)for(int sign=-1;sign<=1;sign+=2){
-   reset(station);Enter(0);pos.yaw=heading*90;
+   reset(station);Enter(0);home_yaw=pos.yaw=heading*90;
    float angle=(g-1)*90.f,c=cosf(angle*DEG2RAD),s=sinf(angle*DEG2RAD);
    arm_yaw_now=arm_work_yaw+angle;
    float ix=axis?0:sign*20,iy=axis?sign*20:0;
    seq++;frame(eye_target,1,(int)ix,(int)iy,eye_target_label,1,station);
-   eye_object.yaw=0;assert(!AlignBase(1));
+   eye_object.yaw=0;for(int i=0;i<5;i++){us+=5000;assert(!AlignBase(1));}
    /* Measured camera installation at work angle: +imageX is body-left,
       +imageY is body-forward. Gimbal rotates that basis, world yaw does not. */
    float right=-ix*c-iy*s,front=-ix*s+iy*c;
@@ -68,12 +71,6 @@ int main(void){
    assert(hypotf(ix+.1f*local_right,iy-.1f*local_front)<hypotf(ix,iy));
   }
  }
- /* The raw-disc circle uses the same camera/body adapter, without visual yaw. */
- reset(1);Enter(1);pos.yaw=home_yaw=180;arm_yaw_now=arm_work_yaw;
- eye_circle_stop_v=eye_circle_stop_u=0;eye_circle_gain=1;
- seq++;frame(6,1,20,0,0,EyeStation_VisionJob(),1);
- assert(!AlignCircle());assert(fabsf(vx+20)<.001f&&fabsf(vy)<.001f);
- us+=(uint32_t)(eye_frame_ms*1000)+1;AlignCircle();assert(vx==0&&vy==0&&wz==0);
  puts("PASS real camera/station/chassis adapter: 144 axis cases, yaw 0/90/180/270, gimbal +/-90, negative feedback and stale stop");
 }
 '''

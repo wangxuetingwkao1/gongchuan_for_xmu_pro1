@@ -1,0 +1,31 @@
+{
+  "checked_at": "2026-12-13T03:28:57.662125+08:00",
+  "production_modified": false,
+  "frame_path": "0x35 type3: image X -> gimbal, image Y -> extension; chassis BaseAt holds entry pose",
+  "source_targets_mm": {
+    "X": -0.8,
+    "Y": 6.6
+  },
+  "source_back_initial_ext_mm": [
+    0,
+    0,
+    0
+  ],
+  "tests": [
+    "24 actual-camera kinematic cases: initial image errors +/-10mm, heading0/90/180/270, reachable fixture ext70; pass",
+    "new observation once, extension bounds, stale rejection; pass",
+    "signed five-station feedback/unit conversions; pass"
+  ],
+  "limits": [
+    "Kinematic fixture uses source extrinsics, not a physical camera calibration",
+    "Larger errors can be unreachable with fixed chassis; no claim of convergence for all targets",
+    "Physical gimbal/extension feedback signs not yet confirmed in this check"
+  ],
+  "sha256": {
+    "USER/eye_station.c": "387256b760e45a52c78b4b2b6b6eeb117feed32c6f2529f1f3bbae52a6bc7bf7",
+    "USER/eye_params.c": "ec35d15b293e911a6d88c8681860fe999e3ad5ab94b110a68218fb9d7f138614",
+    "USER/coord_tf.c": "c2936b64cb9dc8c22d98f65998299567c7b7ddfcb45ce4346925ae894fa48a4f",
+    "USER/arm_motor.c": "16ded3f895cd1d0bcf19fb421727c8ad94255935a32762d2378dc5d30239234c",
+    "tests/eye_station/test_back_camera_feedback_c.py": "4e37399c0b0081eb7ff734013bde4ebd25702d046032a61f765585adeaf7e768"
+  }
+}

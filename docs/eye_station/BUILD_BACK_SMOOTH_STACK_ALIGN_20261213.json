@@ -1,0 +1,51 @@
+{
+  "checked_at": "2026-12-13T04:19:33.478335+08:00",
+  "flashed": false,
+  "hardware_verified_after_fix": false,
+  "evidence": {
+    "vision_csv": "pid_tuner/logs/diagnostics/20261213-035241-888839/vision.csv",
+    "window": "2026-12-13 04:10:10~04:10:52 +08:00",
+    "stage": "S0 throughout; did not reach teaching",
+    "yaw_deg": [
+      -1.47,
+      -40.95
+    ],
+    "later_panel_state": "step251 error20 arm_feedback_ok0 is a separate feedback fault",
+    "ram_axis_reversal": "user W8335=-1 at04:10:43.427; W8336=-1 at04:10:44.709"
+  },
+  "changes": [
+    "Back B1 actual-feedback goals,5ms smoothed rate-limited output; 4deg/s,20mm/s,100ms defaults",
+    "Back CSV page + parameter read/apply/source save, data ages and PID fields",
+    "Stack S0 relative yaw sign corrected; all wait branches stop/return instead of return-home",
+    "Stage-aware S0/S1 panel target summary; all calibration targets preserved"
+  ],
+  "tests": [
+    "back smooth realC",
+    "back/stack camera model24 heading cases each",
+    "camera/chassis144 axes",
+    "stack S0 loss/clipped/stale stop and yaw direction",
+    "place visual yaw realC",
+    "five station flow + signed conversion",
+    "Qt calibration",
+    "back CSV data and inputs",
+    "stage-aware panel summary"
+  ],
+  "source_sha256": {
+    "USER/eye_station.c": "b95305bbf666ea09815a7cfc3174d1c11454b02ff22eac390a057c0893e5a92c",
+    "USER/eye_params.c": "8a6945eab9f2d0a9c273be9c6a0ca531f4e83016e0ec305354413e4f902460ca",
+    "USER/eye_station.h": "5bac2f0322daeb72f79c975d57373670d94e9b571f60908b31568de94890320c",
+    "USER/eye_debug_table.inc": "16f489bb0b4f9df22cb61e080930d173f4f3d8d378392fccc142f896978a8bb4",
+    "pid_tuner/action_tuner.py": "08103075e755e73c76d54dd7bc166cb1424679ba3e7592cf8c70d77e31728791",
+    "pid_tuner/back_approach_csv.py": "d0a57fa1bf627c7870ff5156487f693526cb16e5a02af4cf87aa45fc6c22a9c8",
+    "pid_tuner/action_tuning_data.py": "c8bf5c64b55518154ab550db9540aec0976659636b9e47f6ec3c8e31c90dbd5f"
+  },
+  "hex_sha256": {
+    "OBJ/F407Practice.hex": "ed86fec8716d23a212bca187ec73d04d59a4e3ba402bd4f5ff9d2467cc40106c",
+    "OBJ/F407Practice_CAN1.hex": "ed86fec8716d23a212bca187ec73d04d59a4e3ba402bd4f5ff9d2467cc40106c",
+    "OBJ/F407Practice_CAN2.hex": "003b263995040ce8b979210ee7e9d488a92498d4628a9366ef542b268f6366d7"
+  },
+  "builds": {
+    "CAN1": "0 errors,0 warnings",
+    "CAN2": "0 errors,0 warnings"
+  }
+}

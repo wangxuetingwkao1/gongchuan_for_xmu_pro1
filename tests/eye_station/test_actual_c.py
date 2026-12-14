@@ -82,7 +82,7 @@ void Claw_Move_Abs(float x){
   assert(fabsf(arm_lift_now-(lift_motor.Out_Angle-arm_lift_zero)*lift_k/lift_dir)<1.5f);
   assert(fabsf(arm_yaw_now-gimbal_tar)<.6f);
  }
- if(x==eye_close_deg){
+ if(x==eye_close_deg || x==eye_tray_pick_close_deg){
   assert(fabsf(arm_yaw_now-gimbal_tar)<.6f);
   close_calls++;
   assert(fabsf(arm_ext_now-(ext_motor.Out_Angle-arm_ext_zero)*ext_k/ext_dir)<1.5f);
@@ -128,23 +128,22 @@ static void frame(uint8_t type,uint8_t flags,int x,int y,uint8_t label,uint8_t j
 }
 static void camera(void){
  seq++;
- volatile EyeSetting*p=Setting();float f=0;
- if(eye_station==1&&fabsf(p->contact_lift-p->approach_lift)>.1f)f=fmaxf(0,fminf(1,(arm_lift_now-p->approach_lift)/(p->contact_lift-p->approach_lift)));
- int x=lroundf(p->target_v+(p->contact_v-p->target_v)*f),y=lroundf(p->target_u+(p->contact_u-p->target_u)*f);
+ volatile EyeSetting*p=Setting();
+ int x=lroundf(p->target_v),y=lroundf(p->target_u);
  if(((eye_station==2||eye_station==4)&&eye_step<=1) || (eye_station==5&&eye_step==0)){x=lroundf(eye_align_x);y=lroundf(eye_align_y);}
  frame(eye_target,1,x,y,eye_target_label,EyeStation_VisionJob(),eye_station);
  if(eye_station==1)frame(6,1,lroundf(eye_circle_stop_v),lroundf(eye_circle_stop_u),0,EyeStation_VisionJob(),1);
 }
 static void tick(int images){plant();if(images&&us%30000==0)camera();EyeStation_Update();}
 static void reset(uint8_t station){
- eye_cmd=3;EyeStation_Update();ArmPreset_Cancel();arm_holding=0;eye_station=station;eye_batch=1;eye_setup_ready=eye_task_valid=1;eye_auto_back=0;eye_grab_fixed_mode=0;mis_stop=0;eye_cmd=1;EyeStation_Update();assert(eye_active);
+ eye_cmd=3;EyeStation_Update();ArmPreset_Cancel();arm_holding=0;eye_station=station;eye_batch=station==5?2:1;eye_setup_ready=eye_task_valid=1;eye_auto_back=0;eye_grab_fixed_mode=0;mis_stop=0;eye_cmd=1;EyeStation_Update();assert(eye_active);
 }
 static void finish(uint8_t station){
  reset(station);int old=done43,n=16000;
  while(eye_active&&eye_step<250&&--n)tick(1);
  if(eye_active)printf("stuck station=%d step=%d sub=%d err=%d us=%u\n",station,eye_step,eye_substep,eye_error,us);
  assert(n>0&&!eye_active&&eye_done==3&&done43-old==3);
- if(station==5){assert(eye_teach_mask==7);for(int i=0;i<3;i++)assert(fabsf(eye_taught[i].lift-eye_stack.contact_lift)<1.5f);}
+ if(station==5)assert(eye_teach_mask==0);
 }
 // Exercise the shared tray pickup with delayed actual mechanism feedback.
 static void tray_pick_order(uint8_t slot,uint8_t pickup){
@@ -159,7 +158,7 @@ static void tray_pick_order(uint8_t slot,uint8_t pickup){
  // Even a stale legacy delay must not hold this new flow for three seconds.
  eye_tray_ms=3000;
  ArmPreset_Start((ArmPose){0,10,20},pickup,0,1);
- if(pickup)assert(claw_tar==eye_tray_open_deg);
+ if(pickup)assert(claw_tar==eye_tray_pick_open_deg);
  if(pickup&&slot==2){assert(tray_tar==117&&arm_lift_now==0);changed=1;}
  while(arm_preset_busy&&--n){
   plant();ArmPreset_Update();
@@ -170,18 +169,20 @@ static void tray_pick_order(uint8_t slot,uint8_t pickup){
   }
   if(pickup&&slot==2&&fabsf(tray_servo.Servo_angle-117)>1)
    assert(fabsf(arm_lift_now)<1.5f&&close_calls==old);
-  if(pickup&&close_calls==old)assert(claw_tar==eye_tray_open_deg);
+  if(pickup&&close_calls==old)assert(claw_tar==eye_tray_pick_open_deg);
  }
  assert(n>0&&close_calls==old+pickup);
  assert(changed==(pickup&&slot!=3));
  assert((uint32_t)(us-started)<3000000);
- if(pickup)assert(claw_tar==eye_close_deg);else assert(claw_tar==eye_tray_open_deg);
+ if(pickup)assert(claw_tar==eye_tray_pick_close_deg);else assert(claw_tar==eye_tray_open_deg);
  if(!pickup||slot==3)assert(fabsf(tray_tar-initial)<.01f);
  eye_tray_ms=0;
 }
 int main(void){
  assert(fabsf(eye_ext_max-139.98f)<.001f&&fabsf(eye_lift_max-168.45f)<.001f);
- assert(eye_open_deg==140&&eye_close_deg==10&&eye_release_deg==140&&eye_tray_open_deg==160);
+ assert(eye_open_deg==140&&eye_close_deg==10&&eye_release_deg==165&&eye_tray_open_deg==160);
+ assert(eye_tray_pick_open_deg==165&&eye_tray_pick_close_deg==175);
+ assert(fabsf(eye_tray_pick_pose.yaw+15.84f)<.001f&&fabsf(eye_tray_pick_pose.ext-132.25f)<.001f&&fabsf(eye_tray_pick_pose.lift-46.84f)<.001f);
  // Coordinate regression uses a known fixture; field-written source calibration remains untouched.
  assert(isfinite(eye_grab.target_u)&&isfinite(eye_grab.target_v)&&isfinite(eye_grab.contact_u)&&isfinite(eye_grab.contact_v));
  eye_grab.target_u=eye_grab.contact_u=4;eye_grab.target_v=eye_grab.contact_v=8;
@@ -213,53 +214,51 @@ int main(void){
  EyeStation_OnQr("412+321+214+312",15);assert(eye_qr_result==4);
  EyeStation_OnQr("123+123+321+321",15);assert(eye_qr_result==3&&run_colors[0][0]==4);
  eye_colors[0][0]=6;seq++;frame(1,1,100,50,1,1,1);assert(eye_wire_color==4);eye_colors[0][0]=4;
- home_x=home_y=home_yaw=0;circle_ready=1;forward_limit=10;base_forward=10;pos.x=pos.y=0;
- assert(!BaseAtFront());pos.x=-10;assert(BaseAtFront());forward_limit=0;pos.x=0;assert(BaseAtFront());
- home_yaw=90;forward_limit=10;pos.y=-10;assert(BaseAtFront());home_yaw=180;pos.x=10;pos.y=0;assert(BaseAtFront());pos.x=pos.y=pos.yaw=0;
- // G1: both circle axes own chassis output; object visibility cannot bypass circle alignment.
- reset(1);eye_home_done=1;Enter(1);home_yaw=pos.yaw=0;eye_circle_stop_u=17;
- us+=5000;seq++;frame(1,1,eye_grab.target_v,eye_grab.target_u,1,1,1);
- frame(6,1,lroundf(eye_circle_stop_v),50,0,1,1);EyeStation_Grab();
- assert(!circle_ready&&eye_step==1&&fabsf(vy)>0&&fabsf(vx)<.01f);
- us+=5000;seq++;frame(6,1,lroundf(eye_circle_stop_v)+30,17,0,1,1);EyeStation_Grab();
- assert(!circle_ready&&fabsf(vx)>0&&fabsf(vy)<.01f);
- us+=200000;EyeStation_Grab();assert(vx==0&&vy==0&&!circle_ready);
- us+=5000;seq++;frame(6,1,lroundf(eye_circle_stop_v),17,0,1,1);EyeStation_Grab();
- int stable=eye_stable;for(int i=0;i<5;i++)EyeStation_Grab();assert(eye_stable==stable&&!circle_ready);
- pos.x=37;pos.y=-19;
- for(int i=1;i<eye_min_frames;i++){us+=5000;seq++;frame(6,1,lroundf(eye_circle_stop_v),17,0,1,1);EyeStation_Grab();}
- assert(circle_ready&&eye_front_valid&&eye_front_x==37&&eye_front_y==-19);
- assert(forward_limit==0&&base_forward==0&&base_right==0&&BaseAtFront());
- pos.x+=10;assert(!BaseAtFront());pos.x=37;
- eye_circle_stop_u=0;
+ // Circle-gate/front-edge regression retired; imported grab is covered by test_turntable_grab_c.py.
  // No image at actual fixed extension/contact height must not close the claw.
  reset(1);eye_home_done=1;Enter(2);eye_grab_fixed_mode=1;arm_ext_now=eye_grab_extend_mm;arm_lift_now=eye_grab.contact_lift;arm_yaw_now=arm_work_yaw;ArmMotor_Hold();ext_motor.Speed=lift_motor.Speed=0;
  int old=close_calls;for(int i=0;i<10;i++)tick(0);assert(close_calls==old);eye_grab_fixed_mode=0;
  // An explicitly invalid test input must not start; real placement defaults are valid.
- eye_cmd=3;EyeStation_Update();float saved_temp=eye_temp.ring_ext[0];eye_temp.ring_ext[0]=eye_ext_max+1;
- eye_station=4;eye_cmd=1;EyeStation_Update();assert(!eye_active&&eye_error==35);eye_temp.ring_ext[0]=saved_temp;
+ eye_cmd=3;EyeStation_Update();float saved_temp=eye_temp_view_ext;eye_temp_view_ext=eye_ext_max+1;
+ eye_station=4;eye_cmd=1;EyeStation_Update();assert(!eye_active&&eye_error==35);eye_temp_view_ext=saved_temp;
+ reset(2);for(int i=0;i<800;i++)tick(1);
+ assert(eye_step==2&&eye_wait==55&&!arm_holding&&!arm_preset_busy);
+ eye_place_calibrated=eye_temp_calibrated=eye_stack_calibrated=1;
  // These are simulated valid measurements, not substituted real-world defaults.
  for(int i=0;i<3;i++){eye_stack.ring_ext[i]=999;eye_stack.ring_yaw[i]=999;}
  for(uint8_t station=1;station<=5;station++)finish(station);
- // Stack starts from current feedback, independent of any obsolete fixed ring table.
- reset(5);eye_home_done=1;Enter(1);arm_yaw_now=-123;arm_ext_now=21;arm_lift_now=eye_stack.approach_lift;ArmMotor_Hold();
- EyeStation_Stack();assert(eye_substep==1&&gimbal_tar==-123&&ext_motor.Out_Angle==21);
- // Stack must complete each physical placement before acknowledging and teaching next.
- reset(5);old=done43;int stack_wait=10000;
- while(!(eye_teach_mask&1)&&eye_step<250&&--stack_wait)tick(1);
- assert(stack_wait>0&&eye_teach_mask==1&&done43==old&&eye_item==0&&eye_step==2);
- while(eye_item==0&&eye_step<250&&--stack_wait)tick(1);
- assert(stack_wait>0&&done43==old+1&&eye_item==1&&eye_step==1&&teach_index==1&&eye_teach_mask==1);
- assert(EyeStation_VisionJob()==2);
- EyeStation_CoarseDone();assert(eye_step==1&&teach_index==1&&EyeStation_VisionJob()==2);
- // A drift before placement may return the held block to its slot, but is not a completed item.
- reset(5);old=done43;stack_wait=16000;
- while(!(eye_step==2&&arm_holding)&&eye_step<250&&--stack_wait)tick(1);
- assert(stack_wait>0&&eye_step==2);pos.x+=10;
- tick(1);assert(recovering);
- while(recovering&&eye_step<250&&--stack_wait)tick(1);
- assert(stack_wait>0&&eye_step==1&&!recovering&&eye_item==0&&done43==old);
- assert(!arm_holding&&fabsf(pos.x-home_x)<=eye_base_dead);
+ // 412+321+214+312: stored colors by ground ring 2,1,4 -> second tray slots 1,2,3.
+ // Exercise out-of-order targets including the first ring 3 and empty-to-loaded handoff.
+ for(int st=2;st<=5;st++){
+  if(st==3)continue;
+  reset(st); old=done43;
+  int limit=9000,align=st==5?2:3,drop=st==5?3:4;
+  assert(eye_target_label==2);
+  while(!(eye_step==align&&eye_substep==1)&&eye_step<250&&--limit)tick(1);
+  assert(limit>0&&arm_holding&&eye_item==0&&done43==old&&!EyeStation_CanCoarse());
+  assert(eye_target_label==(st==5?1:3)&&eye_object.count==0);
+  seq++;frame(eye_target,1,0,0,2,1,st);assert(eye_rx_reason==7);
+  for(int i=0;i<50;i++)tick(0);
+  assert(eye_step==align&&arm_holding&&done43==old);
+  volatile float *extra=st==5?&eye_stack_extra_mm:st==4?&eye_temp_extra_mm:&eye_place_extra_mm;
+  *extra=100;
+  for(int i=0;i<50&&eye_block!=54;i++)tick(1);
+  assert(eye_step==align&&arm_holding&&eye_block==54);
+  *extra=12;
+  while(eye_step==align&&--limit)tick(1);
+  assert(limit>0&&eye_step==drop&&arm_holding&&done43==old);
+  float locked=arm_ext_now+12;
+  assert(fabsf(ext_motor.Out_Angle-locked)<.001f&&lift_motor.Out_Angle==Setting()->contact_lift);
+  *extra=3;
+  while(eye_item==0&&eye_step<250&&--limit){
+   tick(0);
+   assert(fabsf(ext_motor.Out_Angle-locked)<.001f);
+  }
+  assert(limit>0&&done43==old+1&&eye_item==1&&EyeStation_VisionJob()==2);
+  assert(eye_step==(st==5?1:2)&&!arm_holding&&fabsf(arm_lift_now-Setting()->safe_lift)<1.5f);
+  assert(claw_tar==165&&eye_target_label==2);
+  *extra=0;
+ }
  // No empty-claw servo software angle or long delay blocks a preparation step.
  reset(1);opening=0;claw_servo.Servo_angle=0;eye_claw_open_ms=10000;
  assert(PrepOpen()&&claw_tar==eye_open_deg&&claw_servo.Servo_angle==0);eye_claw_open_ms=250;
@@ -270,28 +269,21 @@ int main(void){
  eye_object.flags=0;
  while(eye_step<5&&eye_step<250&&--low_wait){tick(0);assert(gimbal_tar==locked_yaw&&ext_motor.Out_Angle==locked_ext);}
  assert(low_wait>0&&eye_step==5&&close_calls==old+1);
- reset(5);low_wait=8000;while(!(eye_step==1&&eye_substep==2)&&eye_step<250&&--low_wait)tick(1);
- assert(low_wait>0&&eye_step==1&&!EyeStation_CanCoarse());eye_object.flags=0;
- while(!(eye_teach_mask&1)&&eye_step<250&&--low_wait)tick(0);
- assert(low_wait>0&&(eye_teach_mask&1)&&fabsf(eye_taught[0].lift-eye_stack.contact_lift)<1.5f);
  // Claw closure can hide the target; stop tracking and finish the existing close wait.
  reset(1);int wait=6000;while(eye_step!=5&&eye_step<250&&--wait)tick(1);assert(wait>0&&eye_step==5);
- eye_object.flags=0;for(int i=0;i<40&&eye_step==5;i++)tick(0);assert(eye_step==6&&arm_holding);
+ eye_object.flags=0;for(int i=0;i<(int)(eye_claw_close_ms/5)+10&&eye_step==5;i++)tick(0);assert(eye_step==6&&arm_holding);
  // Place must not start tray pickup while actual base has drifted away.
  reset(2);int n=6000;while(eye_step!=2&&eye_step<250&&--n)tick(1);assert(n>0&&eye_step==2);
  old=close_calls;pos.x+=10;for(int i=0;i<10;i++)tick(0);assert(close_calls==old&&eye_step==2);
- // Grab must keep waiting past the configured deadline; a fresh G3 object still drives tracking.
- reset(1);eye_home_done=1;Enter(1);eye_circle.flags=0;eye_timeout_ms=20;
- for(int i=0;i<100;i++)tick(0);
- assert(eye_step==1&&eye_wait==102&&eye_error==0);
- Enter(3);circle_ready=1;arm_lift_now=eye_grab.approach_lift;ArmMotor_Hold();us+=13000000;seq++;
- frame(1,1,lroundf(eye_grab.target_v+20),lroundf(eye_grab.target_u+20),1,1,1);
- float before_ext=ext_motor.Out_Angle;EyeStation_Update();
- assert(eye_step==3&&eye_error==0&&ext_motor.Out_Angle!=before_ext);
- // Circle frames cannot replace a fresh usable object for G3 tracking.
+ // New grab waits for objects directly, without any circle frame or old timeout.
+ reset(1);eye_home_done=1;Enter(1);eye_object.flags=0;eye_timeout_ms=20;
+ for(int i=0;i<100;i++)tick(0);assert(eye_step==1&&eye_wait==105&&eye_error==0);
+ arm_ext_now=70;arm_lift_now=eye_grab.observe_lift;ArmMotor_Hold();us+=13000000;seq++;
+ float before_ext=ext_motor.Out_Angle;
+ frame(1,1,lroundf(eye_grab.target_v+20),lroundf(eye_grab.target_u+20),1,1,1);EyeStation_Update();
+ assert(eye_step==1&&eye_error==0&&ext_motor.Out_Angle!=before_ext);
  eye_object.flags=0;seq++;frame(6,1,0,0,0,1,1);EyeStation_Update();
- assert(eye_step!=251&&eye_wait==105&&vx==0&&vy==0);
- eye_timeout_ms=12000;
+ assert(eye_step!=251&&eye_wait==105);eye_timeout_ms=12000;
  // Current field version removed step timeouts for all stations: missing targets
  // keep waiting, never advance the item or emit success on elapsed time alone.
  reset(3);eye_timeout_ms=200;old=done43;for(int i=0;i<100;i++)tick(0);
@@ -299,7 +291,7 @@ int main(void){
  // State publication has a 200ms refresh even if unchanged.
  int st=status29;EyeLink_Status();int after=status29;us+=200000;EyeLink_Status();assert(status29==after+1&&after>=st);
  reset(1);pos.valid=0;tick(0);assert(eye_step==251&&eye_error==2);pos.valid=1;
- puts("PASS actual C: QR/slot mapping, task latch, 16B35 XY, reject reasons, actual base front, no blind fixed close, all five stations, real-height teaching, place base gate, no unilateral missing-job advance, periodic29");
+ puts("PASS actual C: QR/slot mapping, task latch, 16B35 XY, reject reasons, no blind fixed close, all five stations, loaded XY + simultaneous extra reach and drop, place base gate, no unilateral missing-job advance, periodic29");
  return 0;
 }
 '''

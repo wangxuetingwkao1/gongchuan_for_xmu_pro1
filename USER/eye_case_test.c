@@ -108,19 +108,17 @@ static void Start(void)
     {
         switch (step)
         {
-        case 0: case 9:
+        case 0:
             Move((ArmPose){arm_work_yaw, setting->observe_ext, setting->observe_lift}, 1, 1);
             break;
-        case 2:
+        case 3:
             goal.lift = setting->contact_lift;
-            if (eye_grab_fixed_mode) goal.ext = eye_grab_extend_mm;
             mode = 2; eye_test_phase = 2;
             break;
-        case 3: goal.lift = setting->approach_lift; Move(goal, 0, 0); break;
         case 5: goal = Targets(); mode = 3; break;
         case 6: goal.lift = setting->safe_lift; Move(goal, 0, 0); break;
         case 7: Preset(eye_tray_pose, 0, 1); break;
-        case 1: case 4: case 8: Finish(4, 0); return;
+        case 1: case 2: case 4: case 8: case 9: Finish(4, 0); return;
         default: Finish(5, 6); return;
         }
     }
@@ -131,12 +129,17 @@ static void Start(void)
         case 0:
             Move((ArmPose){arm_work_yaw, setting->observe_ext, setting->observe_lift}, 1, 1);
             break;
-        case 2: Preset(eye_tray_pose, 1, 1); break;
-        case 3:
-            Preset((ArmPose){arm_work_yaw + setting->ring_yaw[eye_test_ring - 1],
-                            setting->ring_ext[eye_test_ring - 1], setting->contact_lift}, 0, 0);
+        case 2: Preset(eye_tray_pick_pose, 1, 1); break;
+        case 3: /* 带料到观察位，跳过视觉，不松爪。 */
+            Move((ArmPose){arm_work_yaw, st == 4 ? eye_temp_view_ext : eye_place_view_ext,
+                           setting->approach_lift}, 1, 0);
             break;
-        case 1: case 4: Finish(4, 0); return;
+        case 4: /* 手动对好XY后，仅验证补伸和下降。 */
+            goal.ext += st == 4 ? eye_temp_extra_mm : eye_place_extra_mm;
+            goal.lift = setting->contact_lift;
+            Move(goal, 0, 0);
+            break;
+        case 1: Finish(4, 0); return;
         default: Finish(5, 6); return;
         }
     }
@@ -162,12 +165,14 @@ static void Start(void)
         case 0:
             Move((ArmPose){arm_work_yaw, setting->observe_ext, setting->observe_lift}, 1, 1);
             break;
-        case 2: Preset(eye_tray_pose, 1, 1); break;
+        case 1: Preset(eye_tray_pick_pose, 1, 1); break;
+        case 2: Move((ArmPose){arm_work_yaw, eye_stack_view_ext, setting->approach_lift}, 1, 0); break;
         case 3:
-            if (!(eye_test_mask & (1U << (eye_test_ring - 1)))) { Finish(5, 5); return; }
-            Preset(eye_test_taught[eye_test_ring - 1], 0, 0);
+            goal.ext += eye_stack_extra_mm;
+            goal.lift = setting->contact_lift;
+            Move(goal, 0, 0);
             break;
-        case 1: case 4: case 5: Finish(4, 0); return;
+        case 4: case 5: Finish(4, 0); return;
         default: Finish(5, 6); return;
         }
     }
@@ -176,7 +181,7 @@ static void Start(void)
         Finish(5, 4);
         return;
     }
-    /* G5/B4是闭爪步；必须先G2/B2到取料高度，不能在高位误合爪。 */
+    /* G5/B4是闭爪步；必须先G3/B2到取料高度，不能在高位误合爪。 */
     if (mode == 3 && fabsf(arm_lift_now - setting->contact_lift) >= 1.5f)
         Finish(5, 8);
 }

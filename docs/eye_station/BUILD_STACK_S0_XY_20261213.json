@@ -1,0 +1,54 @@
+{
+  "time": "2026-12-13T06:27:28.997465",
+  "backup": "C:\\Users\\16844\\Desktop\\agv_stm32_eye_hand_stations_20261209\\backups\\stack_s0_xy_20261213_062330",
+  "scope": "Stack S0 chassis XY approach; previous S1 TrackBack integration retained",
+  "parameters": {
+    "eye_stack_base_gain": {
+      "id": 8385,
+      "default": 0.6
+    },
+    "eye_stack_base_speed": {
+      "id": 8386,
+      "default": 20
+    }
+  },
+  "unchanged_functions": [
+    "EyeStation_Grab",
+    "EyeStation_Place",
+    "EyeStation_Back",
+    "TrackBack",
+    "TrackArm",
+    "GrabTrack",
+    "TrackStill",
+    "StillOk",
+    "GrabAligned"
+  ],
+  "existing_defaults_unchanged": true,
+  "tests": [
+    "test_stack_align_c.py",
+    "test_camera_chassis_axes_c.py",
+    "test_actual_c.py",
+    "test_back_smooth_c.py",
+    "test_place_visual_yaw_c.py",
+    "test_turntable_grab_c.py",
+    "test_action_calibration_panel.py",
+    "test_back_csv_panel.py"
+  ],
+  "build_logs": [
+    "USER/build_stack_s0_xy_can1_20261213.log",
+    "USER/build_stack_s0_xy_can2_20261213.log"
+  ],
+  "sha256": {
+    "USER/eye_station.c": "020343116c8e5e63a0709076a63e8412ad024a27710b418bde51dce5e3ee862e",
+    "USER/eye_params.c": "4135fc900e8b7b174c4f541d4a7253d68d8f7dde9f0ce77827f9acfcbb108d6c",
+    "USER/eye_debug_table.inc": "0dede87196bd37595645a59ac490a990e0ba1fe59090b44c970311bb128ef313",
+    "pid_tuner/action_tuner.py": "5c9ea403e3828644f11ffcf34f1ef4d1458d270254df9a4481318969d37a2fbe",
+    "pid_tuner/action_tuning_data.py": "c13a7d1bd80ba0d657369e4c0d68ae20581c74e48bd4d9136eb58832302ce496",
+    "pid_tuner/grab_diagnostics.py": "cac46eb7098f8b063776b9af6a74cd5b1eee1c7a95db824dd033b6ab6f59b001",
+    "OBJ/F407Practice_CAN1.hex": "a1035b954df4e7253f9f52cd9eb7324cf6c66718e318661333d4a194e9db8705",
+    "OBJ/F407Practice_CAN2.hex": "1537bd49d421e2bde49315da88aa762aeeed076f94b8e8069b571f3a6e0a0386"
+  },
+  "flashed": false,
+  "real_vehicle_verified": false,
+  "committed": false
+}

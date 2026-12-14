@@ -5,7 +5,7 @@
 /* 两套路线各用自己的现场定位原点，绝不按规则图镜像换算。
  * 区1源码仍在agv_navigation.c；区2在下方。写回源码并重烧才能跨断电保留。
  * 切换不向Action发指令、不清定位、不启动任务；现场先建立所选区的定位原点。 */
-volatile uint8_t nav_start_area_boot = 2U; /* 上电选择1或2，面板写回源码时同步 */
+volatile uint8_t nav_start_area_boot = 1U; /* 上电选择1或2，面板写回源码时同步 */
 volatile uint8_t nav_start_area = 1U; /* 只读：当前运行表属于哪个启停区 */
 volatile uint8_t nav_area_request = 1U;
 volatile uint8_t nav_area_cmd; /* 写1申请切换，处理后清0 */

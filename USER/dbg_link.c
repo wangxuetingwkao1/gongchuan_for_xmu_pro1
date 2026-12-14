@@ -74,7 +74,7 @@ volatile float dbg_ramp_ms = 0.0f;   /* U/T ????(ms); 0=??? */
 volatile float dbg_ff_gain  = 0.0f;              /* ????: 0=?, 1=??? */
 volatile float dbg_ff_vel[2] = {0.0f, 0.0f};     /* ?????(rpm): ??????? */
 /* 底盘轮速环 + 轮速遥测 */
-extern PID_Struct      M2006_pid_speed[4];
+extern PID_Struct      base_speed_pid[4];
 extern PID_Struct base_speed_pid[4];
 extern Motor_Ctrl_Node base_move_node[4];   /* RCS_BaseMove.c: USER 实际调用的 BaseMove_P2P 用的就是它 */
 extern volatile uint32_t micro_age_ms, post_hold_ms, ring_age_ms, ring_skip_cnt;
@@ -481,18 +481,18 @@ const DbgItem g_dbg_tab[] =
  F32RO (DBG_GPS_X,"loc_x",  action_localization_pose.x,   "mm", 'B', "定位X: action_localization_pose.x (需USART2定位口活着)"),
  F32RO (DBG_GPS_Y,"loc_y",  action_localization_pose.y,   "mm", 'B', "定位Y: action_localization_pose.y"),
  F32RO (DBG_GPS_Z,"loc_yaw",action_localization_pose.yaw, "度", 'B', "定位航向: action_localization_pose.yaw"),
- F32RW (DBG_AGVSP0_P,"agv_sp0_P", M2006_pid_speed[0].P, 0, 1000, "", 'B', "底盘轮1速度环P"),
- F32RW (DBG_AGVSP0_I,"agv_sp0_I", M2006_pid_speed[0].I, 0, 100,  "", 'B', "底盘轮1速度环I"),
- F32RW (DBG_AGVSP0_D,"agv_sp0_D", M2006_pid_speed[0].D, 0, 100,  "", 'B', "底盘轮1速度环D"),
- F32RW (DBG_AGVSP1_P,"agv_sp1_P", M2006_pid_speed[1].P, 0, 1000, "", 'B', "底盘轮2速度环P"),
- F32RW (DBG_AGVSP1_I,"agv_sp1_I", M2006_pid_speed[1].I, 0, 100,  "", 'B', "底盘轮2速度环I"),
- F32RW (DBG_AGVSP1_D,"agv_sp1_D", M2006_pid_speed[1].D, 0, 100,  "", 'B', "底盘轮2速度环D"),
- F32RW (DBG_AGVSP2_P,"agv_sp2_P", M2006_pid_speed[2].P, 0, 1000, "", 'B', "底盘轮3速度环P"),
- F32RW (DBG_AGVSP2_I,"agv_sp2_I", M2006_pid_speed[2].I, 0, 100,  "", 'B', "底盘轮3速度环I"),
- F32RW (DBG_AGVSP2_D,"agv_sp2_D", M2006_pid_speed[2].D, 0, 100,  "", 'B', "底盘轮3速度环D"),
- F32RW (DBG_AGVSP3_P,"agv_sp3_P", M2006_pid_speed[3].P, 0, 1000, "", 'B', "底盘轮4速度环P"),
- F32RW (DBG_AGVSP3_I,"agv_sp3_I", M2006_pid_speed[3].I, 0, 100,  "", 'B', "底盘轮4速度环I"),
- F32RW (DBG_AGVSP3_D,"agv_sp3_D", M2006_pid_speed[3].D, 0, 100,  "", 'B', "底盘轮4速度环D"),
+ F32RW (DBG_AGVSP0_P,"agv_sp0_P", base_speed_pid[0].P, 0, 1000, "", 'B', "底盘轮1速度环P"),
+ F32RW (DBG_AGVSP0_I,"agv_sp0_I", base_speed_pid[0].I, 0, 100,  "", 'B', "底盘轮1速度环I"),
+ F32RW (DBG_AGVSP0_D,"agv_sp0_D", base_speed_pid[0].D, 0, 100,  "", 'B', "底盘轮1速度环D"),
+ F32RW (DBG_AGVSP1_P,"agv_sp1_P", base_speed_pid[1].P, 0, 1000, "", 'B', "底盘轮2速度环P"),
+ F32RW (DBG_AGVSP1_I,"agv_sp1_I", base_speed_pid[1].I, 0, 100,  "", 'B', "底盘轮2速度环I"),
+ F32RW (DBG_AGVSP1_D,"agv_sp1_D", base_speed_pid[1].D, 0, 100,  "", 'B', "底盘轮2速度环D"),
+ F32RW (DBG_AGVSP2_P,"agv_sp2_P", base_speed_pid[2].P, 0, 1000, "", 'B', "底盘轮3速度环P"),
+ F32RW (DBG_AGVSP2_I,"agv_sp2_I", base_speed_pid[2].I, 0, 100,  "", 'B', "底盘轮3速度环I"),
+ F32RW (DBG_AGVSP2_D,"agv_sp2_D", base_speed_pid[2].D, 0, 100,  "", 'B', "底盘轮3速度环D"),
+ F32RW (DBG_AGVSP3_P,"agv_sp3_P", base_speed_pid[3].P, 0, 1000, "", 'B', "底盘轮4速度环P"),
+ F32RW (DBG_AGVSP3_I,"agv_sp3_I", base_speed_pid[3].I, 0, 100,  "", 'B', "底盘轮4速度环I"),
+ F32RW (DBG_AGVSP3_D,"agv_sp3_D", base_speed_pid[3].D, 0, 100,  "", 'B', "底盘轮4速度环D"),
  F32RO (DBG_AGVW0_T,"agv_w0_t", s_wh_t[0],  "", 'B', "轮1目标转速"),
  F32RO (DBG_AGVW0_A,"agv_w0_a", s_wh_a[0],"", 'B', "轮1实际转速"),
  F32RO (DBG_AGVW1_T,"agv_w1_t", s_wh_t[1],  "", 'B', "轮2目标转速"),
@@ -978,6 +978,14 @@ static void Apply(char* ln)
             result=MechCal_RequestSpeed((uint8_t)axis,rpm,(uint32_t)duration);
         Send(result?"ERR MS ":"OK MS ");Send_Uint(result?result:mech_cal_trial);Send("\n");return;
     }
+    if(!strncmp(ln,"MW ",3)) {
+        float mask,rpm,duration;uint8_t result=3;p=ln+3;
+        if(ParseF(&p,&mask)&&ParseF(&p,&rpm)&&ParseF(&p,&duration) &&
+           mask>=1&&mask<=15&&mask==(uint8_t)mask &&
+           duration>=20&&duration<=2000&&duration==(uint32_t)duration)
+            result=MechCal_RequestSpeedMask((uint8_t)mask,rpm,(uint32_t)duration);
+        Send(result?"ERR MW ":"OK MW ");Send_Uint(result?result:mech_cal_trial);Send("\n");return;
+    }
     if(!strncmp(ln,"MC ",3)) {
         float axis,relative;uint8_t result=3;p=ln+3;
         if(ParseF(&p,&axis)&&ParseF(&p,&relative)&&ParseF(&p,&v) &&
@@ -1350,6 +1358,15 @@ static void MechCal_Send(uint32_t now)
     Send("\n");Tx_End();previous=now;
 }
 
+void DbgLink_SampleWheels(void)
+{
+    uint8_t wi;
+    for (wi = 0U; wi < 4U; wi++)
+    {
+        s_wh_t[wi] = (float)base_move_node[wi].Out_Spd;
+        s_wh_a[wi] = (float)base_move_node[wi].Now_Speed;
+    }
+}
 void DbgLink_Update(void)
 {
     uint16_t i;

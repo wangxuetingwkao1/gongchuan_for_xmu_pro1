@@ -31,44 +31,72 @@ for kind in (1, 2, 3, 4):
         page = workspace.case_servos.area.widget()
         rendered = {name for name, cards in workspace.cards.items()
                     if any(page.isAncestorOf(card) for card in cards)}
-        expected = {name for _, fields in data.case_parameter_groups(kind, index)
+        expected = {name for _, fields in data.case_parameter_groups(kind, sorted(data.CASE_HELP[kind])[index])
                     for name in fields}
         assert rendered == expected, (kind, index, expected - rendered, rendered - expected)
         assert workspace.mechanics_tabs.currentWidget() is workspace.case_servos
     assert workspace.steps.rowCount() == len(data.CASE_HELP[kind])
 catalog = action_tuner.local_catalog()
+for step in (1, 2, 3):
+    fields = {n for _, names in data.case_parameter_groups(1,step) for n in names}
+    assert set(data.GRAB_FEED + data.GRAB_TRACK) <= fields and 'eye_grab_far_enable' not in fields
+    assert all(n in catalog for n in fields)
+stack = {n for _, names in data.case_parameter_groups(3,2) for n in names}
+assert {'eye_stack_yaw_speed','eye_stack_window_u','eye_stack_kp_u','eye_stack_extra_mm','eye_stack_calibrated'} <= stack
+assert not {'eye_back_yaw_speed','eye_back_window_u','eye_back_kp_u'} & stack
+assert all(n in catalog for n, *_ in action_tuner.STACK_CSV_PARAMS)
+from stack_approach_csv import StackCalibrationCsv
+import tempfile, csv, time
+with tempfile.TemporaryDirectory() as folder:
+    p=Path(folder)/'points.csv'
+    rec=StackCalibrationCsv(p)
+    rec.append('observe','A',{'eye_wire_x':42},{'eye_wire_x':time.monotonic()-.1},'ring2')
+    rec.close()
+    with p.open(encoding='utf-8-sig') as f: row=next(csv.DictReader(f))
+    assert row['group']=='ring2' and row['eye_wire_x']=='42' and float(row['eye_wire_x_pc_age_ms'])>=99
+    assert row['eye_wire_y']==''
 names = {n for groups in list(data.MECHANICS.values()) + list(data.APPROACH.values()) +
          [data.COMMON, data.MOTOR_GROUPS] for _, fields in groups for n in fields}
 assert not names - set(catalog), sorted(names - set(catalog))
 assert data.TARGETS[2] == ('eye_align_y', 'eye_align_x')
+workspace.kind.setCurrentIndex(workspace.kind.findData(3))
+workspace.steps.selectRow(0)
+app.processEvents()
+assert {'eye_stack_base_gain', 'eye_stack_base_speed'} <= set(workspace.case_servos.shown_names)
+assert not {'eye_align_gain', 'eye_align_yaw_gain'} & set(workspace.case_servos.shown_names)
+assert catalog['eye_stack_base_gain']['id'] == 8385
+assert catalog['eye_stack_base_speed']['id'] == 8386
+workspace._update_eye_status(dict(eye_station=5,eye_active=1,eye_step=0,eye_block=50,
+                                 eye_block_actual=8,eye_block_limit=3),0)
+assert '底盘XY还差8.00mm' in workspace.eye_status.text()
 # 点击同一个已选Case也能从全参数页切回；草稿不因换Case丢失。
 workspace.kind.setCurrentIndex(workspace.kind.findData(1))
-workspace.steps.selectRow(2)
+workspace.steps.selectRow(3)
 app.processEvents()
-assert {'eye_grab_contact_lift', 'eye_grab_gain_u', 'eye_grab_gain_v', 'eye_ext_max'} <= set(workspace.case_servos.shown_names)
+assert {'eye_grab_contact_lift', 'eye_close_deg', 'eye_ext_max'} <= set(workspace.case_servos.shown_names)
 page = workspace.case_servos.area.widget()
 card = next(c for c in workspace.cards['eye_grab_contact_lift'] if page.isAncestorOf(c))
 card.ed.setText('123')
 card.ed.textEdited.emit('123')
 workspace.steps.selectRow(6)
-workspace.steps.selectRow(2)
+workspace.steps.selectRow(3)
 app.processEvents()
 page = workspace.case_servos.area.widget()
 assert next(c for c in workspace.cards['eye_grab_contact_lift'] if page.isAncestorOf(c)).ed.text() == '123'
 workspace.mechanics_tabs.setCurrentWidget(workspace.mechanics_area)
-workspace.steps.cellClicked.emit(2, 0)
+workspace.steps.cellClicked.emit(3, 0)
 assert workspace.mechanics_tabs.currentWidget() is workspace.case_servos
 # 同一个P3按站号展示两套独立参数，不能把暂存区写进粗加工参数。
 workspace.follow.setChecked(False)
 workspace.kind.setCurrentIndex(workspace.kind.findData(2))
-workspace.steps.selectRow(3)
+workspace.steps.selectRow(sorted(data.CASE_HELP[2]).index(3))
 workspace.eye_station_box.setCurrentIndex(workspace.eye_station_box.findData(4))
 app.processEvents()
-assert 'eye_temp_ring_yaw_3' in workspace.case_servos.shown_names
-assert 'eye_place_ring_yaw_3' not in workspace.case_servos.shown_names
+assert 'eye_temp_extra_mm' in workspace.case_servos.shown_names
+assert 'eye_place_extra_mm' not in workspace.case_servos.shown_names
 workspace.eye_station_box.setCurrentIndex(workspace.eye_station_box.findData(2))
 app.processEvents()
-assert 'eye_place_ring_yaw_3' in workspace.case_servos.shown_names
+assert 'eye_place_extra_mm' in workspace.case_servos.shown_names
 for code in ('412+321+214+312', '452+321+254+312'):
     workspace._parse_task_code(code)
 for code in ('111+123+111+321', '123+123+124+321'):

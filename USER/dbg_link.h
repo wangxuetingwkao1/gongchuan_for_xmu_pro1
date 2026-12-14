@@ -1,4 +1,4 @@
-#ifndef DBG_LINK_H_
+﻿#ifndef DBG_LINK_H_
 #define DBG_LINK_H_
 
 #include <stdint.h>
@@ -36,7 +36,7 @@
 #define DBG_LINK_MODE_CH343 0
 #define DBG_LINK_MODE_BT04  1
 #ifndef DBG_LINK_MODE
-#define DBG_LINK_MODE       DBG_LINK_MODE_CH343
+#define DBG_LINK_MODE       DBG_LINK_MODE_CH343  /* USART1 调试口，460800 */
 #endif
 #ifndef DBG_LINK_BT04
 #define DBG_LINK_BT04       (DBG_LINK_MODE == DBG_LINK_MODE_BT04)
@@ -157,6 +157,7 @@ typedef enum
 
 void DbgLink_Init(RCS_PIN_USART usart_map);
 void DbgLink_Update(void);
+void DbgLink_SampleWheels(void);
 
 /* 阶跃测试状态(UpctrlTask 里伺服调用依据; 0=关) */
 extern volatile uint8_t  dbg_step_on;

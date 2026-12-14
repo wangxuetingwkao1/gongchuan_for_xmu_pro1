@@ -114,7 +114,7 @@ uint8_t ArmMotor_Settled(void){return !ext_motor.Speed&&!lift_motor.Speed&&!gimb
 void ArmMotor_Hold(void){gimbal_tar=arm_yaw_now;ext_motor.Out_Angle=arm_ext_now;lift_motor.Out_Angle=arm_lift_now;}
 uint8_t Loc_Ready(void){return pos.valid;}
 Loc_Pose Loc_Get(void){return pos;}
-void Action_Localization_FieldVelocityToBody(float x,float y,float*bx,float*by){float a=pos.yaw*DEG2RAD;*bx=-(cosf(a)*x+sinf(a)*y);*by=-(-sinf(a)*x+cosf(a)*y);}
+void Action_Localization_FieldVelocityToBody(float x,float y,float*bx,float*by){float a=pos.yaw*DEG2RAD;*bx=-sinf(a)*x+cosf(a)*y;*by=-(cosf(a)*x+sinf(a)*y);}
 void BaseMove_P2P(float x,float y,float z){vx=x;vy=y;wz=z;}
 void BaseMove_BackRight(float back,float right,float z){vx=-back;vy=-right;wz=z;}
 Vec3 Cam_Vec_To_Base(Vec3 v){return v;}
@@ -150,9 +150,8 @@ static void frame(uint8_t type,uint8_t flags,int x,int y,uint8_t label,uint8_t j
 }
 static void camera(void){
  seq++;
- volatile EyeSetting*p=Setting();float f=0;
- if(fabsf(p->contact_lift-p->approach_lift)>.1f)f=fmaxf(0,fminf(1,(arm_lift_now-p->approach_lift)/(p->contact_lift-p->approach_lift)));
- int x=lroundf(p->target_v+(p->contact_v-p->target_v)*f),y=lroundf(p->target_u+(p->contact_u-p->target_u)*f);
+ volatile EyeSetting*p=Setting();
+ int x=lroundf(p->target_v),y=lroundf(p->target_u);
  if(((eye_station==2||eye_station==4)&&eye_step<=1) || (eye_station==5&&eye_step==0)){x=lroundf(eye_align_x);y=lroundf(eye_align_y);}
  frame(eye_target,1,x,y,eye_target_label,EyeStation_VisionJob(),eye_station);
  if(eye_station==1)frame(6,1,lroundf(eye_circle_stop_v),lroundf(eye_circle_stop_u),0,EyeStation_VisionJob(),1);
@@ -193,6 +192,10 @@ static void clear(void){
 }
 static void pathcmd(uint8_t id,uint8_t count,uint8_t a,uint8_t b){uint8_t d[10]={id,count,a,b};RouteExec_OnRx(us);RouteExec_OnFrame(0x36,d,10);}
 int main(void){
+ // Real adapter returns right/front; test plant consumes front/left.
+ pos.x=pos.y=pos.yaw=0;
+ Move(-80,0,0,30,1);assert(vx>0&&fabsf(vy)<.001f);
+ Move(0,80,0,30,1);assert(vy<0&&fabsf(vx)<.001f);
  // Functional route simulation uses explicit valid taught extents for the uncalibrated stations.
  for(int i=0;i<3;i++){eye_stack.ring_ext[i]=999;eye_stack.ring_yaw[i]=999;}
  EyeStation_OnQr("412+321+214+312",15);
@@ -214,12 +217,12 @@ int main(void){
  clear();assert(RouteExec_StartVisionFlow());uint8_t region[6]={1};RouteExec_OnRx(us);RouteExec_OnFrame(0x21,region,6);
  run(1);pos.valid=0;action_recovery.state=1;for(int i=0;i<30;i++)run(1);assert(route_busy&&route_state!=5&&vx==0&&vy==0);
  pos.valid=1;action_recovery.state=0;n=4000;while(route_state!=3&&--n)run(1);assert(n>0&&old_run[old_runs-1]==1);
- clear();route_owner=2;eye_station=2;eye_cmd=1;EyeStation_Update();
+ clear();route_owner=2;eye_place_calibrated=1;eye_station=2;eye_cmd=1;EyeStation_Update();
  n=10000;while(!(eye_step==2&&arm_preset_busy)&&--n)run(1);assert(n>0);
  uint8_t shift[6]={0,0,100,0,0,31};RouteExec_OnFrame(0x23,shift,6);assert(ring_shift_state==1);
  uint32_t before=eye_complete_count;for(int i=0;i<10;i++)run(1);assert(ring_shift_state==1&&eye_complete_count==before);
  n=20000;while(ring_shift_state!=3&&ring_shift_state!=5&&ring_shift_state!=6&&--n)run(1);
- assert(n>0&&ring_shift_state==3&&eye_item==1&&eye_step==0);
+ assert(n>0&&ring_shift_state==3&&eye_item==1&&eye_step==2&&eye_target_label==eye_ring);
  float saved=ring_shift_target_y;RouteExec_OnFrame(0x23,shift,6);for(int i=0;i<10;i++)run(1);assert(ring_shift_target_y==saved&&ring_shift_state==3);
  clear();eye_station=3;eye_cmd=1;EyeStation_Update();uint8_t shift2[6]={0,0,50,0,0,32};
  RouteExec_OnFrame(0x23,shift2,6);int d39=done39,d43=done43;

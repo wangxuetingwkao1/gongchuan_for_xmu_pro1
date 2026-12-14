@@ -8,7 +8,7 @@ import dbg_panel,action_tuner
 app=W.QApplication.instance() or W.QApplication([])
 host=dbg_panel.Main();workspace=action_tuner.configure_action_window(host);app.processEvents()
 class Transport:
-    def __init__(self):self.cache={'eye_test_active':0,'eye_test_version':1};self.writes=[]
+    def __init__(self):self.cache={'eye_test_active':0,'eye_test_version':2};self.writes=[]
     def begin_operation(self):return True
     def end_operation(self):pass
     def queries(self,names):return [('Q',n) for n in names]
@@ -25,7 +25,7 @@ assert fake.writes==[]
 widget.slot.setCurrentIndex(1);widget.ring.setCurrentIndex(2);widget.run.click()
 assert fake.writes[-5:]==[('eye_test_station',1),('eye_test_case',0),('eye_test_slot',2),('eye_test_ring',3),('eye_test_cmd',1)]
 before=list(fake.writes);widget.skip.click();assert fake.writes==before and not widget.run.isEnabled()
-workspace.kind.setCurrentIndex(workspace.kind.findData(3));workspace.steps.selectRow(3);app.processEvents();widget.record.click();assert fake.writes[-1]==('eye_test_cmd',3)
+workspace.kind.setCurrentIndex(workspace.kind.findData(3));workspace.steps.selectRow(3);app.processEvents();assert widget.record.isHidden()
 workspace.send_visual_response(0x43);assert fake.writes[-1]==('test_send_resp',3)
 workspace.send_visual_response(0x39);assert fake.writes[-1]==('test_send_resp',1)
 workspace.start_visual_flow();assert fake.writes[-1]==('test_send_resp',4)
@@ -43,4 +43,4 @@ vision.buttons[0x43].click();assert commands[-1] == ('test_send_resp', 3)
 assert '0x29' in vision.status.text()
 assert host.ser is None
 host.close();app.processEvents()
-print('PASS Qt action checks: view/skip no writes, exact case/slot/ring commands, separate recording, actual39/43/45 mappings, temp selection preserved; no serial')
+print('PASS Qt action checks: view/skip no writes, exact case/slot/ring commands, no teaching, actual39/43/45 mappings, temp selection preserved; no serial')

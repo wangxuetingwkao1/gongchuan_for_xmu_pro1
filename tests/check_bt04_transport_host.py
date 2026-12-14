@@ -43,6 +43,20 @@ void Screen_Trace_GetStats(Screen_Trace_Stats *s){*s=screen_fixture_stats;}
 #define ENABLE 1
 #define DISABLE 0
 #define CAN_GROUP_1 0
+#define MOTOR_BUS_GROUP CAN_GROUP_1
+/* Current eye-hand board. Calibration is idle in the UART transport fixture. */
+#define MECH_CAL_FIELDS 18U
+static float ext_dir=1, lift_dir=1, arm_yaw_dir=1, ext_k=1, lift_k=1;
+static uint8_t mech_cal_state,mech_cal_axis,mech_cal_stream,mech_cal_mode;
+static uint32_t mech_cal_trial,mech_cal_settle_ms;
+static uint8_t MechCal_Enable(uint8_t e){return 1;}
+static uint8_t MechCal_Zero(uint8_t a){return 1;}
+static uint8_t MechCal_RecordWork(void){return 1;}
+static uint8_t MechCal_Request(uint8_t a,uint8_t rel,float v){return 1;}
+static uint8_t MechCal_RequestSpeed(uint8_t a,float v,uint32_t t){return 1;}
+static uint8_t MechCal_RequestSpeedMask(uint8_t mask,float v,uint32_t t){return 1;}
+static void MechCal_Keepalive(void){}
+static void MechCal_Snapshot(float *p){memset(p,0,MECH_CAL_FIELDS*sizeof(*p));}
 static uint32_t clock_us=1000000U,irq_mask;
 static uint8_t wire[2000000];static unsigned wire_size;
 uint32_t RTOS_Get_RealTime_Us(void){return clock_us;}

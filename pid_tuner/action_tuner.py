@@ -1,4 +1,4 @@
-"""机构与四状态机专用入口。通信复用原面板，写入必须ACK后回读。"""
+﻿"""机构与四状态机专用入口。通信复用原面板，写入必须ACK后回读。"""
 import csv
 import json
 import math
@@ -16,14 +16,18 @@ from agv_observe_panel import KINDS, STEP_TEXT
 from agv_setup_panel import STATIONS
 from mission_panel import WAIT_TEXT, STATION_ZONES
 from grab_diagnostics import grab_condition_text
+from chassis_csv import CORE as CHASSIS_CORE, FAST as CHASSIS_FAST, FIELDS as CHASSIS_FIELDS, HEADER as CHASSIS_HEADER, sample as chassis_csv_sample
+from back_approach_csv import BackApproachPage, FIELDS as BACK_CSV_FIELDS, PARAMS as BACK_CSV_PARAMS
+from stack_approach_csv import StackApproachPage, PARAMS as STACK_CSV_PARAMS, FIELDS as STACK_CSV_FIELDS, CAL_FIELDS
 from action_tuning_data import (HELP, MECHANICS, APPROACH, COMMON, MOTOR_GROUPS,
                                 TARGETS, MEASURE_FIELDS, CASE_HELP, description)
 
 ROOT = Path(__file__).resolve().parents[1]
+CHASSIS_CSV_DIR = ROOT / 'pid_tuner' / 'logs' / 'chassis'
 # 眼在手上固件(eye_station.c)：站内四动作状态/视觉/定位字段名，全部来自 USER/eye_debug_table.inc。
 MECHANISM_LIVE = [
     'arm_ext_now', 'arm_lift_now', 'arm_yaw_now', 'eye_tray_soft', 'eye_claw_soft']
-FAST = MECHANISM_LIVE + ['eye_active', 'eye_step', 'eye_substep', 'eye_station', 'eye_error', 'eye_disk_u', 'eye_disk_v', 'eye_disk_flags', 'eye_wait', 'eye_home_done', 'eye_front_valid', 'eye_stable', 'eye_block', 'eye_block_actual', 'eye_block_limit', 'eye_obs_u', 'eye_obs_v', 'eye_obs_flags', 'eye_obs_seq', 'eye_rx_reason', 'eye_target_type', 'eye_target_label', 'eye_ext_error', 'eye_lift_error', 'base_body_right', 'base_body_front', 'base_body_turn', 'loc_x', 'loc_y', 'loc_yaw', 'loc_valid', 'eye_obs_job', 'eye_state_ms', 'eye_wire_count', 'eye_slot', 'eye_test_active', 'eye_test_state', 'eye_test_error']
+FAST = MECHANISM_LIVE + ['eye_active', 'eye_step', 'eye_substep', 'eye_station', 'eye_error', 'eye_disk_u', 'eye_disk_v', 'eye_back_cmd_yaw', 'eye_back_cmd_ext', 'eye_back_goal_yaw', 'eye_back_goal_ext', 'eye_du', 'eye_dv', 'eye_disk_flags', 'eye_wait', 'eye_home_done', 'eye_front_valid', 'eye_stable', 'eye_block', 'eye_block_actual', 'eye_block_limit', 'eye_obs_u', 'eye_obs_v', 'eye_obs_flags', 'eye_obs_seq', 'eye_rx_reason', 'eye_target_type', 'eye_target_label', 'eye_ext_error', 'eye_lift_error', 'base_body_right', 'base_body_front', 'base_body_turn', 'loc_x', 'loc_y', 'loc_yaw', 'loc_valid', 'eye_obs_job', 'eye_state_ms', 'eye_wire_count', 'eye_slot', 'eye_test_active', 'eye_test_state', 'eye_test_error']
 # 机构与圆心优先进入R/B；剩余字段由后台Q持续读回。
 LIVE = FAST + [
     'eye_disk_count', 'arm_feedback_ok', 'eye_ext_error', 'eye_lift_error', 'eye_yaw_target_legacy',
@@ -42,12 +46,15 @@ LIVE += ['eye_test_station', 'eye_test_case', 'eye_test_slot', 'eye_test_ring', 
 LIVE += ['manual_send_state', 'manual_tx39_count', 'manual_tx43_count', 'manual_tx45_count']
 LIVE += ['motor_can_bus', 'base_rel_axes_version', 'base_rel_block',
     'base_wheel_lf_id', 'base_wheel_rf_id', 'base_wheel_rr_id', 'base_wheel_lr_id']
+LIVE += ['agv_sp%d_%s' % (i, axis) for i in range(4) for axis in 'PID']
+LIVE += ['agv_w%d_%s' % (i, axis) for i in range(4) for axis in ('t', 'a')]
 LIVE += ['base_rx_%d' % i for i in range(1,5)] + ['arm_rx_5', 'arm_rx_6', 'arm_rx_7']
+LIVE += BACK_CSV_FIELDS
 LIVE = list(dict.fromkeys(LIVE))  # 前43路必须含真实Case、采用标志、卡点和动作输出。
 FLOW_FIELDS = ['eye_active', 'eye_station', 'eye_batch', 'eye_cmd', 'eye_step', 'eye_substep',
                'eye_wait', 'eye_error', 'eye_done', 'eye_missing']
-GUARD = ['eye_active', 'eye_step', 'eye_wait', 'eye_error', 'loc_valid']
-SERVO_JOG_GUARD = ['eye_active', 'eye_step', 'eye_wait', 'loc_valid', 'arm_feedback_ok']
+GUARD = ['eye_active', 'eye_step', 'eye_wait', 'eye_error']
+SERVO_JOG_GUARD = ['eye_active', 'eye_step', 'eye_wait', 'arm_feedback_ok']
 
 # kind -> eye_station 值；eye_station 1抓取 2放置 3抓回 4平放 5码垛。平放(4)与放置同算法。
 KIND_STATION = {1: 1, 2: 2, 3: 5, 4: 3}
@@ -94,6 +101,8 @@ def local_catalog():
 
 def case_comments(kind):
     """读取 USER/eye_station.c 的 EyeStation_<Grab/Place/Back/Stack> 全部 case。"""
+    if kind in (2, 3):  # P/S复用CarryStation，不再按函数内switch提取。
+        return sorted(CASE_HELP[kind].items())
     name = {1: 'Grab', 2: 'Place', 3: 'Stack', 4: 'Back'}[kind]
     source = (ROOT / 'USER/eye_station.c').read_text(encoding='utf-8-sig')
     block = source.split('void EyeStation_' + name + '(void)', 1)[1].split('\nvoid ', 1)[0]
@@ -157,23 +166,35 @@ class ChassisPidPage(W.QWidget):
         self.csv_writer = None
         self.csv_count = 0
         self.csv_t0 = 0.0
+        self.csv_stamp = None
+        self.csv_profile_saved = None
+        self.wheel_file = None
+        self.wheel_writer = None
+        self.wheel_count = 0
+        self.wheel_t0 = 0.0
+        W.QApplication.instance().aboutToQuit.connect(self.close_csv)
+        W.QApplication.instance().aboutToQuit.connect(self.close_wheel_csv)
         layout = W.QVBoxLayout(self)
         note = W.QLabel(
             '四轮速度环 PID。逼近时主要看 base_body_right/front/turn、loc_x/y/yaw、'
-            '四轮目标/实际；CSV 按 50ms 记录当前可见遥测。应用只写 RAM。')
+            '四轮目标/实际。开始CSV后将底盘指令和八路轮速放入同一遥测帧；不同步或陈旧的核心值留空，sample_valid=0。应用只写RAM。')
         note.setWordWrap(True)
         layout.addWidget(note)
 
-        self.table = W.QTableWidget(4, 4)
-        self.table.setHorizontalHeaderLabels(['轮', 'P', 'I', 'D'])
-        self.table.verticalHeader().setVisible(False)
-        self.table.horizontalHeader().setStretchLastSection(True)
-        self.table.setMinimumHeight(180)
-        layout.addWidget(self.table)
+        self.pid_edits = {}
+        pid_row = W.QHBoxLayout()
+        for axis in 'PID':
+            pid_row.addWidget(W.QLabel(axis))
+            edit = W.QLineEdit()
+            edit.setPlaceholderText('统一 %s' % axis)
+            edit.setMinimumWidth(110)
+            pid_row.addWidget(edit)
+            self.pid_edits[axis] = edit
+        layout.addLayout(pid_row)
 
         bar = W.QHBoxLayout()
         self.button(bar, '读取四轮 PID', self.read_pid)
-        self.button(bar, '写入四轮 PID（RAM）', self.write_pid)
+        self.button(bar, '整体写入四轮 PID（RAM）', self.write_pid)
         self.csv_button = W.QPushButton('开始 CSV')
         self.csv_button.setCheckable(True)
         self.csv_button.toggled.connect(self.toggle_csv)
@@ -182,6 +203,16 @@ class ChassisPidPage(W.QWidget):
         self.csv_label.setStyleSheet('color:#176276')
         bar.addWidget(self.csv_label, 1)
         layout.addLayout(bar)
+
+        wheel_bar = W.QHBoxLayout()
+        self.wheel_button = W.QPushButton('四轮速度曲线 CSV')
+        self.wheel_button.setCheckable(True)
+        self.wheel_button.toggled.connect(self.toggle_wheel_csv)
+        wheel_bar.addWidget(self.wheel_button)
+        self.wheel_label = W.QLabel('四轮速度 CSV 未开始')
+        self.wheel_label.setStyleSheet('color:#176276')
+        wheel_bar.addWidget(self.wheel_label, 1)
+        layout.addLayout(wheel_bar)
 
         hist = W.QTableWidget(0, 3)
         hist.setHorizontalHeaderLabels(['时间', '字段', '值'])
@@ -196,91 +227,162 @@ class ChassisPidPage(W.QWidget):
         return ['agv_sp%d_%s' % (i, axis) for i in range(4)]
 
     def refresh_pid(self):
-        for i, wheel in enumerate(self.WHEELS):
-            item = W.QTableWidgetItem(wheel)
-            item.setFlags(item.flags() & ~QtCore.Qt.ItemIsEditable)
-            self.table.setItem(i, 0, item)
-            for j, axis in enumerate('PID'):
-                name = 'agv_sp%d_%s' % (i, axis)
-                value = self.host.mission_values.get(name)
-                text = '' if value is None else ('%.6g' % float(value))
-                self.table.setItem(i, j + 1, W.QTableWidgetItem(text))
+        for axis in 'PID':
+            value = self.host.mission_values.get('agv_sp0_' + axis)
+            text = '' if value is None else ('%.6g' % float(value))
+            self.pid_edits[axis].setText(text)
 
     def read_pid(self):
         self.refresh_pid()
-        self.host.log('已读取四轮 PID；空白表示板端还没回读。')
+        self.host.log('已读取四轮统一 PID；显示值为第1轮，写入会覆盖四轮。')
 
     def write_pid(self):
         values = {}
         try:
-            for i in range(4):
-                for j, axis in enumerate('PID'):
-                    cell = self.table.item(i, j + 1)
-                    text = '' if cell is None else cell.text().strip()
-                    if not text:
-                        continue
-                    values['agv_sp%d_%s' % (i, axis)] = float(text)
+            for axis in 'PID':
+                text = self.pid_edits[axis].text().strip()
+                if not text:
+                    self.host.log('P/I/D 有空值，未写入。')
+                    return
+                v = float(text)
+                for i in range(4):
+                    values['agv_sp%d_%s' % (i, axis)] = v
         except ValueError:
-            self.host.log('四轮 PID 有非数字，未写入。')
-            return
-        if not values:
-            self.host.log('四轮 PID 没有可写值。')
+            self.host.log('PID 里有非法数字，未写入。')
             return
         self.workspace.apply_values(values)
+
+    def csv_profile(self, enabled):
+        if enabled:
+            if not self.host.link or not self.host.parameters_loaded:
+                raise ValueError('先连接并完成参数配置，再开始CSV。')
+            present = {it['name'] for it in self.host.table.values()}
+            missing = set(CHASSIS_CORE) - present
+            if missing:
+                raise ValueError('固件缺少轮速字段：' + '、'.join(sorted(missing)))
+            self.csv_profile_saved = (self.host.telemetry_names, self.host.fast_telemetry_names)
+            self.host.telemetry_names = list(dict.fromkeys(CHASSIS_FAST + CHASSIS_FIELDS + self.host.telemetry_names))
+            self.host.fast_telemetry_names = CHASSIS_FAST
+            self.host.chassis_csv_active = True
+        elif self.csv_profile_saved is not None:
+            self.host.telemetry_names, self.host.fast_telemetry_names = self.csv_profile_saved
+            self.csv_profile_saved = None
+            self.host.chassis_csv_active = False
+        else:
+            return
+        if self.host.parameters_loaded:
+            self.host.fill_params()  # 仅切R/B订阅，不发运动和PID命令。
+        if not enabled:
+            self.host.tabs.currentChanged.emit(self.host.tabs.currentIndex())
 
     def toggle_csv(self, checked):
         if checked:
             try:
-                folder = ROOT / 'pid_tuner' / 'logs' / 'chassis'
+                self.csv_profile(True)
+                folder = CHASSIS_CSV_DIR
                 folder.mkdir(parents=True, exist_ok=True)
                 path = folder / ('chassis_pid_' + time.strftime('%Y%m%d_%H%M%S') + '.csv')
                 self.csv_file = path.open('w', encoding='utf-8-sig', newline='')
                 self.csv_writer = csv.writer(self.csv_file)
-                fields = ['t', 'eye_step', 'eye_paused', 'eye_state_ms',
-                          'base_body_right', 'base_body_front', 'base_body_turn',
-                          'loc_x', 'loc_y', 'loc_yaw',
-                          'arm_ext_now', 'arm_lift_now', 'arm_yaw_now',
-                          'eye_ext_error', 'eye_lift_error', 'eye_yaw_error']
-                fields += [name for i in range(4) for name in ('agv_w%d_t' % i, 'agv_w%d_a' % i)]
-                self.csv_writer.writerow(fields)
+                self.csv_writer.writerow(CHASSIS_HEADER)
                 self.csv_count = 0
-                self.csv_t0 = time.time()
-                self.csv_label.setText('CSV: %s' % path)
+                self.csv_stamp = None
+                self.csv_t0 = time.monotonic()
+                self.csv_label.setText('同帧CSV: %s' % path)
+                self.host.log('底盘CSV已启用同帧轮速；统计只用sample_valid=1的行：%s' % path)
                 self.csv_timer = QtCore.QTimer(self)
                 self.csv_timer.setInterval(50)
                 self.csv_timer.timeout.connect(self.csv_sample)
                 self.csv_timer.start()
-            except OSError as exc:
-                self.host.log('CSV 打开失败：%s' % exc)
+            except (OSError, ValueError) as exc:
+                self.host.log('CSV未开始：%s' % exc)
                 self.csv_button.setChecked(False)
         else:
-            if getattr(self, 'csv_timer', None) is not None:
-                self.csv_timer.stop()
-            if self.csv_file is not None:
-                try:
-                    self.csv_file.close()
-                except OSError:
-                    pass
-            self.csv_label.setText('CSV 已停止：%d 行' % self.csv_count)
-            self.csv_file = None
-            self.csv_writer = None
+            self.close_csv()
+            self.csv_profile(False)
 
-    def csv_sample(self):
-        if self.csv_writer is None:
+    def close_csv(self):
+        if getattr(self, 'csv_timer', None) is not None:
+            self.csv_timer.stop()
+        if self.csv_file is not None:
+            self.csv_file.close()
+        self.csv_file = self.csv_writer = None
+        self.csv_label.setText('CSV已保存：%d行；统计前筛选sample_valid=1' % self.csv_count)
+
+    def toggle_wheel_csv(self, checked):
+        if checked:
+            try:
+                if not self.host.link or not self.host.parameters_loaded:
+                    raise ValueError('未连接或参数未加载，不能开始四轮速度CSV')
+                folder = CHASSIS_CSV_DIR.parent / 'wheel_speed'
+                folder.mkdir(parents=True, exist_ok=True)
+                path = folder / ('wheel_speed_' + time.strftime('%Y%m%d_%H%M%S') + '.csv')
+                self.wheel_file = path.open('w', encoding='utf-8-sig', newline='')
+                self.wheel_writer = csv.writer(self.wheel_file)
+                header = ['t',
+                          'agv_w0_t', 'agv_w0_a', 'agv_w1_t', 'agv_w1_a',
+                          'agv_w2_t', 'agv_w2_a', 'agv_w3_t', 'agv_w3_a',
+                          'base_body_right', 'base_body_front', 'base_body_turn',
+                          'loc_x', 'loc_y', 'loc_yaw',
+                          'agv_sp0_P', 'agv_sp0_I', 'agv_sp0_D',
+                          'agv_sp1_P', 'agv_sp1_I', 'agv_sp1_D',
+                          'agv_sp2_P', 'agv_sp2_I', 'agv_sp2_D',
+                          'agv_sp3_P', 'agv_sp3_I', 'agv_sp3_D']
+                self.wheel_writer.writerow(header)
+                self.wheel_count = 0
+                self.wheel_t0 = time.monotonic()
+                self.wheel_label.setText('四轮速度 CSV: %s' % path)
+                self.host.log('四轮速度曲线 CSV 开始：%s' % path)
+                self.wheel_timer = QtCore.QTimer(self)
+                self.wheel_timer.setInterval(50)
+                self.wheel_timer.timeout.connect(self.wheel_sample)
+                self.wheel_timer.start()
+            except (OSError, ValueError) as exc:
+                self.host.log('四轮速度 CSV 未开始：%s' % exc)
+                self.wheel_button.setChecked(False)
+        else:
+            self.close_wheel_csv()
+
+    def close_wheel_csv(self):
+        if getattr(self, 'wheel_timer', None) is not None:
+            self.wheel_timer.stop()
+        if getattr(self, 'wheel_file', None) is not None:
+            self.wheel_file.close()
+        self.wheel_file = None
+        self.wheel_writer = None
+        self.wheel_label.setText('四轮速度 CSV 已保存：%d行' % getattr(self, 'wheel_count', 0))
+
+    def wheel_sample(self):
+        if getattr(self, 'wheel_writer', None) is None:
             return
         d = self.host.mission_values
         def v(name):
             return d.get(name, '')
-        row = ['%.4f' % (time.time() - self.csv_t0), v('eye_step'), v('eye_paused'), v('eye_state_ms'),
+        row = ['%.4f' % (time.monotonic() - self.wheel_t0),
+               v('agv_w0_t'), v('agv_w0_a'), v('agv_w1_t'), v('agv_w1_a'),
+               v('agv_w2_t'), v('agv_w2_a'), v('agv_w3_t'), v('agv_w3_a'),
                v('base_body_right'), v('base_body_front'), v('base_body_turn'),
                v('loc_x'), v('loc_y'), v('loc_yaw'),
-               v('arm_ext_now'), v('arm_lift_now'), v('arm_yaw_now'),
-               v('eye_ext_error'), v('eye_lift_error'), v('eye_yaw_error')]
-        row += [v('agv_w%d_t' % i) for i in range(4)]
-        row += [v('agv_w%d_a' % i) for i in range(4)]
+               v('agv_sp0_P'), v('agv_sp0_I'), v('agv_sp0_D'),
+               v('agv_sp1_P'), v('agv_sp1_I'), v('agv_sp1_D'),
+               v('agv_sp2_P'), v('agv_sp2_I'), v('agv_sp2_D'),
+               v('agv_sp3_P'), v('agv_sp3_I'), v('agv_sp3_D')]
+        self.wheel_writer.writerow(row)
+        self.wheel_count += 1
+        if self.wheel_count % 20 == 0:
+            self.wheel_file.flush()
+
+    def csv_sample(self):
+        if self.csv_writer is None:
+            return
+        row, stamp = chassis_csv_sample(self.host.mission_values, self.host.value_times,
+                                        time.monotonic() - self.csv_t0)
+        if stamp is not None and stamp == self.csv_stamp:
+            return  # 同一帧只记一次，不能把重复缓存算成多次实测。
+        self.csv_stamp = stamp
         self.csv_writer.writerow(row)
         self.csv_count += 1
-        if self.csv_count % 20 == 0 and self.csv_file is not None:
+        if self.csv_count % 20 == 0:
             self.csv_file.flush()
 
     @staticmethod
@@ -289,6 +391,98 @@ class ChassisPidPage(W.QWidget):
         b.clicked.connect(callback)
         layout.addWidget(b)
         return b
+
+
+class GrabTravel(W.QGroupBox):
+    """用与固件 GrabPosition 相同的进站航向计算前后余量，只填面板草稿。"""
+    def __init__(self, workspace):
+        super().__init__('原料区前后行程采集 · 不发运动命令')
+        self.workspace = workspace
+        self.origin = self.link = None
+        self.samples = {}
+        layout = W.QVBoxLayout(self)
+        tip = W.QLabel('在启动抓取的停车点记基准。保持车头方向，分别移到已留好刹车余量的前、后停车点。'
+                       '全程不归零、不切换定位。两边采完再填草稿，前后补偿开关仍需手动设为1。')
+        tip.setWordWrap(True)
+        layout.addWidget(tip)
+        self.live = W.QLabel()
+        self.result = W.QLabel()
+        for line in (self.live, self.result):
+            line.setWordWrap(True)
+            line.setStyleSheet('font-size:15px;color:#006064')
+        layout.addWidget(self.live)
+        row = W.QHBoxLayout()
+        for key, caption in [('origin','① 记进站点'), ('front','② 记前停点'), ('back','③ 记后停点'), ('fill','④ 填入前后行程')]:
+            workspace.button(row, caption, lambda checked=False, k=key: self.record(k))
+        layout.addLayout(row)
+        layout.addWidget(self.result)
+        self.refresh()
+
+    def pose(self):
+        host = self.workspace.host
+        d = host.mission_values
+        now = time.monotonic()
+        names = ('loc_x','loc_y','loc_yaw','loc_valid')
+        if not host.link or any(n not in d or not math.isfinite(d[n]) or
+                                now - host.value_times.get(n, 0) > 0.75 for n in names):
+            return None
+        if not d['loc_valid'] or (now - host.value_times.get('loc_age_ms', 0) < 1 and d.get('loc_age_ms', 0) > 500):
+            return None
+        return tuple(d[n] for n in names[:3])
+
+    def offset(self, pose):
+        x, y, yaw = self.origin
+        dx, dy = pose[0] - x, pose[1] - y
+        a = math.radians(yaw)
+        return (-math.cos(a)*dx - math.sin(a)*dy, -math.sin(a)*dx + math.cos(a)*dy)
+
+    def refresh(self):
+        if self.origin is not None and self.link is not self.workspace.host.link:
+            self.origin = self.link = None
+            self.samples.clear()
+            self.result.setText('连接已变更，请重记进站点。')
+        pos = self.pose()
+        if pos is None:
+            self.live.setText('等待有效的全场定位 X、Y、yaw。')
+            return
+        text = '当前 X %.1f  Y %.1f mm  航向 %.1f°' % pos
+        if self.origin is not None:
+            text += '  ｜  相对进站  前 %+.1f mm  右 %+.1f mm' % self.offset(pos)
+        self.live.setText(text)
+
+    def record(self, key):
+        self.refresh()
+        pose = self.pose()
+        if pose is None:
+            self.result.setText('定位无效或未刷新，本次未采集。')
+            return
+        if key == 'origin':
+            self.origin = pose
+            self.link = self.workspace.host.link
+            self.samples.clear()
+        elif self.origin is None:
+            self.result.setText('请先记进站点。')
+            return
+        elif key == 'fill':
+            if len(self.samples) != 2:
+                self.result.setText('还需要分别记录前停点和后停点。')
+                return
+            self.workspace.draft_value('eye_grab_forward_max', self.samples['front'])
+            self.workspace.draft_value('eye_grab_back_max', self.samples['back'])
+            self.result.setText('前 %.1f / 后 %.1f mm 已填入草稿。核对开关和数值，点“应用本页改动”，再重新启动本站。' %
+                                (self.samples['front'], self.samples['back']))
+            return
+        else:
+            front, side = self.offset(pose)
+            distance = math.floor((front if key == 'front' else -front)*10 + 1e-6)/10
+            if not 0 < distance <= 300:
+                self.samples.pop(key, None)
+                self.result.setText('当前前向位移 %+.1f mm。请核对前后方向和进站点，固件行程参数范围为 0～300 mm。' % front)
+                return
+            self.samples[key] = distance
+        self.result.setText(('基准 X %.1f  Y %.1f  航向 %.1f°' % self.origin) +
+                            '  ｜  前 %s mm  后 %s mm' % (self.samples.get('front','未采'), self.samples.get('back','未采')))
+        self.refresh()
 
 
 class ActionWorkspace(W.QWidget):
@@ -360,11 +554,11 @@ class ActionWorkspace(W.QWidget):
         self.button(bar, '停止（eye_cmd=2）', self.eye_stop)
         layout.addLayout(bar)
         axis_bar = W.QHBoxLayout()
-        axis_bar.addWidget(W.QLabel('快捷轴反向（立即写RAM）：'))
+        axis_bar.addWidget(W.QLabel('放置/暂存轴反向（立即写RAM）：'))
         self.axis_x_inv = W.QCheckBox('X反向')
-        self.axis_x_inv.setToolTip('勾选写 eye_align_x_dir=-1，取消写 +1；只影响 Place/Stack 的 AlignBase')
+        self.axis_x_inv.setToolTip('勾选写 eye_align_x_dir=-1，取消写 +1；只影响放置与暂存的2号环对齐')
         self.axis_y_inv = W.QCheckBox('Y反向')
-        self.axis_y_inv.setToolTip('勾选写 eye_align_y_dir=-1，取消写 +1；只影响 Place/Stack 的 AlignBase')
+        self.axis_y_inv.setToolTip('勾选写 eye_align_y_dir=-1，取消写 +1；只影响放置与暂存的2号环对齐')
         self.axis_x_inv.toggled.connect(lambda checked: self.set_axis_dir('eye_align_x_dir', checked))
         self.axis_y_inv.toggled.connect(lambda checked: self.set_axis_dir('eye_align_y_dir', checked))
         axis_bar.addWidget(self.axis_x_inv)
@@ -442,8 +636,13 @@ class ActionWorkspace(W.QWidget):
         self.case_splitter.setStretchFactor(1, 3)
         self.case_splitter.setSizes([560, 900])
         self.pages.addTab(mechanics_page, '①机构步骤 / 回盘放料')
+        self.travel = GrabTravel(self)
         self.approach_area = self.area()
         self.pages.addTab(self.approach_area, '②逼近终点 / 响应')
+        self.back_csv = BackApproachPage(self)
+        self.pages.addTab(self.back_csv, '抓回 B1 / CSV')
+        self.stack_csv = StackApproachPage(self)
+        self.pages.addTab(self.stack_csv, '码垛 XY / 多点标定')
         self.build_jog()
         self.chassis_pid = ChassisPidPage(self)
         self.pages.addTab(self.chassis_pid, '④底盘PID / CSV')
@@ -467,15 +666,14 @@ class ActionWorkspace(W.QWidget):
         <li>先“应用任务码”：输入 15 字符任务码（如 452+321+254+312 = 批1色·批1环·批2色·批2环），
         会写 eye_colors/eye_rings(批1/批2)+eye_task_valid=1；若真实扫码走 0x81，固件会自行填好。</li>
         <li>入口选定“站/轮次”，勾选“已核对零位方向”，点“启动”即可自动写 eye_station/eye_batch/eye_cmd=1，无需逐项手填。</li>
-        <li>抓取：调 eye_grab_observe_lift/approach_lift/contact_lift/safe_lift 与窗口 eye_grab_window_u/v、增益 eye_grab_gain_u/v；
-        静止后固定伸出可把 eye_grab_fixed_mode=1 并设 eye_grab_extend_mm。</li>
-        <li>放置/平放(P/T)：eye_place_* 与 eye_temp_*；码垛(S)：eye_stack_* + 示教 eye_taught_*；抓回(B)：eye_back_*。</li>
+        <li>抓取 G1至G3共用目标XY。单帧不可见暂停并保留进度，下一张有效图再判断。②逼近终点 / 响应里记录进站、前停、后停，补偿默认关闭。</li>
+        <li>放置/平放(P/T)：eye_place_* 与 eye_temp_*；码垛(S)：eye_stack_*。反夹后看带料目标，锁定XY后同时补伸和下降；抓回(B)：eye_back_*。</li>
         <li>回盘：eye_grab_place/ring 角 + 料盘 tray_id1/2/3_deg + eye_tray_* 示教点；夹爪 eye_open/close/release_deg 与 eye_claw_close_ms。</li></ol>
         <h3>状态与视觉</h3><p>状态看 eye_active/eye_step/eye_substep/eye_wait/eye_error/eye_done/eye_missing；
         收帧看 eye_rx_count/bad/old、eye_obs_seq/job/flags/u/v、eye_disk_u/v（圆心X/Y），rx_count 2 秒不涨显示“停”。</p>
         <h3>全场定位</h3><p>loc_* 实时；field_reverse_x/y 与 field_axes_confirmed 决定车体X/Y翻转与方向确认；
         loc_request(1Action/2G431)、loc_zero_cmd(1停区1清零/2停区2对齐)、zone2_x/y/yaw。</p>
-        <h3>点动与保存</h3><p>点动需眼状态机空闲或停在等待步；停止用 eye_cmd=2，复位用 eye_cmd=3。
+        <h3>点动与保存</h3><p>跑点后到③机构点动 / 测距离，点“退出跑点，切换机构点动”，等回读确认后再点动。
         应用并回读=写板上RAM；保存JSON=备份已回读参数；加载JSON仅填输入框；写回源码需重编烧录。</p>''')
         self.pages.addTab(help_page, '怎么调 / 参数保存')
         self.build_collapsed_tools(layout, flow, quick, save_row, bar, row)
@@ -725,12 +923,12 @@ class ActionWorkspace(W.QWidget):
         grab_wait = {100:'回初始位：抬高、收回0、转作业角', 101:'到观察伸出/高度',
                      102:'等有效新圆心：type6/label0', 103:'圆心XY或航向尚未对准',
                      104:'等底盘回到记录位置', 105:'等本件有效新物块：type1/对应槽',
-                     106:'等XY窗口和连续新帧', 107:'等实际抓取高度',
+                     106:'高位确认相对稳定', 107:'下降跟随，到高度再数新帧',
                      108:'等实际伸缩到当前目标', 109:'闭爪保持等待',
-                     110:'底盘原位停车，机构回车盘放料', 111:'抓稳后抬高', 112:'旧版丢失恢复（新版不再自动进入）'}
+                     110:'底盘原位停车，机构回车盘放料', 111:'抓稳后抬高', 112:'高位跟随物块，等XY进窗'}
         if int(d.get('eye_station', 0)) == 1 and int(d.get('eye_active', 0)) and int(d.get('eye_step', 0)) < 250:
             self.eye_status.setText(self.eye_status.text() + '\n抓取正在等：' + grab_wait.get(int(d.get('eye_wait', 0)), '本步执行/切换'))
-        if int(d.get('eye_station', 0)) == 1:
+        if int(d.get('eye_station', 0)) == 1 or (int(d.get('eye_station', 0)) == 5 and int(d.get('eye_step', 0)) in (0, 250, 251)):
             self.eye_status.setText(self.eye_status.text() + '\n【当前条件】' + grab_condition_text(d))
         if int(d.get('eye_error', 0)) == 31:
             self.eye_status.setText(self.eye_status.text() + '\n启动条件未齐：机械确认=%s，任务有效=%s，连续帧数=%s；还需有效站号1～5/轮次1～2。' % (num('eye_setup_ready'), num('eye_task_valid'), num('eye_min_frames')))
@@ -810,6 +1008,13 @@ class ActionWorkspace(W.QWidget):
             for heading, _names in groups:
                 combo.addItem(heading)
             outer.addWidget(combo)
+        is_grab = area is self.approach_area and self.selected_kind() == 1
+        if is_grab:
+            outer.addWidget(self.travel)
+            self.travel.show()
+        elif area is self.approach_area:
+            self.travel.setParent(self)
+            self.travel.hide()
         holder = W.QWidget()
         holder_layout = W.QVBoxLayout(holder)
         outer.addWidget(holder)
@@ -817,6 +1022,8 @@ class ActionWorkspace(W.QWidget):
         state = {}
 
         def show_group(index):
+            if is_grab:
+                self.travel.setVisible(index == 0)
             if not show_all:
                 box = state.pop('box', None)
                 if box is not None:
@@ -892,14 +1099,15 @@ class ActionWorkspace(W.QWidget):
             self.measure_field.addItem(title + ' · ' + name, (name, axis, mode))
         self.gim_field.clear()
         fam = KIND_FAMILY[kind]
-        suffixes = ('ring_yaw_1', 'ring_yaw_2', 'ring_yaw_3') if kind in (2, 3) else ()
-        for suffix in suffixes:
-            name = 'eye_%s_%s' % (fam, suffix)
-            self.gim_field.addItem(description(name)[0] + ' · ' + name, name)
-        defaults = {1: 5, 2: 2, 3: 2, 4: 4}
+        self.gim_field.addItem('带料转回统一作业角，旧三环角度表已停用', None)
+        defaults = {1: 1, 2: 0, 3: 2, 4: 1}
         row = next((i for i, (step, _) in enumerate(comments) if step == defaults.get(kind)), 0)
         if comments:
+            # 重拉表后即使还是同一行，也要把参数卡重新注册到新表。
+            self.steps.blockSignals(True)
             self.steps.selectRow(row)
+            self.steps.blockSignals(False)
+            self.select_step()
         self.host._qpending = []
 
     def select_step(self):
@@ -1018,6 +1226,10 @@ class ActionWorkspace(W.QWidget):
         done = int(d.get('eye_done', 0)); miss = int(d.get('eye_missing', 0))
         fam = {1: '抓取', 2: '放置', 3: '抓回', 4: '平放', 5: '码垛'}.get(station, '未启动')
         fresh = now - self.host.value_times.get('eye_step', 0) <= 3
+        if wait == 55:
+            fam += '·先确认本区带料标定=1'
+        elif wait == 54:
+            fam += '·补伸超限，保持夹持，请核对补伸和伸缩行程'
         return ('%s眼状态｜站%d(%s) 轮%d｜Case %d 子步 %d｜完成 %d 缺 %d｜等待 %d 错误 %d｜%s' % (
             '' if fresh else '【状态待回传/过期】', station, fam, batch, step, sub,
             done, miss, wait, err, ('已停止，需复位' if step == 250 else '故障锁定，需复位' if step == 251 else '运行中') if active else '空闲'))
@@ -1048,9 +1260,93 @@ class ActionWorkspace(W.QWidget):
         except ValueError as error:
             self.panel.fail(str(error))
 
+    def exit_route_for_jog(self):
+        """先结束逐点任务，再清路线停止锁。只切换控制权，不下发点动。"""
+        panel = self.panel
+        if not panel.begin_operation():
+            return
+        generation = self.jog_switch_generation = panel.generation
+        self.jog_status.setText('正在核对板端状态，请等切换完成…')
+        guards = ['eye_test_active', 'base_rel_active', 'cal_enabled', 'cal_state',
+                  'eye_active', 'eye_step']
+        checks = ['mis_reset', 'mis_phase', 'mis_stop', 'mis_nav_running', 'route_cmd',
+                  'route_busy', 'route_estop', 'eye_cmd', 'eye_active', 'eye_test_active',
+                  'act_kind', 'base_rel_active', 'cal_enabled', 'ring_shift_state']
+        # 先核对完整参数表，避免旧固件只有部分指令可用。
+        try:
+            verify = panel.queries(checks)
+            reset = ['CE 0'] + panel.commands([('mis_reset', 1)])
+            reset_eye = panel.commands([('eye_cmd', 3)])
+            release = panel.commands([('route_cmd', 5)])
+            preflight = panel.queries(guards)
+        except ValueError as error:
+            panel.fail(str(error))
+            return
+
+        def wait_clear(names, done):
+            # OK W 只表示写入成功，需等下位机调度执行并自动清零。
+            deadline = time.monotonic() + 3
+            def poll():
+                if generation == panel.generation and panel.operation_busy:
+                    panel.transact(panel.queries(names), checked)
+            def checked():
+                busy = [name for name in names if panel.cache[name] != 0]
+                if not busy:
+                    done()
+                elif time.monotonic() >= deadline:
+                    panel.fail('未完成复位：' + '、'.join(busy))
+                else:
+                    QtCore.QTimer.singleShot(40, poll)
+            poll()
+
+        def finish():
+            busy = [f'{n}={panel.cache[n]:g}' for n in checks
+                    if n != 'ring_shift_state' and panel.cache[n] != 0]
+            if panel.cache['ring_shift_state'] in (1, 2):
+                busy.append('环间粗移')
+            if busy:
+                panel.fail('仍被占用：' + '、'.join(busy))
+                return
+            self.jog_switch_generation = None
+            panel.end_operation()
+            message = '跑点已退出，可以点动。已清任务进度，保留定位原点和路线。'
+            self.jog_status.setText(message)
+            self.host.log(message)
+
+        def clear_stop():
+            panel.transact(release, lambda: wait_clear(['route_cmd', 'route_estop'],
+                                                       lambda: panel.transact(verify, finish)))
+
+        def after_reset():
+            if panel.cache['eye_active']:
+                panel.transact(reset_eye, lambda: wait_clear(['eye_cmd', 'eye_active'], clear_stop))
+            else:
+                clear_stop()
+
+        def start():
+            d = panel.cache
+            if d['eye_test_active']:
+                panel.fail('请先停止单Case测试')
+            elif d['base_rel_active']:
+                panel.fail('请先在相对移动页停止底盘单测')
+            elif d['cal_enabled'] and d['cal_state'] == 1:
+                panel.fail('请先停止机构采集动作')
+            elif d['eye_active'] and d['eye_step'] < 250:
+                panel.fail('四状态机正在作业，请先停止本站动作')
+            else:
+                self.jog_status.setText('正在退出跑点、清除停止锁并回读…')
+                panel.transact(reset, lambda: wait_clear(['mis_reset', 'mis_phase'], after_reset))
+        panel.transact(preflight, start)
+
     def build_jog(self):
         page = W.QWidget()
         layout = W.QVBoxLayout(page)
+        self.jog_switch_generation = None
+        self.exit_route_button = self.button(layout, '退出跑点，切换机构点动', self.exit_route_for_jog)
+        self.exit_route_button.setMinimumHeight(40)
+        self.jog_status = W.QLabel('会停止跑点并清除本次进度，保留定位原点和路线。切换后需手动点动。')
+        self.jog_status.setWordWrap(True)
+        layout.addWidget(self.jog_status)
         note = W.QLabel('相对伸缩、升降从编码器位置计算。伸缩正向为伸出，升降正向为上升。\n'
                         '云台当前角来自RM2006编码器；料盘、夹爪显示软件角。')
         note.setWordWrap(True)
@@ -1101,7 +1397,7 @@ class ActionWorkspace(W.QWidget):
                 relative.clicked.connect(lambda _, c=code, e=step, s=sign:
                     self.guarded_command('J%s %.6f' % (c, s * e.value()), idle_only=True))
                 servo_grid.addWidget(relative, index, col)
-        note = W.QLabel('相对点动从当前软件角计算。请在任务空闲时操作，按 H 后需先复位进度。')
+        note = W.QLabel('相对点动从当前软件角计算。按 H 后请先点本页顶部“退出跑点，切换机构点动”。')
         note.setWordWrap(True)
         servo_grid.addWidget(note, 4, 0, 1, 6)
         layout.addWidget(servo_box)
@@ -1123,10 +1419,110 @@ class ActionWorkspace(W.QWidget):
         self.measurement.setWordWrap(True)
         self.measurement.setStyleSheet('font-size:18px;color:#176276')
         layout.addWidget(self.measurement)
+        self.build_wheel_test(layout)
         layout.addStretch(1)
         area = self.area()
         area.setWidget(page)
         self.pages.addTab(area, '③机构点动 / 测距离')
+
+    def build_wheel_test(self, layout):
+        box = W.QGroupBox('四轮同时转（机构采集，CE1 占用底盘）')
+        grid = W.QGridLayout(box)
+        note = W.QLabel('勾选 CAN ID 后启动。ID1+ID4 / ID2+ID3 是常用对角轮；先架空或顶起，低速短时测试。\n'
+                        '启动会自动发 CE 1 进入机构采集，停止发 CE 0 释放底盘。')
+        note.setWordWrap(True)
+        grid.addWidget(note, 0, 0, 1, 7)
+        grid.addWidget(W.QLabel('转速 rpm'), 1, 0)
+        self.wheel_speed = W.QDoubleSpinBox()
+        unlimit_numeric_input(self.wheel_speed)
+        self.wheel_speed.setRange(-500, 500)
+        self.wheel_speed.setDecimals(0)
+        self.wheel_speed.setValue(150)
+        self.wheel_speed.setSuffix(' rpm')
+        grid.addWidget(self.wheel_speed, 1, 1)
+        grid.addWidget(W.QLabel('时间 ms'), 1, 2)
+        self.wheel_duration = W.QSpinBox()
+        self.wheel_duration.setRange(20, 2000)
+        self.wheel_duration.setSingleStep(50)
+        self.wheel_duration.setValue(800)
+        self.wheel_duration.setSuffix(' ms')
+        grid.addWidget(self.wheel_duration, 1, 3)
+        self.wheel_checks = {}
+        for index, wheel_id in enumerate((1, 2, 3, 4)):
+            check = W.QCheckBox('ID%d' % wheel_id)
+            check.setChecked(False)
+            self.wheel_checks[wheel_id] = check
+            grid.addWidget(check, 1, 4 + index)
+        row = W.QHBoxLayout()
+        self.button(row, 'ID1 + ID4', lambda: self.wheel_select((1, 4)))
+        self.button(row, 'ID2 + ID3', lambda: self.wheel_select((2, 3)))
+        self.button(row, '四轮', lambda: self.wheel_select((1, 2, 3, 4)))
+        self.button(row, '启动', self.wheel_start)
+        self.button(row, '停止 / CE0', self.wheel_stop)
+        row.addStretch(1)
+        grid.addLayout(row, 2, 0, 1, 8)
+        layout.addWidget(box)
+
+    def wheel_select(self, ids):
+        for wheel_id, check in self.wheel_checks.items():
+            check.setChecked(wheel_id in ids)
+
+    def wheel_mask_for_ids(self, ids):
+        values = self.host.mission_values
+        by_id = {}
+        for side, bit in (('lf', 0), ('rf', 1), ('rr', 2), ('lr', 3)):
+            try:
+                value = int(values.get('base_wheel_%s_id' % side))
+            except (TypeError, ValueError):
+                continue
+            if value > 0:
+                by_id[value] = bit
+        # Current board convention if telemetry not present: node0..3 = ID3,4,1,2.
+        fallback = {1: 2, 2: 3, 3: 0, 4: 1}
+        mask = 0
+        for wheel_id in ids:
+            bit = by_id.get(wheel_id)
+            if bit is None:
+                bit = fallback.get(wheel_id)
+            if bit is None:
+                raise ValueError('没有找到 ID%d 的轮位映射' % wheel_id)
+            mask |= 1 << bit
+        return mask
+
+    def wheel_start(self):
+        ids = tuple(i for i, check in self.wheel_checks.items() if check.isChecked())
+        if not ids:
+            self.host.log('四轮测试：先勾选至少一个 ID')
+            return
+        try:
+            mask = self.wheel_mask_for_ids(ids)
+            rpm = int(self.wheel_speed.value())
+            duration = int(self.wheel_duration.value())
+        except ValueError as error:
+            self.host.log(str(error))
+            return
+        if rpm == 0:
+            self.host.log('四轮测试：转速不能为 0')
+            return
+        self.host.log('四轮测试 ID%s mask=0x%X rpm=%d ms=%d，先发 CE 1' %
+                      ('+'.join(str(i) for i in ids), mask, rpm, duration))
+        if self.host.send('CE 1') is False:
+            self.host.log('CE 1 发送失败：串口/蓝牙未连接')
+            return
+        command = 'MW %d %d %d' % (mask, rpm, duration)
+        QtCore.QTimer.singleShot(200, lambda: self._wheel_send(command))
+
+    def _wheel_send(self, command):
+        if self.host.send(command) is False:
+            self.host.log('四轮测试启动失败：' + command)
+        else:
+            self.host.log('四轮测试 >> ' + command)
+
+    def wheel_stop(self):
+        if self.host.send('CE 0') is False:
+            self.host.log('CE 0 发送失败：串口/蓝牙未连接')
+        else:
+            self.host.log('四轮测试 >> CE 0（停止并释放底盘）')
 
     def position(self, axis):
         """眼固件直接回传 arm_ext_now / arm_lift_now（mm），不再用转子度换算。"""
@@ -1156,7 +1552,7 @@ class ActionWorkspace(W.QWidget):
     def copy_gimbal(self):
         name = self.gim_field.currentData()
         if not name:
-            self.host.log('本动作没有按地面环粗转的参数：原料固定作业角，抓回靠视觉微调。')
+            self.host.log('作业角使用arm_work_yaw。三环固定偏移表已停用。')
             return
         work = self.host.mission_values.get('arm_work_yaw')
         if work is None or time.monotonic() - self.host.value_times.get('arm_work_yaw', 0) > 3:
@@ -1233,6 +1629,18 @@ class ActionWorkspace(W.QWidget):
         if page and page.isAncestorOf(self.mechanics_tabs):
             page = self.mechanics_tabs.currentWidget()
         values = {}
+        if page in (self.back_csv, self.stack_csv):
+            params = STACK_CSV_PARAMS if page is self.stack_csv else BACK_CSV_PARAMS
+            for row, (name, *_rest) in enumerate(params):
+                text = page.table.item(row, 1).text().strip()
+                if text:
+                    try:
+                        values[name] = float(text)
+                    except ValueError:
+                        self.host.log(name + '：请输入数字')
+                        return
+            self.persist_source(values, '码垛XY页' if page is self.stack_csv else '抓回XY页')
+            return
         for name, cards in self.cards.items():
             current = [card for card in cards if page and page.isAncestorOf(card) and card.item['rw']]
             if not current:
@@ -1284,16 +1692,34 @@ class ActionWorkspace(W.QWidget):
         tx, ty = TARGETS[kind]
         fam = KIND_FAMILY[kind]
         def val(name, dec=3):
-            return '--' if name not in self.host.value_times else ('%.*f' % (dec, d.get(name, 0.0)))
-        text = '%s：相机目标 X向右=%s / Y向下=%s mm｜当前Y误差=%s / X误差=%s mm' % (
-            KINDS[kind], val(ty), val(tx), val('eye_du'), val('eye_dv'))
-        if kind == 2:
-            text += '\nP0/P1共用eye_align_x/y；距离容差%s mm，平移增益%s；各环姿态另看ring_yaw/ext。' % (
-                val('eye_align_dead'), val('eye_align_gain'))
+            return '--' if name not in self.host.value_times or name not in d else ('%.*f' % (dec, d[name]))
+        if kind in (2, 3):
+            stack = kind == 3
+            fam = 'stack' if stack else ('temp' if self.eye_station_box.currentData() == 4 else 'place')
+            base = 'eye_stack_align_' if stack else 'eye_align_'
+            key = 'eye_' + fam + '_'
+            text = '%s 空爪对中 XY=(%s, %s) mm，%s' % (
+                'S0' if stack else 'P0', val(base+'x'), val(base+'y'),
+                '全场定位航向0°' if stack else '视觉相对yaw纠偏')
+            text += '\n%s 带料目标 X右=%s / Y下=%s mm，伸出起点%s mm，补伸%s mm，放料高度%s mm。' % (
+                'S2' if stack else 'P3', val(key+'target_v'), val(key+'target_u'), val(key+'view_ext'),
+                val(key+'extra_mm'), val(key+'contact_lift'))
+            text += '\n标定确认=%s，补伸与下降同时开始，实际到位再松爪。' % val(key+'calibrated',0)
         else:
-            text += '\nX/Y窗口=%s/%s mm；Y修伸缩增益=%s；X横向修正增益=%s。' % (
+            text = '%s：相机目标 X向右=%s / Y向下=%s mm' % (KINDS[kind], val(ty), val(tx))
+        if not d.get('eye_active') or int(d.get('eye_step', 0)) >= 250 or int(d.get('eye_obs_flags', 0)) != 1:
+            text += '\n当前没有有效逼近，以下为最后控制误差。'
+        text += '\n控制误差 Y=%s / X=%s mm' % (val('eye_du'), val('eye_dv'))
+        if kind in (1, 4):
+            text += '\nX/Y窗口=%s/%s mm，Y修伸缩P=%s，X横向修正P=%s。' % (
                 val('eye_%s_window_v' % fam), val('eye_%s_window_u' % fam),
-                val('eye_%s_gain_v' % fam), val('eye_%s_gain_u' % fam))
+                val('eye_grab_kp_u' if kind == 1 else 'eye_back_kp_v'), val('eye_grab_kp_v' if kind == 1 else 'eye_back_kp_u'))
+            if kind == 4:
+                text += '\nB1在升降%s mm对齐，B2锁定后下降到%s mm。抓回PD独立。' % (
+                    val('eye_back_approach_lift'), val('eye_back_contact_lift'))
+            if kind == 1:
+                text += '\nG1~G3共用XY。前后补偿设置=%s，前/后行程=%s/%s mm。打开后重启本站。' % (
+                    val('eye_grab_feed_enable', 0), val('eye_grab_forward_max'), val('eye_grab_back_max'))
         if 'arm_ext_now' in self.host.value_times:
             text += '\n机构：伸缩相对原点 %s mm，升降相对原点 %s mm，云台 %s°' % (
                 val('arm_ext_now', 2), val('arm_lift_now', 2), val('arm_yaw_now', 2))
@@ -1322,6 +1748,11 @@ class ActionWorkspace(W.QWidget):
 
     def tick(self):
         d, now = self.host.mission_values, time.monotonic()
+        if self.jog_switch_generation is not None and self.jog_switch_generation != self.panel.generation:
+            self.jog_switch_generation = None
+            self.jog_status.setText('切换未完成：' + (self.panel.transaction_error or '操作已取消'))
+        if self.travel.isVisible():
+            self.travel.refresh()
         self._update_eye_status(d, now)
         self.case_servos.case_test.tick(d, now)
         self.mechanism.setText(self.mechanism_status_text(d, now))
@@ -1378,6 +1809,9 @@ def configure_action_window(host):
     host.fixed_telemetry = True
     host.telemetry_names = LIVE
     host.fast_telemetry_names = FAST
+    # BLE每帧12路。采行程时位置和航向必须来自同一帧，不能等慢通道轮询。
+    host.action_ble_fast = MECHANISM_LIVE + ['eye_step','eye_disk_u','eye_disk_v',
+                                             'loc_x','loc_y','loc_yaw','loc_valid']
     blocked = host.tabs.blockSignals(True)
     navigation = configure_mission_window(host)
     host.tabs.setTabText(host.tabs.indexOf(navigation), '跑点与全流程')
@@ -1423,6 +1857,17 @@ def configure_action_window(host):
         visible = [ident for ident, cards in host.tab.items()
                    if any(card.isVisibleTo(workspace) for card in cards)]
         targets = set(TARGETS[workspace.selected_kind()]) | set(FLOW_FIELDS) | {'loc_x', 'loc_y', 'mis_loc_age_ms', 'dbg_err', 'ring_shift_id', 'ring_shift_state', 'ring_shift_reason', 'ring_shift_wait_cause', 'ring_shift_wait_ms'}
+        if workspace.selected_kind() in (2, 3):
+            stack = workspace.selected_kind() == 3
+            area = 'stack' if stack else ('temp' if workspace.eye_station_box.currentData() == 4 else 'place')
+            targets.update('eye_'+area+'_'+k for k in ('target_v','target_u','extra_mm','calibrated','view_ext','contact_lift'))
+            if stack:
+                targets.update(['eye_stack_align_x','eye_stack_align_y'])
+        if workspace.pages.currentWidget() is workspace.back_csv:
+            targets.update(BACK_CSV_FIELDS)
+        if workspace.pages.currentWidget() is workspace.stack_csv:
+            targets.update(STACK_CSV_FIELDS)
+            targets.update(CAL_FIELDS)
         byname = {item['name']: ident for ident, item in host.table.items()}
         return list(set(visible) | {byname[name] for name in targets if name in byname})
     host.visible_parameters = visible_parameters
@@ -1445,6 +1890,8 @@ def configure_action_window(host):
     host.navigation_live_names = nav_live
     host.action_navigation_profile = False
     def select_telemetry(index):
+        if getattr(host, 'chassis_csv_active', False):
+            return  # CSV期间维持八路轮速同帧，切页不能退回逐项Q缓存。
         action_page = host.tabs.currentWidget() in (workspace, scroll, host.observe_panel, host.vision_commands, host.screen_uart4_panel)
         use_navigation = not action_page
         if use_navigation == host.action_navigation_profile:
@@ -1470,6 +1917,7 @@ def configure_action_window(host):
 
 
 def main():
+    # 默认 CH343 / 460800，传入 --ble 可选蓝牙。
     app = W.QApplication(sys.argv)
     font_id = QtGui.QFontDatabase.addApplicationFont('C:/Windows/Fonts/msyh.ttc')
     families = QtGui.QFontDatabase.applicationFontFamilies(font_id)

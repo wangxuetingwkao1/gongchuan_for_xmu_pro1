@@ -33,6 +33,7 @@ uint8_t mis_next,mis_auto_nav,mis_debug_enter,mis_debug_start,mis_debug_visual_s
 uint8_t grab3_test,place_test,stack_test,back_test,eye_cmd,route_cmd,mis_phase;
 uint8_t field_local_debug=7,field_guard_enabled,field_warn_only,ready=1,map_ready=1,path_safe=1,arrived;
 static uint32_t now=10000;
+uint8_t mis_reset;static int old_ticks;
 static int moved,stopped,route_calls,eye_calls,cal_calls;
 uint32_t RTOS_Get_RealTime_Us(void){return now;}
 uint8_t MechCal_Owns(void){return mech_cal_enabled;}
@@ -49,6 +50,8 @@ uint8_t AgvField_PathSafe(float a,float b,float c,float d,float e,float f){
 }
 void BaseMove_P2P(float x,float y,float z){assert(x==0&&y==0&&z==0);stopped++;}
 uint8_t RouteExec_Update(void){route_calls++;return route_owned;}
+uint8_t RouteExec_HasWork(void){return route_owned||route_estop||route_cmd==5;}
+void AgvMission_Update(void){old_ticks++;}
 void EyeStation_Update(void){eye_calls++;}
 void MechCal_Update(void){cal_calls++;}
 '''
@@ -81,6 +84,15 @@ int main(void){
  base_rel_unmapped=0;start();Dispatch();assert(!base_rel_active&&base_rel_state==6);
  field_guard_enabled=0;base_rel_speed=0;start();Dispatch();assert(!base_rel_active&&base_rel_state==7);
  assert(stopped>0);
+ int old=old_ticks,eye=eye_calls,r=route_calls;
+ eye_owned=1;act_kind=1;mis_phase=2;
+ for(int i=0;i<4;i++){act_kind=i+1;Dispatch();}
+ assert(old_ticks==old&&eye_calls==eye+4&&route_calls==r+4);
+ route_owned=1;Dispatch();assert(old_ticks==old&&eye_calls==eye+4&&route_calls==r+5);
+ eye_owned=0;act_kind=0;mis_phase=1;Dispatch();assert(old_ticks==old&&route_calls==r+6);
+ mis_reset=1;Dispatch();assert(old_ticks==old+1);mis_reset=0;
+ route_owned=0;Dispatch();assert(old_ticks==old+2);
+ 
  puts("PASS actual relative dispatcher: current main-loop invocation, delta target locking, owners, cancel/done/stop/timeout, no stale legacy flag or arbitrary step limits");
 }
 '''

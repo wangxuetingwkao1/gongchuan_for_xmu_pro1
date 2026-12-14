@@ -1,4 +1,4 @@
-#ifndef EYE_STATION_H
+﻿#ifndef EYE_STATION_H
 #define EYE_STATION_H
 #include <stdint.h>
 typedef struct
@@ -19,7 +19,7 @@ extern volatile uint32_t eye_test_ms;
 extern volatile ArmPose eye_test_taught[3];
 extern const uint8_t eye_test_version;
 extern volatile EyeSetting eye_grab, eye_place, eye_back, eye_stack, eye_temp;
-extern volatile ArmPose eye_tray_pose, eye_taught[3];
+extern volatile ArmPose eye_tray_pose, eye_tray_pick_pose, eye_taught[3];
 extern volatile uint8_t eye_cmd, eye_station, eye_active, eye_step, eye_substep;
 extern volatile uint8_t eye_paused;
 extern volatile uint8_t eye_block; /* 只读：抓取实际卡点，见面板grab_diagnostics.py。 */
@@ -35,10 +35,17 @@ extern volatile uint8_t eye_home_done;
 extern volatile uint32_t eye_qr_count, eye_qr_bad;
 extern volatile uint8_t eye_qr_result;
 extern volatile float eye_open_deg, eye_close_deg, eye_release_deg, eye_tray_open_deg;
+extern volatile float eye_tray_pick_open_deg, eye_tray_pick_close_deg;
 extern volatile float eye_claw_close_ms, eye_claw_open_ms, eye_tray_ms;
 extern volatile float eye_tray_pick1_deg, eye_tray_pick2_deg;
 extern volatile float eye_timeout_ms, eye_lost_ms, eye_frame_ms;
 extern volatile float eye_grab_lateral_max, eye_grab_back_max, eye_grab_forward_max;
+extern volatile float eye_grab_still_mm, eye_grab_still_frames;
+extern volatile uint8_t eye_grab_far_enable;
+extern volatile uint8_t eye_grab_feed_enable;
+extern volatile float eye_grab_ext_share, eye_grab_rel_speed, eye_grab_drop_window;
+extern volatile float eye_grab_far_x, eye_grab_far_y, eye_grab_ext_ratio;
+uint8_t EyeStation_GrabBaseAllowed(float x, float y);
 extern volatile float eye_front_x, eye_front_y, eye_front_yaw;
 extern volatile uint8_t eye_front_valid;
 extern volatile float eye_ext_min, eye_ext_max, eye_ext_margin, eye_base_feed_speed;
@@ -48,8 +55,50 @@ extern volatile float eye_circle_mm_px, eye_circle_margin;
 extern volatile float eye_base_hold_speed, eye_base_dead, eye_teach_drift;
 extern volatile uint32_t eye_state_ms, eye_complete_count;
 extern volatile float eye_du, eye_dv;
+/* 抓回B1平滑逼近：只约束视觉微调，不限制回车盘等动作。 */
+extern volatile float eye_back_yaw_speed, eye_back_ext_speed, eye_back_smooth_ms;
+extern volatile float eye_stack_yaw_speed, eye_stack_ext_speed, eye_stack_smooth_ms;
+extern volatile float eye_grab_kp_u, eye_grab_kp_v, eye_grab_kd_u, eye_grab_kd_v, eye_grab_speed_u, eye_grab_speed_v;
+extern volatile float eye_grab_accel_u, eye_grab_accel_v;
+extern volatile float eye_back_kp_u, eye_back_kp_v, eye_back_kd_u, eye_back_kd_v;
+extern volatile float eye_back_accel_yaw, eye_back_accel_ext;
+extern volatile float eye_align_kp, eye_align_kd, eye_align_accel;
+extern volatile float eye_stack_align_kp, eye_stack_align_kd, eye_stack_align_accel;
+extern volatile float eye_stack_goal_yaw, eye_stack_goal_ext, eye_stack_cmd_yaw, eye_stack_cmd_ext;
+extern volatile float eye_stack_teach_drift;
+extern volatile float eye_back_goal_yaw, eye_back_goal_ext;
+extern volatile float eye_back_cmd_yaw, eye_back_cmd_ext;
 extern volatile float eye_align_x, eye_align_y, eye_align_x_dir, eye_align_y_dir,
+    eye_stack_align_x, eye_stack_align_y, eye_stack_align_x_dir, eye_stack_align_y_dir, eye_stack_align_dead,
     eye_align_dead, eye_align_yaw_dead, eye_align_gain, eye_align_yaw_gain;
+extern volatile float eye_stack_base_gain, eye_stack_base_speed;
+
+/* 反夹带料视觉逼近，粗加工和暂存共用放置PD。 */
+extern volatile uint8_t eye_place_calibrated;
+extern volatile float eye_place_view_ext;
+extern volatile float eye_place_extra_mm;
+extern volatile float eye_place_kp_u;
+extern volatile float eye_place_kd_u;
+extern volatile float eye_place_kp_v;
+extern volatile float eye_place_kd_v;
+extern volatile float eye_place_accel_yaw;
+extern volatile float eye_place_accel_ext;
+extern volatile float eye_place_yaw_speed;
+extern volatile float eye_place_ext_speed;
+extern volatile float eye_place_smooth_ms;
+extern volatile uint8_t eye_temp_calibrated;
+extern volatile float eye_temp_view_ext;
+extern volatile float eye_temp_extra_mm;
+extern volatile uint8_t eye_stack_calibrated;
+extern volatile float eye_stack_view_ext;
+extern volatile float eye_stack_extra_mm;
+extern volatile float eye_stack_kp_u;
+extern volatile float eye_stack_kd_u;
+extern volatile float eye_stack_kp_v;
+extern volatile float eye_stack_kd_v;
+extern volatile float eye_stack_accel_yaw;
+extern volatile float eye_stack_accel_ext;
+extern volatile float eye_place_goal_yaw, eye_place_goal_ext, eye_place_cmd_yaw, eye_place_cmd_ext;
 uint8_t EyeStation_CanCoarse(void);
 void EyeStation_CoarseParkStart(void);
 uint8_t EyeStation_CoarseParkUpdate(void);

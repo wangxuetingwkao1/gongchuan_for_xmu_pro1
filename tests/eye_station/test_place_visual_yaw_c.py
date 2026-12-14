@@ -1,4 +1,4 @@
-"""Actual AlignBase yaw: invert place/temp visual term only; keep chassis hold and stack."""
+"""Actual AlignBase yaw: invert place/temp visual term only; keep chassis hold; stack follows the same measured relative yaw convention."""
 from pathlib import Path
 import ast,subprocess,shutil,tempfile
 ROOT=Path(__file__).resolve().parents[2]
@@ -7,15 +7,15 @@ data={n.targets[0].id:ast.literal_eval(n.value)for n in t.body if isinstance(n,a
 code=data['MAIN'].split('int main(void){')[0]+r'''
 int main(void){
  for(int station=2;station<=5;station++){
-  if(station==3)continue;
+  if(station==3||station==5)continue;
   reset(station);Enter(0);seq++;frame(eye_target,1,lroundf(eye_align_x),lroundf(eye_align_y),eye_target_label,1,station);
-  eye_object.yaw=5;assert(!AlignBase(1));assert(station==5?wz>0:wz<0);
-  eye_object.yaw=-5;AlignBase(1);assert(station==5?wz<0:wz>0);
+  eye_object.yaw=5;assert(!AlignBase(1));assert(wz<0);
+  eye_object.yaw=-5;AlignBase(1);assert(wz>0);
   us+=(uint32_t)(eye_frame_ms*1000)+1;AlignBase(1);assert(vx==0&&vy==0&&wz==0);
  }
  reset(2);home_x=home_y=home_yaw=0;pos.x=pos.y=0;pos.yaw=-5;
  BaseAt(0,0);assert(wz>0);pos.yaw=5;BaseAt(0,0);assert(wz<0);
- puts("PASS actual place/temp visual yaw signs reversed; stack original sign, invalid-frame stop and localization hold yaw unchanged");
+ puts("PASS actual place/temp visual yaw signs reversed; stack handled by entry-heading test, invalid-frame stop and localization hold yaw unchanged");
 }
 '''
 with tempfile.TemporaryDirectory(prefix='place_yaw_')as d:

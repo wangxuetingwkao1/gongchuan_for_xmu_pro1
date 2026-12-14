@@ -16,10 +16,12 @@ static void check_axis(uint8_t station,uint8_t x_axis){
  frame(eye_target,1,x,y,eye_target_label,EyeStation_VisionJob(),eye_station);
  assert(eye_rx_reason==0&&eye_wire.u==x&&eye_wire.v==y);
  float before_ext=ext_motor.Out_Angle,before_yaw=gimbal_tar;
- assert(station==1?GrabTrack():TrackArm(p));
+ assert(station==1?GrabTrack(1):TrackArm(p));
+ if(station==1){for(int i=0;i<5;i++){us+=5000;assert(GrabTrack(1));}}
+ if(station==3||station==5){for(int i=0;i<5;i++){us+=5000;assert(TrackArm(p));}}
  if(x_axis){
   assert(fabsf(ext_motor.Out_Angle-before_ext)<.001f);
-  if(station==1)assert(fabsf(base_right)>.01f&&gimbal_tar==before_yaw);
+  if(station==1)assert(fabsf(grab_cmd_v)>.01f&&gimbal_tar==before_yaw);
   else assert(fabsf(gimbal_tar-before_yaw)>.01f);
  }else{
   assert(fabsf(ext_motor.Out_Angle-before_ext)>.01f);
@@ -27,12 +29,12 @@ static void check_axis(uint8_t station,uint8_t x_axis){
  }
 }
 int main(void){
- assert(eye_grab.target_v==8&&eye_grab.target_u==4&&eye_grab.contact_v==8&&eye_grab.contact_u==4);
- assert(eye_circle_stop_v==39&&eye_circle_stop_u==-1);
+ assert(isfinite(eye_grab.target_v)&&isfinite(eye_grab.target_u));
+ // Circle parameters remain legacy fields; no longer gate the grab.
  assert(fabsf(eye_back.target_v+.8f)<.001f&&fabsf(eye_back.target_u-6.6f)<.001f);
  assert(fabsf(eye_stack.target_v+2.7f)<.001f&&fabsf(eye_stack.target_u-8.2f)<.001f);
  check_axis(1,1);check_axis(1,0);check_axis(3,1);check_axis(3,0);check_axis(5,1);check_axis(5,0);
- puts("PASS actual C: X/right controls chassis lateral or gimbal; Y/down controls extension only; wire fields unmodified; selected grab targets swapped; other measured targets preserved");
+ puts("PASS actual C: X/right controls chassis lateral or gimbal; Y/down controls extension only; wire fields unmodified; current grab targets retained; other measured targets preserved");
  return 0;
 }
 '''

@@ -1,4 +1,4 @@
-#include "agv_navigation.h"
+﻿#include "agv_navigation.h"
 #include "loc_source.h"
 #include "rcs.h"
 #include "GPS_Action.h"
@@ -13,7 +13,7 @@ volatile Action_Pose qr_point = {-1064.647f, 146.962f, 0.0f};
 volatile AgvNav_Setting qr_point_route = {NAV_XY, 1U};
 
 /* 点2：第一轮原料。 */
-volatile Action_Pose material_1 = {-96.939f, 973.807f, 0.0f};
+volatile Action_Pose material_1 = {-105.996f, 1024.97f, 0.0f};
 volatile AgvNav_Setting material_1_route = {NAV_XY, 1U};
 
 /* 点3：第一轮原料到粗加工过渡。 */
@@ -380,8 +380,8 @@ uint8_t AgvNav_Run(uint8_t index,float speed,float turn_speed)
     {
         nav_phase = 5U;
         nav_turning = 1U;
-        if (!Action_Localization_MoveTo(action_localization_pose.x, action_localization_pose.y,
-                                        target->yaw, speed, turn_speed)) return 0;
+        if (!Action_Localization_RelativeMoveTo(action_localization_pose.x, action_localization_pose.y,
+                                              target->yaw, speed, turn_speed)) return 0;
         turn_ready = 1U;
         turn_yaw = target->yaw;
         nav_turning = 0U;
@@ -389,8 +389,8 @@ uint8_t AgvNav_Run(uint8_t index,float speed,float turn_speed)
         return 0;
     }
     nav_turning = 0U;
-    if (!Action_Localization_MoveTo(nav_command_x,nav_command_y,nav_command_yaw,
-                                    speed,turn_speed)) return 0;
+    if (!Action_Localization_RelativeMoveTo(nav_command_x,nav_command_y,nav_command_yaw,
+                                          speed,turn_speed)) return 0;
     Action_Localization_ResetArrival();
     if (segment_index < NAV_AXIS_SEGMENTS)
     {

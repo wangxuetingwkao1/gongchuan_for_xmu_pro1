@@ -8,9 +8,13 @@
 
 #include "rcs.h"		
 /***********���̹��(mm)************/
-#define BASE_LENGTH    103.5f	//���̰볤
-#define BASE_WIDTH			103.5f	//���
-#define RAD_WHEEL				26.5f	//���Ӱ뾶
+/* 底盘规格(mm)。轮心距按【全长】口径：
+ * BASE_LENGTH=前后轮心距(轴距)，BASE_WIDTH=左右轮心距(轮距)。
+ * Wheel_Init 中 wheel_distance=sqrt(L^2+W^2)/2 即轮心到车体中心距离，
+ * 因此这里必须填两轮心之间的全长，填半长会让旋转量差一倍。 */
+#define BASE_LENGTH    210.0f	//前后轮心距(轴距)，全长
+#define BASE_WIDTH     260.0f	//左右轮心距(轮距)，全长
+#define RAD_WHEEL       30.0f	//轮子半径
 #define SLOWDOWN_RATE	  19.0f	  //3508������ٱ�
 #define SLOWDOWN_RATE_2006  36.0f //2006������ٱ�
 #define MM_S2R_MIN			60.0f/(2.0f*RAD_WHEEL*3.14159265f*0.70710678f)	// ������ٶ�(mm/s)ת��������ת��(r/min)�����㷽����60/(2*RAD_WHEEL*pi*cos(45��))����RAD_WHEEL�Զ�����

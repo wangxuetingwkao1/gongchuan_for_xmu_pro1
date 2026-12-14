@@ -12,6 +12,19 @@ def grab_condition_text(values):
         return '当前固件缺少明确卡点字段；先看顶部实际Case和等待号，不以选中的参数页判断。'
     code = int(code)
     a, b = values.get('eye_block_actual', 0), values.get('eye_block_limit', 0)
+    if code == 36:return '伸缩端点，底盘申请补位%.1f mm/s（正前负后），限速%.1f。' % (a,b)
+    if code == 37:return '底盘已停前后补偿，剩余%.2fmm，停车余量%.2fmm。' % (a,b)
+    if code == 38:return '抓取窗口内，相对稳定新帧%.0f/%.0f。' % (a,b)
+    if code == 39:return '相对速度%.1f mm/s，需≤%.1f，继续跟随。' % (a,b)
+    if code == 40:return '前移无进展，本站禁止再向前。实测变化%.2fmm，不足%.1fmm。' % (a,b)
+    if code == 41:return '伸缩%.2fmm已接近端点%.2fmm，前后补偿关闭，等物块转回。' % (a,b)
+    if code == 42:return '暂停下降，仍跟随。最大偏差%.2fmm，要求≤%.2fmm。' % (a,b)
+    if code == 43:return '重新看到物块，等下一帧确认相对速度再下降。'
+    if code == 44:return '单帧漏检，暂停运动，保留稳定帧%.0f/%.0f，等本件新图。' % (a,b)
+    if code == 50:return '码垛S0：底盘XY还差%.2fmm，要求≤%.2fmm；未进入S1。' % (a,b)
+    if code == 51:return '码垛S0：XY已入窗并停止平移，全场定位到0°还差%.2f°，要求≤%.2f°。' % (a,b)
+    if code == 52:return '码垛S0：XY/航向已入窗，已停车确认新帧%.0f/%.0f；满足后进入S1。' % (a,b)
+    if code == 53:return '码垛S0：等待本Case有效底块新帧或有效定位；已停止底盘。'
     if code in (1, 11):
         return ('本轮还没有采用过有效身份的圆心帧，尚不能跟物块。' if code == 1 else
                 '本轮还没有采用过物块帧，尚不能跟随；检查站号、件号、type和槽号。')
@@ -37,13 +50,13 @@ def grab_condition_text(values):
     if code == 35:return '固定抓取时伸缩仍在运动：%.0frpm，要求小于%.0frpm。' % (a,b)
     if code == 30:return '全场定位无效，圆心逼近暂停。'
     if code == 31:
-        text=('物块跟随已执行；XY尚未进入抓取窗口，X误差%.2fmm，Y误差%.2fmm。' if step in (2,3) else '本帧继续跟随；相机X误差%.2fmm，Y误差%.2fmm。') % (a,b)
+        text=('物块跟随已执行；X误差%.2fmm，Y误差%.2fmm。' if step in (2,3) else '本帧继续跟随；相机X误差%.2fmm，Y误差%.2fmm。') % (a,b)
         if 'arm_ext_now' in values and 'eye_ext_error' in values:
             current=values['arm_ext_now'];text+=' 伸缩%.2f→%.2fmm。' % (current,current+values['eye_ext_error'])
         if all(n in values for n in ('base_body_right','base_body_front')):
             text+=' 底盘右/前速度%.1f/%.1fmm/s。' % (values['base_body_right'],values['base_body_front'])
         return text
     wait=int(values.get('eye_wait',0))
-    return {100:'还在回初始姿态，尚未开始圆心逼近。',101:'观察姿态还未完成机构到位确认。',
+    return {100:'还在回初始姿态，尚未开始跟物块。',101:'观察姿态还未完成机构到位确认。',
             107:'抓取高度还未完成升降到位/低速确认。',108:'伸缩还未到当前目标。',109:'已闭爪，正在等夹紧保持时间。',
-            110:'底盘原位停车，机构回车盘放料。',111:'已抓稳，正在抬高。',112:'旧版丢失恢复，需确认是否已烧入新版。'}.get(wait,'本步执行或正在切换。')
+            110:'底盘原位停车，机构回车盘放料。',111:'已抓稳，正在抬高。',112:'G1正在跟随物块，等待进入抓取窗口。'}.get(wait,'本步执行或正在切换。')

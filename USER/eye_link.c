@@ -117,11 +117,13 @@ uint8_t EyeLink_Visible(const EyeObservation *f)
            (uint32_t)(RTOS_Get_RealTime_Us() - f->received_us) <= eye_frame_ms * 1000;
 }
 
+volatile uint32_t eye_wire_age_ms;
 void EyeLink_Status(void)
 {
     static uint8_t previous[10];
     static uint32_t sent_us;
     uint32_t now = RTOS_Get_RealTime_Us();
+    eye_wire_age_ms = eye_wire_count ? (now - eye_wire.received_us) / 1000U : 0xffffffffU;
     uint8_t data[10] = {20, eye_station, eye_step, EyeStation_VisionJob(), eye_done, eye_error, 0,
                         2,  0,           0};
     RouteExec_Status(data);

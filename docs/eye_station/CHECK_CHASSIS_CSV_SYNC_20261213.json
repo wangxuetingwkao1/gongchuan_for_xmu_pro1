@@ -1,0 +1,27 @@
+{
+  "time": "2026-12-13T04:40:01.765992+08:00",
+  "scope": "panel-only",
+  "pid_changed": false,
+  "firmware_changed": false,
+  "old_csv": "pid_tuner/logs/chassis/chassis_pid_20261213_042702.csv",
+  "evidence": {
+    "session": "20261213-041734-560681-29992",
+    "pc_time": "2026-12-13T04:27:22.187+08:00",
+    "body_right_age_ms": 4.4183,
+    "wheel0_target_age_ms": 2849.7469,
+    "wheel0_actual_age_ms": 772.9758,
+    "cause": "CSV timer copied fast telemetry and separate stale Q cache into same row; wheel fields absent from R subscription"
+  },
+  "repair": [
+    "synchronized core R profile for CSV recording",
+    "USB43 and BT12 supported",
+    "mark invalid samples and leave core fields blank",
+    "field ages and same-frame timestamps",
+    "one CSV row per received frame; restore subscription on stop"
+  ],
+  "test": "tests/eye_station/test_chassis_csv_sync.py: PASS no motor/PID commands",
+  "sha256": {
+    "pid_tuner/action_tuner.py": "05e5371b6f0f1858b0197946c182902d36763744e9b737223d60e65c818108da",
+    "pid_tuner/chassis_csv.py": "e79da76ea7cb36da3be626f2e188457c5bd7d7be1b68e8dbd5072a0c76f34ff8"
+  }
+}

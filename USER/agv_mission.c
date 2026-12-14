@@ -1,9 +1,11 @@
-#include "agv_mission.h"
+﻿#include "agv_mission.h"
+extern volatile float arm_yaw_now;
 #include "route_exec.h"
 #include "mech_calibration.h"
 #include "eye_station.h"
 #include "agv_actions.h"
 #include "rcs.h"
+#include "arm_motor.h"
 #include "vision_cmd.h"
 #include "action_localization.h"
 #include "mechanism_control.h"
@@ -525,7 +527,7 @@ static void Begin_Station(uint8_t station, uint8_t skip_navigation)
     mis_station = station;
     mis_zone = station_zone[station];
     /* 接纳扫码站后立即转170度，可与去扫码区的跑点同时进行。 */
-    if (station == 1U)
+    if (station == 1U && !skip_navigation && !mis_skip_vision)
     {
         Gimbal_Move_Abs(170.0f);
     }
@@ -620,7 +622,7 @@ void AgvMission_Stop(void)
     agv_stop_cnt++;
     /* ??: ?????/????????? ?? ??=?????????=0,
      * ?????=0, ????=0, ??????????. ?????(?????). */
-    gimbal_tar = gimbal_servo.Servo_angle;
+    gimbal_tar = arm_yaw_now; /* RM2006?????????????PWM??? */
     claw_tar = claw_servo.Servo_angle;
     tray_tar = tray_servo.Servo_angle;
 }
@@ -1056,10 +1058,12 @@ void AgvMission_Update(void)
     {
         Begin_Station(mis_pending_station, 0U);
     }
-    /* 当前单件动作优先运行，防止导航与机械动作争用底盘。 */
+    /* 当前单件动作优先运行，防止导航与机械动作争用底盘。
+     * EyeStation 自己拥有 act_kind 时，旧 AgvAction 状态机不得接管。 */
     if (act_kind != AGV_ACT_NONE)
     {
-        AgvAction_Update();
+        if (!EyeStation_Owns())
+            AgvAction_Update();
         mis_wait = Ring_Shift_Active() ? 17U :
                    (((dbg_hold_case != 0U) && (act_step == dbg_hold_case)) ? 13U : 6U);
         return;

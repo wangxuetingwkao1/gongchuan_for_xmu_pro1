@@ -903,8 +903,15 @@ class Main(QtWidgets.QMainWindow):
             return
         previous = self.cmb_port.currentText()
         self.cmb_port.clear()
-        for p in list_ports.comports():
+        ports = list(list_ports.comports())
+        for p in ports:
             self.cmb_port.addItem(p.device)
+        # 首次打开或原端口已拔出，优先选唯一的CH343，刷新时保留手动选择。
+        if (not hasattr(self, 'cmb_transport') or self.cmb_transport.currentIndex() == 0) and self.cmb_port.findText(previous) < 0:
+            ch343 = [p.device for p in ports if 'CH343' in (getattr(p, 'description', '') or '').upper()
+                     or (getattr(p, 'vid', None), getattr(p, 'pid', None)) == (0x1A86, 0x55D3)]
+            if len(ch343) == 1:
+                previous = ch343[0]
         i = self.cmb_port.findText(previous or PORT_DEFAULT)
         if i >= 0:
             self.cmb_port.setCurrentIndex(i)
@@ -930,7 +937,17 @@ class Main(QtWidgets.QMainWindow):
             self.cmb_port.setItemData(self.cmb_port.count()-1, '%s\n%s\n%s' % (name, address, signal), QtCore.Qt.ToolTipRole)
             self.ble_devices[address] = device
         selected = self.cmb_port.findData(previous)
-        if selected >= 0: self.cmb_port.setCurrentIndex(selected)
+        if selected >= 0:
+            self.cmb_port.setCurrentIndex(selected)
+        elif previous:
+            # 扫不到上次设备时也不自动切到另一个同名HC-05。
+            try:
+                address = device_address(previous)
+            except ValueError:
+                pass
+            else:
+                self.cmb_port.insertItem(0, address + '  上次设备未扫到', address)
+                self.cmb_port.setCurrentIndex(0)
         self.cmb_port.lineEdit().setCursorPosition(0)
         self.lbl.setText('找到%d个BLE设备，请选择HC-05后连接' % len(result) if result else '未找到BLE设备，请检查供电后重新扫描')
 
@@ -959,7 +976,14 @@ class Main(QtWidgets.QMainWindow):
             self.lbl_baud.setText('模块UART' if ble else '波特')
         if ble:
             self.cmb_port.setToolTip('扫描后按地址选择模块，或手填MAC。HC-05连接时建立或复用Windows配对。')
-            QtCore.QTimer.singleShot(0, self.refresh_ports)
+            # 优先复用已选地址，避免等待全量扫描或误选同名设备。
+            try:
+                last = device_address(str(QtCore.QSettings('AGV', 'DebugPanel').value('ble_address', '')))
+            except ValueError:
+                QtCore.QTimer.singleShot(0, self.refresh_ports)
+            else:
+                self.cmb_port.addItem(last + '  上次设备', last)
+                self.cmb_port.lineEdit().setCursorPosition(0)
         else:
             self.cmb_port.setToolTip('USB选CH343；普通SPP蓝牙选Windows配对生成的出站COM。')
             self.refresh_ports()
@@ -996,7 +1020,9 @@ class Main(QtWidgets.QMainWindow):
             self.handshake_wait_ack = False; self.q_loading = False
             self.observe_panel.close_files(); self.screen_uart4_panel.close_files()
             self.link.run_flag = False
-            if self.ble_mode(): self.ser.close()
+            if self.ble_mode():
+                self.ble_devices.clear()
+                self.ser.close()
             self.link.wait(500)
             try: self.ser.close()
             except Exception: pass
@@ -1102,6 +1128,11 @@ class Main(QtWidgets.QMainWindow):
         self.connection_error = '蓝牙已断开，点“连接”重连；任务继续，旧命令已清空' if self.bluetooth_mode() else '连接已断开，请重新连接；旧命令已清空'
         self.connection_controls(True); self.btn_conn.setText('连接')
         self.lbl.setText(self.connection_error); self.lbl.setStyleSheet('color:#c30')
+        if self.ble_mode():
+            # 重新连接必须重新获取Windows设备，不能重用断开前的扫描对象。
+            self.ble_devices.clear()
+            self.connection_error = 'BLE掉线，点连接重试；反复掉线请点修复重连。旧命令不重发。'
+            self.lbl.setText(self.connection_error)
         self.log(reason)
         self.heartbeat()
 
@@ -1163,6 +1194,8 @@ class Main(QtWidgets.QMainWindow):
                 self.log(self.link_diagnostics['text'])
             else:
                 self.log('尚未收到板端DL接收诊断；本次P发送字节为50 0A。')
+                if self.ble_mode():
+                    self.log('BLE已连，STM32没回ACK。核对USART1与模块UART同为115200、TX/RX交叉和共地。反复掉线先断开，再点修复重连。')
 
     def _send_q(self, try_n, generation=None):
         if generation is None: generation = self.handshake_generation
@@ -1752,6 +1785,9 @@ class Main(QtWidgets.QMainWindow):
                 '四轮速度':['agv_w%d_%s'%(i,k) for i in range(4) for k in ('t','a')],
                 '抓取逼近':['servo_dbg_dist','servo_dbg_vx','servo_dbg_vy','obj_cam.x','obj_cam.y','servo_dbg_state','act_kind','act_step']}
             fast=getattr(self,'fast_telemetry_names',common+groups[self.cmb_curve_group.currentText()])
+            if (hasattr(self,'action_ble_fast') and not getattr(self,'action_navigation_profile',False)
+                    and not getattr(self,'chassis_csv_active',False)):
+                fast = self.action_ble_fast
             self.sel=[byname[n] for n in fast if n in byname][:12]
             slow=list(dict.fromkeys(NAMES+['mis_skip_vision','mis_allowed','base_rel_state','base_rel_active','mis_stop','act_slot','act_wait','mis_batch']))
             self.slow_ids=[byname[n] for n in slow if n in byname and byname[n] not in self.sel][:44]

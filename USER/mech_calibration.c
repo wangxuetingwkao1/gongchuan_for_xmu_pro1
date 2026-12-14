@@ -1,4 +1,4 @@
-#include "mech_calibration.h"
+﻿#include "mech_calibration.h"
 #include "agv_actions.h"
 #include "agv_mission.h"
 #include "arm_motor.h"
@@ -50,11 +50,12 @@ static uint8_t Fresh(uint8_t a)
     return motor_rx_count[id] >= 3 && (uint32_t)(RTOS_Get_RealTime_Us() - motor_rx_us[id]) <= 100000U;
 }
 /* 独占底盘测试出口：只更新一次速度环，再发送ID1~4一组。 */
+static uint8_t mech_cal_wheel_mask;
 static void WheelsDrive(float rpm)
 {
     for (uint8_t i = 0; i < 4; i++) {
         if (Fresh(i + 6))
-            MotorNode_Update_Spd(mech_cal_axis == i + 6 ? (int16_t)rpm : 0, &base_move_node[i]);
+            MotorNode_Update_Spd((mech_cal_wheel_mask & (1U << i)) ? (int16_t)rpm : 0, &base_move_node[i]);
         else {
             base_move_node[i].Out_Spd = 0;
             MotorNode_Update_Current(0, &base_move_node[i]);
@@ -110,6 +111,7 @@ void MechCal_Stop(void)
         claw_tar       = claw_servo.Servo_angle;
         mech_cal_state = 4;
     }
+    mech_cal_wheel_mask = 0U;
     WheelsDrive(0);
 }
 uint8_t MechCal_Request(uint8_t axis, uint8_t relative, float value)
@@ -185,6 +187,7 @@ uint8_t MechCal_RequestSpeed(uint8_t axis, float rotor_rpm, uint32_t duration_ms
     if (axis <= 3 && (!isfinite(scale) || Position(axis) < low || Position(axis) > high || end < low || end > high))
         return mech_cal_result = 5;
     ArmMotor_Hold();
+    mech_cal_wheel_mask = axis >= 6 ? (uint8_t)(1U << (axis - 6)) : 0U;
     mech_cal_mode      = 1;
     mech_cal_axis      = axis;
     mech_cal_target    = Position(axis);
@@ -245,11 +248,13 @@ static void WheelsUpdate(uint32_t now)
         finish = 4;
     else if ((uint32_t)(now - last_rx) > 1000000U)
         finish = 5;
-    else if (!Fresh(mech_cal_axis))
-        finish = 6;
-    else if ((uint32_t)(now - began) >= mech_cal_speed_ms * 1000U)
+    else {
+        for (uint8_t i = 0; i < 4; i++)
+            if ((mech_cal_wheel_mask & (1U << i)) && !Fresh(i + 6)) { finish = 6; break; }
+    }
+    if (!finish && (uint32_t)(now - began) >= mech_cal_speed_ms * 1000U)
         finish = 2;
-    else if ((uint32_t)(now - began) > mech_cal_timeout_s * 1e6f)
+    else if (!finish && (uint32_t)(now - began) > mech_cal_timeout_s * 1e6f)
         finish = 7;
     if (finish) {
         MechCal_Stop();
@@ -257,6 +262,37 @@ static void WheelsUpdate(uint32_t now)
         return;
     }
     WheelsDrive(mech_cal_speed_rpm);
+}
+uint8_t MechCal_RequestSpeedMask(uint8_t mask, float rotor_rpm, uint32_t duration_ms)
+{
+    if (!mech_cal_enabled || mis_stop || route_estop || mech_cal_state >= 4)
+        return mech_cal_result = 1;
+    if (mech_cal_state == 1)
+        return mech_cal_result = 2;
+    if (!mask || mask > 0x0FU || !isfinite(rotor_rpm) || rotor_rpm == 0 ||
+        duration_ms < 20 || duration_ms > 2000)
+        return mech_cal_result = 3;
+    if (fabsf(rotor_rpm) > mech_cal_wheel_rpm_max || fabsf(rotor_rpm) > 10000)
+        return mech_cal_result = 5;
+    if (rotor_rpm != (int16_t)rotor_rpm)
+        return mech_cal_result = 3;
+    for (uint8_t i = 0; i < 4; i++)
+        if ((mask & (1U << i)) && !Fresh(i + 6))
+            return mech_cal_result = 4;
+    ArmMotor_Hold();
+    mech_cal_wheel_mask = mask;
+    mech_cal_mode       = 1;
+    mech_cal_axis       = 6U;
+    mech_cal_target     = 0;
+    mech_cal_speed_rpm  = rotor_rpm;
+    mech_cal_speed_ms   = duration_ms;
+    mech_cal_trial++;
+    mech_cal_settle_ms  = 0;
+    mech_cal_result     = 0;
+    began               = RTOS_Get_RealTime_Us();
+    mech_cal_state      = 1;
+    MechCal_Keepalive();
+    return 0;
 }
 uint8_t MechCal_Zero(uint8_t axis)
 {

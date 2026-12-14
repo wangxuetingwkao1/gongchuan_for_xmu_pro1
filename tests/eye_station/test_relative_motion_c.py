@@ -19,9 +19,9 @@ head=data['HEAD']+r'''
 #define ACTION_FIELD_XY_DIR -1.f
 #define ACTION_COORD_ROT_DIR 1.f
 #define pi 3.14159265358979323846f
-#define BASE_LENGTH 103.5f
-#define BASE_WIDTH 103.5f
-#define MM_S2R_MIN (60.f/(2.f*26.5f*pi*.70710678f))
+#define BASE_LENGTH 210.0f
+#define BASE_WIDTH 260.0f
+#define MM_S2R_MIN (60.f/(2.f*30.0f*pi*.70710678f))
 #define SLOWDOWN_RATE_2006 36.f
 #define MAX_2006_SPEED 20000.f
 #define BASEMOVE_SLEW_RATE 60.f

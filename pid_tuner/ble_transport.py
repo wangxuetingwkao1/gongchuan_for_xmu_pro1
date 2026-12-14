@@ -190,16 +190,8 @@ class BleSerial:
             except Exception as first_error:
                 if not pair or 'pair' not in str(first_error).lower():
                     raise
-                # 已配对/旧配对损坏时 Windows pair 会直接 FAILED；HC-05 可无配对写入，掉配对重试一次。
-                try:
-                    await self._client.disconnect()
-                except Exception:
-                    pass
-                self._client = client_type(device, pair=False, timeout=15,
-                                           disconnected_callback=self._disconnected,
-                                           winrt={'use_cached_services': False})
-                stage = '跳过配对并打开GATT数据服务'
-                await self._client.connect()
+                # 和旧工程一样，HC-05须完成配对才能报告连接成功。
+                raise IOError('HC-05配对失败，请确认模块在线并点击“修复重连”。' + str(first_error)) from first_error
             if self._closed.is_set() or not self._client.is_connected:
                 raise IOError('初始化期间设备断开')
             self.connected_at = time.monotonic()

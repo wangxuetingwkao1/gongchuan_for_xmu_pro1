@@ -132,10 +132,27 @@ void upctrl_task(void *p_arg)
         else if (!AgvMission_RelativeUpdate())
         {
             if (mech_cal_enabled) MechCal_Update();
-            else if (MECH_COLLECTION_ONLY) { /* 閲囬泦/璋冭瘯鐗堬細涓嶈嚜鍔ㄨ窇璺嚎涓庣珯鍐呯姸鎬佹満锛涗笂鐢典繚鎸佸拰 J/A 鐐瑰姩鐢?Mech_Update 璐熻矗銆?*/ }
-            else if (!RouteExec_Update()) EyeStation_Update();
+            else if (MECH_COLLECTION_ONLY) { /* 采集/调试版：不自动跑路线与站内状态机；上电保持和 J/A 点动由 Mech_Update 负责。 */ }
+            else
+            {
+                /* 停止、复位优先。新路线先处理粗移，未占用底盘时才执行站内动作。
+                 * 新版也会写mis_phase、act_kind，不能单靠这两个量分配旧任务。 */
+                if (mis_reset || (mis_stop && mis_phase != 4U))
+                    AgvMission_Update();
+                else if (EyeStation_Owns() || RouteExec_HasWork())
+                {
+                    if (!RouteExec_Update()) EyeStation_Update();
+                }
+                else
+                {
+                    AgvMission_Update(); /* 保留面板逐点试跑及旧任务入口。 */
+                    if (mis_phase == 0U && act_kind == AGV_ACT_NONE)
+                        if (!RouteExec_Update()) EyeStation_Update();
+                }
+            }
         }
         if (!mech_cal_enabled) BaseMove_KeepIdle(); /* Keep zero-speed feedback active without overwriting owner/calibration commands. */
+        DbgLink_SampleWheels(); /* sample after current base target is applied; avoid one-cycle stale CSV. */
         EyeLink_Status();
         AgvObserve_Update(); /* 鍙璁板綍褰撳墠姝ラ銆佺瓑寰呭師鍥犲拰鏈鑰楁椂銆?*/
         /* heartbeat removed: state changes are sent via 0x29 */

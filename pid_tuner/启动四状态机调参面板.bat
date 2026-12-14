@@ -7,5 +7,5 @@ if not exist "%AGV_PANEL_PY%" (
     exit /b 1
 )
 cd /d "%~dp0"
-"%AGV_PANEL_PY%" "%~dp0action_tuner.py"
+"%AGV_PANEL_PY%" "%~dp0action_tuner.py" --usb
 if errorlevel 1 pause

@@ -67,6 +67,9 @@ void M_BaseMove_Init(void)
 		//RM2006用C610电调,速度环PID
 		MotorNode_Init_C610(MOTOR_BUS_GROUP, wheel_id[i], &base_move_node[i]);
 		base_speed_pid[i]=PID_Get_RM2006_Speed_Pid();
+		base_speed_pid[i].P = 6.0f;
+		base_speed_pid[i].I = 0.15f;
+		base_speed_pid[i].D = 0.20f;
 		MotorNode_Add_SpeedPid(&base_move_node[i], &base_speed_pid[i]);
 		MotorNode_Add(MOTOR_BUS_GROUP, &base_move_node[i]);
 	}
