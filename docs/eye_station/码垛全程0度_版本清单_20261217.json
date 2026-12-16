@@ -1,0 +1,16 @@
+﻿{
+  "generated_local": "2026-12-17T03:41:39",
+  "source_csv": "pid_tuner/logs/mission/20261217-031659-794475.csv",
+  "flashed": false,
+  "files": {
+    "USER/eye_station.c": "1e50371e47971e6dc3dba806cb1781ae93690a0535f40f748d52f8c6e1a383d6",
+    "USER/eye_station.h": "952d02f5ebe373a956c378c26cfbf40c6c0dc0bf148067217e35c4d74fb78f3e",
+    "USER/eye_params.c": "5bf759804daf50b7fd2c473252e382f5cff358f56700b1110ef4bdc191bef394",
+    "USER/eye_debug_table.inc": "570ae7a0ed0005ccbefe1f5ecb66da2843c25b44b37e6dd46488d0cf5148b48a",
+    "pid_tuner/action_tuning_data.py": "5f0b5b13d57a7b5954ebb3e910565c939ccb8a7f606f3d41e3d1e739977e813c",
+    "pid_tuner/action_tuner.py": "5fd8fd0b44c9025d359cd71ef5fc6e2dc91dc0b34bac172b23a5b885ac5cce6b",
+    "pid_tuner/stack_approach_csv.py": "f560fa13958242bfac8dc3e3f6c2d884310849beb6ef4cad6e7db428ee895e2a",
+    "tests/eye_station/test_stack_align_c.py": "e71d207b415ef8606313a5419f844e32b3486f14eb3a175dc513f1e0f39c1658",
+    "OBJ/F407Practice.hex": "6e75c03850049d51717b7b58416ff37176451c0137caaa315092c8a74b8d0ce1"
+  }
+}

@@ -10,6 +10,9 @@ typedef struct
     uint8_t wire_job, station;
 } EyeObservation;
 extern EyeObservation eye_object, eye_circle, eye_wire, eye_circle_wire; /* 圆心原始记录不参与控制。 */
+/* P0三环参考缓存，各环独立去重，不覆盖当前控制环。 */
+extern EyeObservation eye_ring_view[3];
+void EyeLink_ResetRings(void);
 extern volatile uint32_t eye_wire_count, eye_wire_age_ms;
 extern volatile uint32_t eye_rx_count, eye_rx_bad, eye_rx_old, eye_tx26_count;
 extern volatile uint8_t eye_target, eye_target_label;

@@ -34,6 +34,7 @@ static void GrabVisionBlock(const EyeObservation *f, uint8_t circle)
     else GrabBlock(circle ? 7U : 26U, 0, 0);
 }
 static uint32_t entered, last_count, last_good, close_started, back_open_started;
+static uint8_t grab_window_miss; /* 高位确认允许中间一张有效图出窗，当前出窗不下降。 */
 static uint8_t transit_started;
 static uint8_t latched_station, latched_batch;
 static ArmPose back_pick, drop_pose;
@@ -52,6 +53,8 @@ static uint8_t align_yaw_ready;
 static float align_target_x, align_target_y;
 static uint32_t align_frame_us, align_tick_us;
 static uint8_t align_prev_valid;
+static uint8_t stack_move_active;
+static float StackMoveYaw(float back, float right);
 volatile float eye_back_goal_yaw, eye_back_goal_ext;
 volatile float eye_back_cmd_yaw, eye_back_cmd_ext;
 static uint8_t opening, contact_ready;
@@ -71,6 +74,10 @@ static uint8_t storage_color[3];
 static uint8_t run_colors[2][3], run_rings[2][3]; /* 本站启动时锁定，运行中改面板不换料。 */
 static Loc_Pose place_reference;
 static uint8_t place_reference_valid, place_reference_batch;
+volatile uint8_t eye_place_ref_mask, eye_place_align_ring;
+volatile float eye_place_ref_x[3], eye_place_ref_y[3];
+volatile float eye_place_align_x, eye_place_align_y;
+static ArmPose place_view; /* 本站统一观察姿态，三环固定放料姿态不变。 */
 
 static volatile EyeSetting *Setting(void)
 {
@@ -108,6 +115,7 @@ static void Enter(uint8_t step)
     if (eye_station == 1 && step != 2 && step != 3)
     {
         grab_missed = grab_tracking = grab_retreat = 0;
+        grab_window_miss = 0;
         grab_drop_min = 0;
         retreat_speed = 0;
     }
@@ -115,7 +123,7 @@ static void Enter(uint8_t step)
         back_prev_du = back_prev_dv = 0;
     if (step == 0)
         grab_yaw_us = 0;
-    if (step == 0) {
+    if (step == 0 || (step == 1 && (eye_station == 2 || eye_station == 4))) {
         align_yaw_ready = 0;
         align_prev_valid = 0;
         align_cmd_x = align_cmd_y = 0;
@@ -187,6 +195,7 @@ static uint8_t ViewReady(ArmPose target, float safe)
  * 这是车体系转换，与全场定位yaw为0度还是180度无关。 */
 static void AlignStop(float omega)
 {
+    if (eye_station == 5) stack_move_active = 0;
     if (omega == 0) align_yaw_ready = 0;
     align_prev_valid = 0;
     align_cmd_x = align_cmd_y = 0;
@@ -206,32 +215,33 @@ static void AlignCameraMove(Vec3 e, uint8_t stack, float omega)
     {
         float interval = (eye_object.received_us - align_frame_us) * 1e-6f;
         float d = align_prev_valid && interval > 0 && interval <= eye_frame_ms * .001f ? kd / interval : 0;
-        if (stack)
+        if (stack && eye_stack_align_filter_ms <= 0)
         {
+            /* 码垛XY恢复原PD；本轮调参对象是抓取横移。 */
             align_target_x = -(kp * e.x + d * (e.x - align_prev_x));
             align_target_y = -(kp * e.y + d * (e.y - align_prev_y));
         }
         else
         {
-            /* 只平滑D项，不拖慢当前XY误差；D只刹车，不把车推离目标。 */
+            /* 仅滤D项；D不能把车推离目标，避免单帧跳点触发反向冲动。 */
             if (d == 0)
                 align_rate_x = align_rate_y = 0;
             else
             {
-                float alpha = interval / (interval + fmaxf(0, eye_align_d_filter_ms) * .001f);
+                float filter = stack ? eye_stack_align_filter_ms : eye_align_d_filter_ms;
+                float alpha = interval / (interval + fmaxf(0, filter) * .001f);
                 align_rate_x += ((e.x - align_prev_x) / interval - align_rate_x) * alpha;
                 align_rate_y += ((e.y - align_prev_y) / interval - align_rate_y) * alpha;
             }
             align_target_x = -(kp * e.x + kd * align_rate_x);
             align_target_y = -(kp * e.y + kd * align_rate_y);
-            if (align_target_x * e.x > 0 || fabsf(e.x) <= eye_align_dead * .5f)
-                align_target_x = 0;
-            if (align_target_y * e.y > 0 || fabsf(e.y) <= eye_align_dead * .5f)
-                align_target_y = 0;
+            float dead = stack ? eye_stack_align_dead : eye_align_dead;
+            if (align_target_x * e.x > 0 || fabsf(e.x) <= dead * .5f) align_target_x = 0;
+            if (align_target_y * e.y > 0 || fabsf(e.y) <= dead * .5f) align_target_y = 0;
         }
         float v = hypotf(align_target_x, align_target_y);
         /* 窗外2~3mm只输出约1mm/s容易停滞；微移仍受限速/加速度约束。 */
-        float minimum = stack ? 0 : fminf(speed, fmaxf(0, eye_align_min_speed));
+        float minimum = fminf(speed, fmaxf(0, stack ? eye_stack_align_min_speed : eye_align_min_speed));
         if (v > 0 && v < minimum)
         {
             align_target_x *= minimum / v;
@@ -254,6 +264,11 @@ static void AlignCameraMove(Vec3 e, uint8_t stack, float omega)
     float ratio = change > 0 ? fminf(1, fabsf(accel) * dt / change) : 0;
     align_cmd_x += dx * ratio;
     align_cmd_y += dy * ratio;
+    if (stack)
+    {
+        stack_move_active = hypotf(align_cmd_x, align_cmd_y) > .1f;
+        omega = StackMoveYaw(align_cmd_x, align_cmd_y);
+    }
     BaseMove_BackRight(align_cmd_x, align_cmd_y, omega);
 }
 /* Empty-claw alignment uses new 0x35 x/right,y/down mm and relative yaw.
@@ -285,6 +300,43 @@ static float AlignPlaceYaw(float yaw)
     if (align_yaw_ready) omega -= eye_align_yaw_kd * align_yaw_rate;
     return Limit(omega * DEG2RAD, fabsf(eye_align_yaw_max));
 }
+/* 码垛只锁全场0度；视觉yaw不用。仅产生角速度，不追回XY、不挡取料。 */
+static uint32_t stack_yaw_stamp;
+static float stack_last_yaw, stack_yaw_rate;
+static uint8_t stack_yaw_ready;
+static float StackYaw(void)
+{
+    Loc_Pose pos = Loc_Get();
+    if (!pos.valid) return 0;
+    if (!stack_yaw_ready)
+    {
+        stack_yaw_rate = 0;
+        stack_yaw_ready = 1;
+    }
+    else if (pos.t_us != stack_yaw_stamp)
+    {
+        float dt = (uint32_t)(pos.t_us - stack_yaw_stamp) * 1e-6f;
+        if (dt > 0 && dt <= .5f)
+            stack_yaw_rate += (remainderf(pos.yaw - stack_last_yaw, 360) - stack_yaw_rate * dt) / (.08f + dt);
+        else stack_yaw_rate = 0;
+    }
+    stack_last_yaw = pos.yaw;
+    stack_yaw_stamp = pos.t_us;
+    float error = remainderf(-pos.yaw, 360);
+    if (fabsf(error) <= fabsf(eye_stack_yaw_dead)) return 0;
+    return Limit((eye_stack_yaw_p * error - eye_stack_yaw_d * stack_yaw_rate) * DEG2RAD,
+                 fabsf(eye_stack_yaw_max));
+}
+
+/* 稳定回退：S0平移中恢复原全程0度控制器，不再按横移轮速余量压缩纠航。 */
+static float StackMoveYaw(float back, float right)
+{
+    (void)back;
+    (void)right;
+    eye_stack_yaw_cap = fabsf(eye_stack_yaw_max);
+    return StackYaw();
+}
+
 static uint8_t AlignBase(uint8_t ring)
 {
     (void)ring;
@@ -318,11 +370,21 @@ static uint8_t AlignBase(uint8_t ring)
         eye_stable = 0;
         eye_wait = 4;
         if (is_stack) GrabBlock(53, eye_object.flags, 1);
-        AlignStop(0);
+        AlignStop(is_stack ? StackYaw() : 0);
         return 0;
     }
     float align_x = is_stack ? eye_stack_align_x : eye_align_x;
     float align_y = is_stack ? eye_stack_align_y : eye_align_y;
+    if ((eye_station == 2 || eye_station == 4) && eye_step == 1)
+    {
+        align_x = eye_place_ref_x[eye_ring - 1];
+        align_y = eye_place_ref_y[eye_ring - 1];
+    }
+    if (eye_station == 2 || eye_station == 4)
+    {
+        eye_place_align_x = align_x;
+        eye_place_align_y = align_y;
+    }
     float align_dx = is_stack ? eye_stack_align_x_dir : eye_align_x_dir;
     float align_dy = is_stack ? eye_stack_align_y_dir : eye_align_y_dir;
     float align_dead = is_stack ? eye_stack_align_dead : eye_align_dead;
@@ -331,7 +393,8 @@ static uint8_t AlignBase(uint8_t ring)
     eye_dv = -raw.x;
     eye_du = -raw.y;
     Vec3 e = Cam_Vec_To_Base(raw);
-    uint8_t window = hypotf(e.x, e.y) <= align_dead && fabsf(yaw) <= eye_align_yaw_dead;
+    uint8_t window = hypotf(e.x, e.y) <= align_dead && (is_stack || fabsf(yaw) <= eye_align_yaw_dead);
+    uint8_t min_frames = is_stack ? eye_stack_min_frames : eye_min_frames;
     if (count != align_count)
     {
         align_count = count;
@@ -339,19 +402,24 @@ static uint8_t AlignBase(uint8_t ring)
     }
     if (!window)
         eye_stable = 0;
-    if (eye_stable >= eye_min_frames)
+    if (eye_stable >= min_frames)
     {
-        AlignStop(0);
+        AlignStop(is_stack ? StackYaw() : 0);
         return 1;
     }
     float distance = hypotf(e.x, e.y);
     float omega = is_stack ? 0 : AlignPlaceYaw(yaw);
     if (is_stack)
     {
-        omega = fabsf(yaw) <= eye_align_yaw_dead ? 0 : Limit(yaw * DEG2RAD * 2.0f, 0.7f);
+        omega = StackYaw();
         if (distance > align_dead) GrabBlock(50, distance, align_dead);
-        else if (fabsf(yaw) > eye_align_yaw_dead) GrabBlock(51, fabsf(yaw), eye_align_yaw_dead);
-        else GrabBlock(52, eye_stable, eye_min_frames);
+        else GrabBlock(52, eye_stable, min_frames); /* yaw只保持0度，不作为推进门槛。 */
+    }
+    if (!is_stack)
+    {
+        if (distance > align_dead) GrabBlock(91, distance, align_dead);
+        else if (fabsf(yaw) > eye_align_yaw_dead) GrabBlock(92, fabsf(yaw), eye_align_yaw_dead);
+        else GrabBlock(93, eye_stable, eye_min_frames);
     }
     if (distance <= align_dead)
         AlignStop(omega);
@@ -492,8 +560,17 @@ static void BaseGoal(void)
         grab_yaw_rate += (remainderf(pos.yaw - grab_last_yaw, 360) - grab_yaw_rate * dt) / (.04f + dt);
     grab_yaw_us = now;
     grab_last_yaw = pos.yaw;
-    float wz = (eye_grab_yaw_p * yaw_err - eye_grab_yaw_d * grab_yaw_rate) * DEG2RAD;
-    float cap = fminf(eye_grab_yaw_max, eye_grab_yaw_share * fabsf(body_x) / 235.0f);
+    /* 与横移专项模式3一致：按设定横移限速选低速/高速纠航增益，刹车时不切回低速组。 */
+    float set_speed = fabsf(eye_grab_speed_v);
+    float blend = fmaxf(0.0f, fminf(1.0f, (set_speed - 100.0f) / 100.0f));
+    float yaw_p = eye_grab_yaw_p + blend * (eye_grab_yaw_p_high - eye_grab_yaw_p);
+    float yaw_d = eye_grab_yaw_d + blend * (eye_grab_yaw_d_high - eye_grab_yaw_d);
+    float wz = (yaw_p * yaw_err - yaw_d * grab_yaw_rate) * DEG2RAD;
+    float cap = eye_grab_yaw_share * fabsf(body_x) / 235.0f;
+    /* 低速时不能把纠航额度一起压到几乎0；双轴停车后不额外扭车。 */
+    if (fabsf(body_x) + fabsf(body_y) > .1f)
+        cap = fmaxf(cap, fmaxf(0, eye_grab_yaw_floor));
+    cap = fminf(fabsf(eye_grab_yaw_max), cap);
     wz = eye_grab_yaw_enable ? Limit(wz, cap) : 0;
     BaseMove_BackRight(-body_y, body_x, wz);
 }
@@ -729,6 +806,7 @@ static float GrabSideGoal(float error, float rate)
     float raw = GrabPD(error, rate, eye_grab_kp_v, eye_grab_kd_v, eye_grab_speed_v);
     /* 当前目标在窗口右侧时，不执行过大的D产生的反向目标；继续制动即可。 */
     if (raw * error < 0) raw = 0;
+    if (eye_step == 3) return Limit(raw, eye_grab_speed_v); /* 低位窗外用完整PD，不平方衰减。 */
     float boost = eye_grab_side_boost;
     if (!(boost > 1.0f && boost <= 3.0f))
         return raw;
@@ -738,13 +816,17 @@ static float GrabSideGoal(float error, float rate)
     float extra = (boost - 1.0f) * eye_grab_kp_v * Limit(error, window + 3.0f);
     return Limit((raw + extra) * weight * weight, eye_grab_speed_v);
 }
-/* 高位两张有效图各自进窗；短暂单帧漏检不清进度，不限制帧间变化。 */
+/* 高位三张有效图中两张入窗；当前图必须入窗才放行，单帧漏检仍沿用原容忍。 */
 static void GrabStable(void)
 {
     if (grab_retreat || (eye_grab_min_ext > 0 && arm_ext_now < eye_grab_min_ext) ||
         fabsf(arm_lift_now - eye_grab.observe_lift) > eye_grab_lift_dead)
     {
         eye_stable = 0;
+        grab_window_miss = 0;
+        if (grab_retreat || (eye_grab_min_ext > 0 && arm_ext_now < eye_grab_min_ext))
+            GrabBlock(45, arm_ext_now, eye_grab_min_ext);
+        else GrabBlock(60, arm_lift_now, eye_grab.observe_lift);
         return;
     }
     if (!InWindow(&eye_grab))
@@ -752,10 +834,17 @@ static void GrabStable(void)
         GrabBlock(fabsf(eye_dv) > eye_grab.window_v ? 61 : 62,
                   fabsf(eye_dv) > eye_grab.window_v ? eye_dv : eye_du,
                   fabsf(eye_dv) > eye_grab.window_v ? eye_grab.window_v : eye_grab.window_u);
-        eye_stable = 0;
+        if (eye_stable == 1 && !grab_window_miss)
+            grab_window_miss = 1;
+        else
+        {
+            eye_stable = 0;
+            grab_window_miss = 0;
+        }
         return;
     }
-    /* 仅计两张有效新图入窗，不再要求两帧坐标几乎不变。 */
+    /* 首次入窗后最多容忍中间一张出窗；第二张入窗到来即可下降。 */
+    if (eye_stable == 0) grab_window_miss = 0;
     if (eye_stable < 2)
         eye_stable++;
     GrabBlock(38, eye_stable, 2);
@@ -874,7 +963,8 @@ static void GrabExtension(void)
 static uint8_t GrabSingleMiss(void)
 {
     if (!grab_tracking || eye_object.job != eye_job || (eye_object.flags & 1U) ||
-        (uint32_t)(RTOS_Get_RealTime_Us() - track_stamp) > eye_frame_ms * 1000)
+        (uint32_t)(RTOS_Get_RealTime_Us() - track_stamp) >
+            (eye_step == 3 ? eye_frame_ms : fmaxf(eye_frame_ms, eye_grab_confirm_ms)) * 1000)
         return 0;
     if (grab_missed)
         return eye_object.count == last_count;
@@ -906,7 +996,7 @@ static void GrabWaitImage(void)
     GrabBlock(44, eye_stable, 2);
 }
 
-/* G1高位跟随，图像更新速度目标，控制周期连续限加速度。 */
+/* G1高位/G3低位跟随；新图更新PD，控制周期连续限加速度。 */
 static uint8_t GrabTrack(void)
 {
     /* MetricErrors遇到无效帧会清计数，单帧漏检先交给GrabWaitImage。 */
@@ -919,6 +1009,7 @@ static uint8_t GrabTrack(void)
         float span = eye_grab.contact_lift - eye_grab.observe_lift;
         float blend = fabsf(span) > .001f ? (arm_lift_now - eye_grab.observe_lift) / span : 1;
         blend = fmaxf(0, fminf(1, blend));
+        if (fabsf(arm_lift_now - eye_grab.contact_lift) <= eye_grab_lift_dead) blend = 1;
         eye_du = eye_grab.target_u + blend * (eye_grab_low_y - eye_grab.target_u) - eye_object.v;
         eye_dv = eye_grab.target_v + blend * (eye_grab_low_x - eye_grab.target_v) - eye_object.u;
     }
@@ -930,6 +1021,8 @@ static uint8_t GrabTrack(void)
     if (fresh)
     {
         uint32_t gap = eye_object.received_us - track_stamp;
+        uint8_t keep_confirm = eye_step != 3 && grab_tracking && grab_missed == 1 && gap &&
+                               gap <= fmaxf(eye_frame_ms, eye_grab_confirm_ms) * 1000;
         if (!grab_tracking || !gap || gap > eye_frame_ms * 1000)
         {
             grab_have_rate = 0;
@@ -937,7 +1030,11 @@ static uint8_t GrabTrack(void)
             grab_cmd_u = grab_cmd_v = 0;
             grab_ext_goal = arm_ext_now;
             grab_tick = now - 5000U;
-            eye_stable = 0;
+            if (!keep_confirm)
+            {
+                eye_stable = 0;
+                grab_window_miss = 0;
+            }
         }
         else
         {
@@ -955,6 +1052,16 @@ static uint8_t GrabTrack(void)
         grab_goal_v = GrabSideGoal(eye_dv, grab_rate_v);
         GrabBlock(31, eye_dv, eye_du);
         if (eye_step != 3) GrabStable();
+    }
+    /* 双轴入各自窗口就立即停修，不再由Y轴继续追中心或让旧速度缓慢拖行。 */
+    float window_x = eye_step == 3 ? eye_grab_close_x : eye_grab.window_v;
+    float window_y = eye_step == 3 ? eye_grab_close_y : eye_grab.window_u;
+    if (fabsf(eye_dv) <= window_x)
+        grab_goal_v = grab_cmd_v = 0;
+    if (fabsf(eye_du) <= window_y)
+    {
+        grab_goal_u = grab_cmd_u = grab_feed = 0;
+        grab_ext_goal = arm_ext_now;
     }
     grab_dt = fminf(0.020f, (uint32_t)(now - grab_tick) * 1e-6f);
     grab_tick = now;
@@ -1003,7 +1110,7 @@ void EyeStation_Grab(void)
         if (ArmPose_At(view))
             Enter(1);
         break;
-    case 1: /* 高位连续两张入窗才下降，不要求物块静止。 */
+    case 1: /* 高位三张有效图内两次入窗且当前入窗即下降，不要求静止/yaw。 */
     case 2: /* G2旧步号兼容，与G1相同。 */
         eye_wait = 112;
         if (!GrabTrack())
@@ -1017,7 +1124,8 @@ void EyeStation_Grab(void)
             eye_stable = 0;
             return;
         }
-        if (eye_stable >= 2 && !grab_retreat && (eye_grab_min_ext <= 0 || arm_ext_now >= eye_grab_min_ext))
+        if (eye_stable >= 2 && InWindow(p) && !grab_retreat &&
+            (eye_grab_min_ext <= 0 || arm_ext_now >= eye_grab_min_ext))
         {
             grab_drop_min = eye_grab_min_ext;
             drop_lift = arm_lift_now;
@@ -1038,17 +1146,12 @@ void EyeStation_Grab(void)
             ext_motor.Out_Angle = MotorNode_Get_Angle(&ext_motor);
             grab_ext_goal = arm_ext_now;
             grab_cmd_u = grab_cmd_v = grab_feed = 0;
-            /* 短漏检只停XY，不用旧图闭爪。连续失图超期才保持高度。 */
-            if (eye_object.job != eye_job || !track_stamp ||
-                (uint32_t)(now - track_stamp) > eye_frame_ms * 1000)
-            {
-                drop_lift = arm_lift_now;
-                Lift(drop_lift);
-                GrabVisionBlock(&eye_object, 0);
-                return;
-            }
+            drop_lift = arm_lift_now;
+            Lift(drop_lift);
+            GrabVisionBlock(&eye_object, 0);
+            return; /* 停XY和下降，不抬回观察位；下一张有效图直接续跟。 */
         }
-        if (grab_drop_min > 0 && arm_ext_now < grab_drop_min)
+        if (grab_drop_min > 0 && arm_ext_now < grab_drop_min - fmaxf(0, eye_ext_margin))
         {
             drop_lift = arm_lift_now;
             Lift(drop_lift);
@@ -1411,26 +1514,35 @@ static void CarryTarget(void)
         EyeLink_Task(2, eye_ring, 1);
 }
 
-static void CarryCenter(volatile EyeSetting *p)
+/* P0对2号环后停车，只用停车后的有效新图收三环参考。 */
+static uint8_t PlaceReferences(void)
 {
-    uint8_t stack = eye_station == 5;
-    ArmPose view = Pose(arm_work_yaw, p->observe_ext, p->observe_lift);
-    if (!ViewReady(view, p->safe_lift) || !PrepOpen() ||
-        !(stack ? BackPoseAt(view) : ArmPose_At(view)))
+    uint8_t mask = 0;
+    for (uint8_t i = 0; i < 3; i++)
+        if (EyeLink_Visible(&eye_ring_view[i])) mask |= (uint8_t)(1U << i);
+    eye_place_ref_mask = mask;
+    eye_wait = 120;
+    GrabBlock(90, mask, 7);
+    if (mask != 7) return 0;
+    EyeObservation *center = &eye_ring_view[1];
+    if (hypotf((center->u - eye_align_x) * eye_align_x_dir,
+               (center->v - eye_align_y) * eye_align_y_dir) > eye_align_dead ||
+        fabsf(center->yaw) > eye_align_yaw_dead)
     {
-        BaseMove_P2P(0, 0, 0);
-        return;
+        eye_substep = 0; /* 环2又偏出窗，重新对准，不能冻结偏位参考。 */
+        eye_place_ref_mask = 0;
+        EyeLink_ResetRings();
+        return 0;
     }
-    if (stack && !EyeLink_Visible(&eye_object))
+    for (uint8_t i = 0; i < 3; i++)
     {
-        eye_stable = 0;
-        eye_wait = 4;
-        AlignStop(0);
-        return;
+        eye_place_ref_x[i] = eye_ring_view[i].u;
+        eye_place_ref_y[i] = eye_ring_view[i].v;
     }
-    if (!AlignBase(!stack))
-        return;
-
+    return 1;
+}
+static void SaveCarryBase(void)
+{
     Loc_Pose pos = Loc_Get();
     home_x = parked_x = pos.x;
     home_y = parked_y = pos.y;
@@ -1441,8 +1553,73 @@ static void CarryCenter(volatile EyeSetting *p)
         place_reference_batch = eye_batch;
         place_reference_valid = 1;
     }
+}
+/* 每件P1回同一观察姿态；底盘把本件圆环移回它自己的参考XY。 */
+static void PlaceAlignItem(volatile EyeSetting *p)
+{
+    eye_wait = 121;
+    eye_place_align_ring = eye_ring;
+    if (eye_ring < 1 || eye_ring > 3 || eye_place_ref_mask != 7)
+    {
+        AlignStop(0);
+        eye_wait = 120;
+        GrabBlock(90, eye_place_ref_mask, 7);
+        return;
+    }
+    eye_place_align_x = eye_place_ref_x[eye_ring - 1];
+    eye_place_align_y = eye_place_ref_y[eye_ring - 1];
+    if (!ViewReady(place_view, p->safe_lift) || !PrepOpen() || !ArmPose_At(place_view))
+    {
+        AlignStop(0);
+        eye_wait = 122;
+        GrabBlock(95, arm_ext_now, place_view.ext);
+        return;
+    }
+    if (!AlignBase(1))
+    {
+        if (eye_wait == 4) GrabBlock(94, eye_object.label, eye_ring);
+        return;
+    }
+    SaveCarryBase(); /* 每件视觉校正后更新守点；取料后仍用原固定三环姿态。 */
+    Enter(2);
+}
+static void CarryCenter(volatile EyeSetting *p)
+{
+    uint8_t stack = eye_station == 5;
+    ArmPose view = stack ? Pose(arm_work_yaw, p->observe_ext, p->observe_lift) : place_view;
+    if (!ViewReady(view, p->safe_lift) || !PrepOpen() ||
+        !(stack ? BackPoseAt(view) : ArmPose_At(view)))
+    {
+        BaseMove_P2P(0, 0, stack ? StackYaw() : 0);
+        return;
+    }
+    if (stack && !EyeLink_Visible(&eye_object))
+    {
+        eye_stable = 0;
+        eye_wait = 4;
+        AlignStop(StackYaw());
+        return;
+    }
+    if (!stack && eye_substep == 1)
+    {
+        AlignStop(0);
+        if (!PlaceReferences()) return;
+    }
+    else
+    {
+        if (!AlignBase(!stack)) return;
+        if (!stack)
+        {
+            EyeLink_ResetRings();
+            eye_place_ref_mask = 0;
+            eye_substep = 1;
+            eye_wait = 120;
+            return;
+        }
+    }
+    SaveCarryBase();
     CarryTarget();
-    Enter(stack ? 1 : 2); /* 0x29通知视觉切首件，不发送0x43。 */
+    Enter(1); /* 放置P1按任务环再校正；码垛仍直接进原S1取料。 */
 }
 
 /* 放置落点只看真实机构位置，不要求电机速度恰好降到阈值。 */
@@ -1501,7 +1678,7 @@ static void CarryDrop(volatile EyeSetting *p)
     /* 码垛按旧版：底盘已对准，取盘/放料期间只停车，不回全场记录车位。 */
     uint8_t base_ready = 1;
     if (eye_station == 5)
-        BaseMove_P2P(0, 0, 0);
+        BaseMove_P2P(0, 0, StackYaw());
     else
         base_ready = BaseAt(home_x, home_y);
     if (eye_substep == 0)
@@ -1556,7 +1733,7 @@ static void CarryDrop(volatile EyeSetting *p)
     arm_release_started = 0;
     ItemComplete(1);
     if (eye_active)
-        Enter(eye_station == 5 ? 0 : 2);
+        Enter(eye_station == 5 ? 0 : 1);
 }
 
 static void CarryStation(uint8_t pickup, uint8_t align)
@@ -1569,8 +1746,14 @@ static void CarryStation(uint8_t pickup, uint8_t align)
         CarryCenter(p);
         return;
     }
+    if (eye_step == 1)
+    {
+        PlaceAlignItem(p);
+        return;
+    }
     if (eye_step == pickup)
     {
+        (void)BaseAt(home_x, home_y); /* 放置取盘全程守点；与机构并行，不新增闭爪门槛。 */
         if (!arm_preset_busy)
             ArmPreset_Start(eye_tray_pick_pose, 1, p->safe_lift, 1);
         if (ArmPreset_Update())
@@ -1585,7 +1768,7 @@ static void CarryStation(uint8_t pickup, uint8_t align)
         CarryDrop(p);
 }
 
-/* P0对2号环 → P2前夹爪取料 → 固定环姿态下降放料。 */
+/* P0记三环XY → 每件P1校正底盘 → P2取料 → P3/P4原固定姿态放料。 */
 void EyeStation_Place(void)
 {
     CarryStation(2, 3);
@@ -1594,8 +1777,15 @@ void EyeStation_Place(void)
 void EyeStation_Stack(void)
 {
     volatile EyeSetting *p = &eye_stack;
-    if (!HomeStep(p)) return;
-    if (eye_step != 0) BaseMove_P2P(0, 0, 0);
+    eye_wait = 0; /* 每周期刷新，避免恢复有效图后仍显示旧的等待4。 */
+    stack_move_active = 0;
+    eye_stack_yaw_cap = 0;
+    if (!HomeStep(p))
+    {
+        BaseMove_P2P(0, 0, StackYaw());
+        return;
+    }
+    if (eye_step == 1 || eye_step == 2) BaseMove_P2P(0, 0, StackYaw());
     switch (eye_step)
     {
     case 0: /* 每件由底盘对准当前底块，不记录/回放观察时的机构姿态。 */
@@ -1816,6 +2006,7 @@ static uint8_t Begin(void)
     eye_home_done = 0;
     latched_station = eye_station;
     latched_batch = eye_batch;
+    if (eye_station == 5) stack_yaw_ready = 0;
     arm_release_started = 0;
     eye_paused = 0;
     eye_active = 1;
@@ -1823,9 +2014,14 @@ static uint8_t Begin(void)
     act_kind = eye_station == 1 ? 1 : eye_station == 3 ? 4 : eye_station == 5 ? 3 : 2;
     NewItem();
     if (eye_station == 2 || eye_station == 4)
+    {
+        place_view = Pose(arm_work_yaw, Setting()->observe_ext, Setting()->observe_lift);
+        eye_place_ref_mask = eye_place_align_ring = 0;
+        for (uint8_t i = 0; i < 3; i++) eye_place_ref_x[i] = eye_place_ref_y[i] = 0;
+        EyeLink_ResetRings();
         EyeLink_Task(2, 2, 1);
-    else if (eye_station == 5)
-        EyeLink_Task(4, TraySlotForColor(storage_color[1]), 1);
+    }
+    /* 码垛 NewItem 已按当前件设好车盘槽目标，不能再改成 2 号环颜色对应的槽。 */
     Action_PlaceAlign_Reset();
     Enter(0);
     return 1;
@@ -1921,7 +2117,7 @@ uint8_t EyeStation_CanCoarse(void)
     if (eye_station == 1)
         return eye_step == 1 || eye_step == 2;
     if (eye_station == 2 || eye_station == 4)
-        return eye_step == 0 || eye_step == 2;
+        return eye_step == 0 || eye_step == 1;
     if (eye_station == 3)
         return eye_step <= 1; /* 锁定两轴下探后不再被粗移打断。 */
     return eye_station == 5 && eye_step <= 1;
@@ -1956,12 +2152,24 @@ void EyeStation_CoarseDone(void)
                                     : 2,
                  eye_station == 2 || eye_station == 4 ? eye_ring : eye_slot, 1);
     last_good = RTOS_Get_RealTime_Us();
-    if (eye_station == 5 || eye_station == 2 || eye_station == 4)
+    if (eye_station == 2 || eye_station == 4)
     {
-        if (eye_step != 0)
-            return; /* 空爪取料前的粗移只更新基准，保留当前件号。 */
-        EyeLink_Task(eye_station == 5 ? 4 : 2, eye_station == 5 ? TraySlotForColor(storage_color[1]) : 2, 1);
+        if (eye_place_ref_mask == 7)
+        {
+            EyeLink_Task(2, eye_ring, 1);
+            Enter(1); /* 粗移后仍回观察位对本件圆环，不能跳过视觉去取料。 */
+        }
+        else
+        {
+            eye_place_ref_mask = 0;
+            EyeLink_ResetRings();
+            EyeLink_Task(2, 2, 1);
+            Enter(0);
+        }
+        return;
     }
+    else if (eye_station == 5 && eye_step != 0)
+        return; /* 码垛粗移后沿用当前件/当前槽目标，不切到 2 号环颜色。 */
     Enter(0);
 }
 
@@ -1978,9 +2186,39 @@ float EyeStation_GrabWheelKa(uint8_t index)
         return 0;
     return eye_grab_wheel_ka[index];
 }
+float EyeStation_GrabWheelKv(uint8_t index)
+{
+    if (index >= 4 || !eye_active || eye_paused || eye_station != 1 ||
+        eye_step < 1 || eye_step > 3 || !grab_tracking || !EyeLink_VisibleGrab(&eye_object))
+        return 0;
+    return eye_grab_wheel_kv[index];
+}
+float EyeStation_GrabSlewMix(void)
+{
+    return eye_grab_slew_mix;
+}
 
 uint8_t EyeStation_GrabDriveActive(void)
 {
     return eye_active && !eye_paused && eye_station == 1 && eye_step >= 1 &&
            eye_step <= 3 && grab_tracking && EyeLink_VisibleGrab(&eye_object);
+}
+
+/* 码垛只在S0有效目标平移期间使用前馈，粗移/取盘/放料都不能串入。 */
+uint8_t EyeStation_StackDriveActive(void)
+{
+    return eye_active && !eye_paused && eye_station == 5 && eye_step == 0 &&
+           ring_shift_state != 2 && stack_move_active && EyeLink_Visible(&eye_object);
+}
+float EyeStation_StackWheelKv(uint8_t index)
+{
+    return index < 4 && EyeStation_StackDriveActive() ? eye_stack_wheel_kv[index] : 0;
+}
+float EyeStation_StackWheelKa(uint8_t index)
+{
+    return index < 4 && EyeStation_StackDriveActive() ? eye_stack_wheel_ka[index] : 0;
+}
+float EyeStation_StackSlewMix(void)
+{
+    return eye_stack_slew_mix;
 }

@@ -419,9 +419,9 @@ static uint32_t st_t_rel_us = 0U; /* 步骤9连续到位延时起点，单位：
 
 /* 码垛时四轮速度环参数。初始化沿用PID_Get_RM2006_Speed_Pid()的值，
  * 运行时可在Watch/面板修改；UpctrlTask.c负责进入时保存、退出时恢复。 */
-volatile float stack_sp_P = 8.3f;
-volatile float stack_sp_I = 0.25f;
-volatile float stack_sp_D = 0.38f;
+volatile float stack_sp_P = 6.0f;
+volatile float stack_sp_I = .15f;
+volatile float stack_sp_D = .20f;
 
 /* 与上方“放置状态机参数”共用：
  * 步骤3/4：place_lift_top、place_pick_ext_mm、place_pick_down_mm；取盘角使用stack_pick_gim。

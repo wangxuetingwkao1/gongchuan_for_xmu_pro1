@@ -88,7 +88,14 @@ static void BaseMove_Output(float move_speed_x,float move_speed_y,float rotate_s
 {
 #ifdef AGV_LAT_V1
     extern float EyeStation_GrabWheelKa(uint8_t index);
+    extern float EyeStation_GrabWheelKv(uint8_t index);
+    extern float EyeStation_GrabSlewMix(void);
     extern uint8_t EyeStation_GrabDriveActive(void);
+    extern uint8_t EyeStation_StackDriveActive(void);
+    extern float EyeStation_StackWheelKa(uint8_t index);
+    extern float EyeStation_StackWheelKv(uint8_t index);
+    extern float EyeStation_StackSlewMix(void);
+    extern volatile float stack_sp_P, stack_sp_I, stack_sp_D;
     static float filtered;
     static float previous[4];
     static uint8_t tuned;
@@ -195,7 +202,9 @@ static void BaseMove_Output(float move_speed_x,float move_speed_y,float rotate_s
     /* 模式3按车身横移指令分配。100 mm/s及以下沿用原限幅，200起用完整权重。 */
     float mix = 0.0f;
     if (EyeStation_GrabDriveActive() && field_limit == 0 && fabsf(move_speed_x) > 100.0f)
-        mix = .75f * fminf(1.0f, (fabsf(move_speed_x) - 100.0f) / 100.0f);
+        mix = EyeStation_GrabSlewMix() * fminf(1.0f, (fabsf(move_speed_x) - 100.0f) / 100.0f);
+    if (EyeStation_StackDriveActive() && field_limit == 0 && fabsf(move_speed_x) > 100.0f)
+        mix = EyeStation_StackSlewMix() * fminf(1.0f, (fabsf(move_speed_x) - 100.0f) / 100.0f);
     if (wheel_ff && lat_run.mode == 3 && fabsf(move_speed_x) > 100.0f)
         mix = lat_run.slew_mix * fminf(1.0f, (fabsf(move_speed_x) - 100.0f) / 100.0f);
 
@@ -254,6 +263,12 @@ static void BaseMove_Output(float move_speed_x,float move_speed_y,float rotate_s
             pid->I = i < 2 ? lat_run.fi : lat_run.ri;
             pid->D = i < 2 ? lat_run.fd : lat_run.rd;
         }
+        else if (EyeStation_StackDriveActive())
+        {
+            pid->P = stack_sp_P;
+            pid->I = stack_sp_I;
+            pid->D = stack_sp_D;
+        }
 #endif
         MotorNode_Update_Spd((int16_t)target_speed[i], &base_move_node[i]);
 #ifdef AGV_LAT_V1
@@ -263,7 +278,8 @@ static void BaseMove_Output(float move_speed_x,float move_speed_y,float rotate_s
         Motor_Ctrl_Node *node = &base_move_node[i];
         lat_pid[i] = node->Current;
         /* 仅横移专项。模式2、3沿用原航向环和原四轮PID，按斜坡后的有符号转速补电流。 */
-        float kv = 0, ka = EyeStation_GrabWheelKa(i);
+        float kv = EyeStation_GrabWheelKv(i) + EyeStation_StackWheelKv(i);
+        float ka = EyeStation_GrabWheelKa(i) + EyeStation_StackWheelKa(i);
         if (wheel_ff)
         {
             kv = lat_run.wheel_kv[i];

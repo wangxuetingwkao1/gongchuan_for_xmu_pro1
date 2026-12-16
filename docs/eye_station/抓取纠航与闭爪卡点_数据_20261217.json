@@ -1,0 +1,45 @@
+﻿{
+  "source": "pid_tuner\\logs\\mission\\20261217-035150-188367.csv",
+  "cutoff_pc_time": "2026-12-17T03:59:58.999",
+  "low_speed_yaw_rows": 70,
+  "near_old_cap_rows": 70,
+  "selection": "activegrab G1/G3 flags.visible rx_reason0, exclude stale/limit blockers, pose_PC_age<150ms, 1<abs(body_right)<25, abs(yaw)>1; recorded values not fully synchronous",
+  "high_blocks": {
+    "11.0": 166,
+    "61.0": 123,
+    "36.0": 25,
+    "62.0": 16,
+    "37.0": 35,
+    "16.0": 810,
+    "38.0": 1
+  },
+  "low_examples": [
+    {
+      "pc_time": "2026-12-17T03:54:30.719",
+      "eye_block": "61.0",
+      "eye_block_actual": "-4.0",
+      "eye_block_limit": "3.0",
+      "arm_lift_now": "90.56414794921875",
+      "eye_du": "-1.0",
+      "eye_dv": "-4.0"
+    },
+    {
+      "pc_time": "2026-12-17T03:54:42.055",
+      "eye_block": "62.0",
+      "eye_block_actual": "5.0",
+      "eye_block_limit": "3.0",
+      "arm_lift_now": "90.53263092041016",
+      "eye_du": "5.0",
+      "eye_dv": "-2.0"
+    },
+    {
+      "pc_time": "2026-12-17T03:54:53.378",
+      "eye_block": "61.0",
+      "eye_block_actual": "-4.0",
+      "eye_block_limit": "3.0",
+      "arm_lift_now": "90.56305694580078",
+      "eye_du": "2.0",
+      "eye_dv": "-4.0"
+    }
+  ]
+}

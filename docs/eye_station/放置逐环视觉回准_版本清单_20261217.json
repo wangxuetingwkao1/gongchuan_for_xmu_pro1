@@ -1,0 +1,27 @@
+﻿{
+  "generated_local": "2026-12-17T03:25:24",
+  "backup": "C:\\Users\\16844\\Desktop\\agv_stm32_eye_hand_stations_20261209\\backups\\before_place_merge_ds_20261217_031432",
+  "build_log": "build_place_ring_reference_1217.log",
+  "flashed": false,
+  "unchanged_files": [
+    "USER/agv_route_profiles.c",
+    "USER/arm_motor.c",
+    "USER/agv_actions.c",
+    "RCSLIB/RCS_BaseMove.c"
+  ],
+  "source_sha256": {
+    "USER/eye_station.c": "e07d43886d55355221dc8dc846165fa84cb332adbd28ad2f105f96a5f557fb7e",
+    "USER/eye_station.h": "684b7a5ef31f9649258c4b7cea5e06b5a6a92666d1a9c5d4ad540fefd5be96cd",
+    "USER/eye_link.c": "a8dcfb4ec0ce801b3f29a562f02a1ab234ff10f28348e2af894ed56d2582c1c6",
+    "USER/eye_link.h": "5eb8f848732cbc6c9919a3218157ce7758db3edae8c180ddd761a665579efa58",
+    "USER/eye_params.c": "e182807e617d0d8c2576aa094eee87ece4185f95672cd1d7cdf50dcd3f0fb25f",
+    "USER/eye_debug_table.inc": "81ce8ecfaee814e7524094d2652ed0db22c3d925a5734f4b418f4c9b945213c9",
+    "pid_tuner/action_tuning_data.py": "c9c121295cf8c92d79cfc994f4f5a30a8a352d83f59d6af38624fccd6113f499",
+    "pid_tuner/action_tuner.py": "a702eff58cd306a17e38429b1e71bb0ea0c64bffa2b9c7561421100b946d8492",
+    "pid_tuner/mission_panel.py": "450a73c467c631d0039c654193b2c39b5210ba6c73e0c4b54d933748eb10d193",
+    "RCSLIB/RCS_BaseMove.c": "d5ffc4f4d9320bf086bb17529af60aa87c0dee1c6bbff796efbfbf3b0d9103db",
+    "OBJ/F407Practice.hex": "efd6687a11a0451097dd0f0b488b499754dd8399a511e88d6142fcf2ac03893d"
+  },
+  "concurrent_parameter_update": "03:24:11另一路写回码垛伸出86/高度108/S0目标8,5/限速50，保留，重新编译",
+  "hex_modified_local": "2026-12-17T03:25:04"
+}

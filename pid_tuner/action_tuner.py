@@ -20,7 +20,7 @@ from chassis_csv import CORE as CHASSIS_CORE, FAST as CHASSIS_FAST, FIELDS as CH
 from back_approach_csv import BackApproachPage, FIELDS as BACK_CSV_FIELDS, PARAMS as BACK_CSV_PARAMS
 from stack_approach_csv import StackApproachPage, PARAMS as STACK_CSV_PARAMS, FIELDS as STACK_CSV_FIELDS, CAL_FIELDS
 from action_tuning_data import (HELP, MECHANICS, APPROACH, COMMON, MOTOR_GROUPS,
-                                TARGETS, MEASURE_FIELDS, CASE_HELP, description)
+                                TARGETS, MEASURE_FIELDS, CASE_HELP, description, PLACE_REFERENCE_FIELDS)
 
 ROOT = Path(__file__).resolve().parents[1]
 CHASSIS_CSV_DIR = ROOT / 'pid_tuner' / 'logs' / 'chassis'
@@ -42,6 +42,7 @@ LIVE = FAST + [
     'eye_wire_color', 'eye_wire_slot', 'eye_wire_ring', 'eye_wire_job', 'eye_wire_station',
     'eye_qr_count', 'eye_qr_bad', 'eye_qr_result', 'arm_work_yaw',
     'eye_setup_ready', 'eye_task_valid', 'eye_min_frames']
+LIVE += PLACE_REFERENCE_FIELDS
 LIVE += ['eye_verify_state','eye_verify_seq','eye_verify_result','eye_verify_seen','eye_verify_retries']
 LIVE += ['eye_test_station', 'eye_test_case', 'eye_test_slot', 'eye_test_ring', 'eye_test_active', 'eye_test_state', 'eye_test_error', 'eye_test_phase', 'eye_test_ms', 'eye_test_mask']
 LIVE += ['manual_send_state', 'manual_tx39_count', 'manual_tx43_count', 'manual_tx45_count']
@@ -253,7 +254,12 @@ class ChassisPidPage(W.QWidget):
             return
         self.workspace.apply_values(values)
 
-    def csv_profile(self, enabled):
+    def csv_profile(self, enabled, owner='chassis'):
+        current = getattr(self.host,'wheel_csv_owner',None)
+        if enabled and current:
+            if current == owner: return
+            raise ValueError('已有底盘或码垛同帧CSV在记录，请先停止。')
+        if not enabled and current != owner: return
         if enabled:
             if getattr(getattr(self.host,'lateral_page',None),'file',None):
                 raise ValueError('请先结束横移专项 CSV。')
@@ -265,12 +271,17 @@ class ChassisPidPage(W.QWidget):
                 raise ValueError('固件缺少轮速字段：' + '、'.join(sorted(missing)))
             self.csv_profile_saved = (self.host.telemetry_names, self.host.fast_telemetry_names)
             self.host.telemetry_names = list(dict.fromkeys(CHASSIS_FAST + CHASSIS_FIELDS + self.host.telemetry_names))
-            self.host.fast_telemetry_names = CHASSIS_FAST
+            self.host.fast_telemetry_names = list(CHASSIS_FAST)
+            if owner == 'stack':
+                # CH343同帧带电流/定位/卡点；蓝牙前12路仍保留完整轮速核心。
+                self.host.fast_telemetry_names += ['lat_out%d'%i for i in range(1,5)] + ['lat_can%d'%i for i in range(1,5)] + ['loc_yaw','eye_station','eye_obs_flags','eye_du','eye_dv','eye_block','eye_active','eye_stable']
             self.host.chassis_csv_active = True
+            self.host.wheel_csv_owner = owner
         elif self.csv_profile_saved is not None:
             self.host.telemetry_names, self.host.fast_telemetry_names = self.csv_profile_saved
             self.csv_profile_saved = None
             self.host.chassis_csv_active = False
+            self.host.wheel_csv_owner = None
         else:
             return
         if self.host.parameters_loaded:
@@ -645,7 +656,7 @@ class ActionWorkspace(W.QWidget):
         self.back_csv = BackApproachPage(self)
         self.pages.addTab(self.back_csv, '抓回 B1 / CSV')
         self.stack_csv = StackApproachPage(self)
-        self.pages.setTabEnabled(self.pages.addTab(self.stack_csv, '旧多点标定（停用）'), False)
+        self.pages.addTab(self.stack_csv, '码垛PD / CSV')
         self.build_jog()
         self.chassis_pid = ChassisPidPage(self)
         self.pages.addTab(self.chassis_pid, '④底盘PID / CSV')
@@ -672,7 +683,7 @@ class ActionWorkspace(W.QWidget):
         <li>先“应用任务码”：输入 15 字符任务码（如 452+321+254+312 = 批1色·批1环·批2色·批2环），
         会写 eye_colors/eye_rings(批1/批2)+eye_task_valid=1；若真实扫码走 0x81，固件会自行填好。</li>
         <li>入口选定“站/轮次”，勾选“已核对零位方向”，点“启动”即可自动写 eye_station/eye_batch/eye_cmd=1，无需逐项手填。</li>
-        <li>抓取 G1高位两帧入窗就下降；G3底盘与伸缩继续跟随，低位有效新图入窗且高度到位才闭爪。②视觉PD / 目标里选择行程组采点。</li>
+        <li>抓取 G1高位两帧入窗就下降；G3下降继续低位跟随，实际高度和当前图低位XY到位立即闭爪。②视觉PD / 目标里选择行程组采点。</li>
         <li>放置与暂存共用P0，码垛独立S0。空爪对中后走固定三环；抓回B1独立调云台和伸缩。</li>
         <li>回盘：eye_grab_place/ring 角 + 料盘 tray_id1/2/3_deg + eye_tray_* 示教点；夹爪 eye_open/close/release_deg 与 eye_claw_close_ms。</li></ol>
         <h3>状态与视觉</h3><p>状态看 eye_active/eye_step/eye_substep/eye_wait/eye_error/eye_done/eye_missing；
@@ -859,7 +870,7 @@ class ActionWorkspace(W.QWidget):
                    'eye_circle_stop_v', 'eye_circle_stop_u', 'eye_circle_dead', 'eye_min_frames', 'eye_frame_ms',
                    'eye_front_x', 'eye_front_y', 'eye_front_yaw',
                    'base_body_right', 'base_body_front', 'base_body_turn', 'eye_ext_error', 'eye_lift_error']
-        wanted += MECHANISM_LIVE
+        wanted += MECHANISM_LIVE + PLACE_REFERENCE_FIELDS
         present = {item['name'] for item in self.host.table.values()}
         names = [name for name in wanted if name in present]
         try:
@@ -929,11 +940,13 @@ class ActionWorkspace(W.QWidget):
         grab_wait = {100:'回初始位：抬高、收回0、转作业角', 101:'到观察伸出/高度',
                      102:'等有效新圆心：type6/label0', 103:'圆心XY或航向尚未对准',
                      104:'等底盘回到记录位置', 105:'等本件有效新物块：type1/对应槽',
-                     106:'高位确认相对稳定', 107:'下降跟随，到高度再数新帧',
+                     106:'高位确认相对稳定', 107:'下降继续低位跟随，高度和XY到位立即闭爪',
                      108:'等实际伸缩到当前目标', 109:'闭爪保持等待',
                      110:'底盘原位停车，机构回车盘放料', 111:'抓稳后抬高', 112:'高位跟随物块，等XY进窗'}
         if int(d.get('eye_station', 0)) == 1 and int(d.get('eye_active', 0)) and int(d.get('eye_step', 0)) < 250:
             self.eye_status.setText(self.eye_status.text() + '\n抓取正在等：' + grab_wait.get(int(d.get('eye_wait', 0)), '本步执行/切换'))
+        if int(d.get('eye_station', 0)) in (2,4):
+            self.eye_status.setText(self.eye_status.text() + '\n三环参考位图 %s/7；当前回准环%s，目标相机XY=(%s,%s)。P0收参考，P1逐件视觉回准，取料后固定姿态放料。' % (num('eye_place_ref_mask'),num('eye_place_align_ring'),num('eye_place_align_x'),num('eye_place_align_y')))
         if int(d.get('eye_step', 0)) == 251 or int(d.get('eye_station', 0)) in (1,2,4) or (int(d.get('eye_station', 0)) == 5 and int(d.get('eye_step', 0)) in (0, 250)):
             self.eye_status.setText(self.eye_status.text() + '\n【当前条件】' + grab_condition_text(d))
         if int(d.get('eye_error', 0)) == 31:
@@ -1871,6 +1884,8 @@ def configure_action_window(host):
         visible = [ident for ident, cards in host.tab.items()
                    if any(card.isVisibleTo(workspace) for card in cards)]
         targets = set(TARGETS[workspace.selected_kind()]) | set(FLOW_FIELDS) | {'loc_x', 'loc_y', 'mis_loc_age_ms', 'dbg_err', 'ring_shift_id', 'ring_shift_state', 'ring_shift_reason', 'ring_shift_wait_cause', 'ring_shift_wait_ms'}
+        if workspace.selected_kind() == 2:
+            targets.update(PLACE_REFERENCE_FIELDS)
         if workspace.selected_kind() in (2, 3):
             stack = workspace.selected_kind() == 3
             area = 'stack' if stack else ('temp' if workspace.eye_station_box.currentData() == 4 else 'place')

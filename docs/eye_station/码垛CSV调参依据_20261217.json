@@ -1,0 +1,17 @@
+﻿{
+  "source_csv": "pid_tuner\\logs\\mission\\20261217-031659-794475.csv",
+  "source_sha256": "3ec0015c8e2861a52d01b9e58db8646d83bc66af26c6ebf1122ced3155dc1290",
+  "stack_active_rows": 1134,
+  "usable_S0_rows": 781,
+  "approximately_distinct_observations": 758,
+  "near_rows": 180,
+  "near_selection": "5<=abs(eye_dv)<=15, abs(eye_du)<=3; flags1, rx_reason0, pose_age<=150ms",
+  "near_abs_right_command_p10_p50_p90": [
+    2.3099969148635866,
+    4.101262807846069,
+    4.620023250579834
+  ],
+  "old_effective_P": 0.33,
+  "new_effective_P": 0.6000000000000001,
+  "note": "图像/底盘遥测非严格同步，重复帧判重为近似；不是系统辨识最优参数，只支持第一轮参考调整。"
+}

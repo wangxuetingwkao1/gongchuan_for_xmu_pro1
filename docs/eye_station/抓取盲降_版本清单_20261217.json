@@ -1,0 +1,16 @@
+﻿{
+  "generated_local": "2026-12-17T04:14:30",
+  "build": "build_grab_blind_drop_1217.log",
+  "flashed": false,
+  "sha256": {
+    "USER/eye_station.c": "e554a0e8a9d65a6e18d13418149e9a6c84440e652ab2ecf919e6a84653a48d17",
+    "USER/eye_params.c": "fa0927e0b3f4bde36078a0f0815f012a1e7a17ee0ebb986713f8c516d1a41712",
+    "USER/eye_debug_table.inc": "afabec071ab01a7d303675aad9c2190fdeb9d10191bf958bfdee6f77a4157078",
+    "USER/mechanism_control.c": "eb568cc9a7ce1c2108882553b3610458719b0b25d52097f6298db5f0def7e5f9",
+    "pid_tuner/action_tuning_data.py": "e9af6f395d83b8bb17e0897728d863ba074c47c87b645d73f7cdb7b1674f9c97",
+    "pid_tuner/action_tuner.py": "f13ae6007e1594ce9066893d2479051b9ffe4764b1a234e2ea04e2d21cf7ce32",
+    "pid_tuner/grab_diagnostics.py": "865e7c4160c76e96177a2554866c405cd7c8271de239ee8cb1e08317764d2a84",
+    "tests/eye_station/test_turntable_grab_c.py": "1b24666a298764bd6bad06f3293ea6a6d9950a427009a8a922ab405a03beb6c5",
+    "OBJ/F407Practice.hex": "9c57bd543cbd62e8ec3efd101cdd77237d1ceac246b094685920421f1429e395"
+  }
+}

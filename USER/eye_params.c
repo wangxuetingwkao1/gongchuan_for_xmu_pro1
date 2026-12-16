@@ -13,7 +13,7 @@ volatile uint8_t eye_task_valid, eye_slot, eye_label, eye_ring, eye_stable;
 volatile uint8_t eye_colors[2][3] = {{1, 2, 3}, {1, 2, 3}};
 volatile uint8_t eye_rings[2][3] = {{1, 2, 3}, {1, 2, 3}};
 volatile uint8_t eye_min_frames = 3, eye_second_align = 0;
-volatile uint8_t eye_grab_fixed_mode; /* 旧模式编号保留，G1高位确认，G3下降跟随并用低位目标闭爪。 */
+volatile uint8_t eye_grab_fixed_mode; /* 旧模式编号保留，G1高位确认，G3低位闭环跟随；本编号不切换动作。 */
 volatile float eye_grab_extend_mm = 100; /* 固定伸出的绝对伸出量，mm */
 volatile uint32_t eye_state_ms, eye_complete_count;
 volatile float eye_du, eye_dv;
@@ -57,30 +57,34 @@ volatile float eye_grab_ext_ratio = 1.0f; /* 相机Y每差1mm，伸缩实际要�
 volatile float eye_grab_kp_u = 2.0f;
 volatile float eye_grab_min_ext = 10.0f; /* 原料抓取最小实测伸出 mm，0关闭。回车盘不受影响。 */
 volatile float eye_grab_open_deg = 0.0f; /* 仅原料预张角，0沿用公共张角，下一次准备生效。 */
-volatile float eye_grab_low_x = 3.0f; /* 低位相机X向右 mm，暂复制高位，必须现场标定。 */
-volatile float eye_grab_low_y = -8.0f; /* 低位相机Y向下 mm，暂复制高位。 */
-volatile float eye_grab_drop_speed = 360.0f; /* G3升降目标下降速度 mm/s。 */
-volatile float eye_grab_close_x = 3.0f; /* 低位闭爪X容差 mm，独立于高位入窗。 */
-volatile float eye_grab_close_y = 3.0f; /* 低位闭爪Y容差 mm。 */
-volatile float eye_grab_lift_dead = 3; /* G1/G3升降到位容差 mm，不等电机降至80rpm。 */
-volatile float eye_grab_ext_ang_p = 24; /* 抓取机构伸缩位置环P，其余动作沿用原值。 */
+volatile float eye_grab_low_x = 3.0f; /* 低位相机X目标；进入实际抓取高度容差后直接用本值。 */
+volatile float eye_grab_low_y = -8.0f; /* 低位相机Y目标，下降过程连续过渡到此值。 */
+volatile float eye_grab_drop_speed = 500.0f; /* G3升降目标下降速度 mm/s。 */
+volatile float eye_grab_close_x = 5.0f; /* 低位闭爪X窗口，当前5mm；当前有效图进窗即可。 */
+volatile float eye_grab_close_y = 5.0f; /* 低位闭爪Y窗口，当前5mm。 */
+volatile float eye_grab_lift_dead = 3.0f; /* G1/G3升降到位容差 mm，不等电机降至80rpm。 */
+volatile float eye_grab_ext_ang_p = 24.0f; /* 抓取机构伸缩位置环P，其余动作沿用原值。 */
 volatile float eye_grab_lift_ang_p = 24; /* 抓取机构升降位置环P，其余动作沿用原值。 */
 volatile float eye_grab_drop_p = 16.0f; /* G3升降速度环P，其余步骤保留原PID。 */
 volatile float eye_grab_drop_i = .25f;
 volatile float eye_grab_drop_d = .3f;
-volatile float eye_grab_yaw_p = 2;
-volatile float eye_grab_yaw_d = .35f;
-volatile float eye_grab_yaw_share = .45f;
+volatile float eye_grab_yaw_p = 3.5f; /* 抓取纠航P：沿用专项CSV记录的3.5，低高速默认一致。 */
+volatile float eye_grab_yaw_d = 0.18f; /* 抓取纠航D：沿用专项CSV记录的0.18，不使用未验证0.25。 */
+volatile float eye_grab_yaw_p_high = 1.6f; /* 抓取高速纠航P；设定横移限速≥200mm/s使用。 */
+volatile float eye_grab_yaw_d_high = 0.12f; /* 抓取高速纠航D。 */
+volatile float eye_grab_yaw_share = .8f; /* 抓取纠航占比，与横移模式3一致。 */
+volatile float eye_grab_slew_mix = .75f; /* 抓取高速纠航优先权重，与横移模式3一致。 */
+volatile float eye_grab_wheel_kv[4] = {0, 0, 0, 0}; /* 左前/右前/右后/左后，仅抓取跟随。 */
 volatile float eye_grab_wheel_ka[4] = {4, 4, 0, 0}; /* 左前/右前/右后/左后，仅抓取跟随。 */
 volatile float eye_grab_side_boost = 1.0f; /* G1横移窗口边缘增强，1恢复线性PD。 */
 volatile float eye_grab_pair_mm = 5.0f; /* G1 两帧间 X、Y 各自允许变化的毫米数 */
-volatile float eye_grab_kp_v = 1.6f;
+volatile float eye_grab_kp_v = 1.8f;
 volatile float eye_grab_kd_u = 0.03f;
-volatile float eye_grab_kd_v = 0.12f;
+volatile float eye_grab_kd_v = 0.10f;
 volatile float eye_grab_speed_u = 140.0f;
 volatile float eye_grab_speed_v = 100.0f;
 volatile float eye_grab_accel_u = 500.0f;
-volatile float eye_grab_accel_v = 500.0f;
+volatile float eye_grab_accel_v = 600.0f;
 /* 圆心标定完成时的前限全场坐标；沿建立基准时的车体前进方向限制，面板只读。 */
 volatile float eye_front_x, eye_front_y, eye_front_yaw;
 volatile uint8_t eye_front_valid;
@@ -103,7 +107,7 @@ volatile float eye_teach_drift = 3;
 /* 云台角相对上电零位，单位输出轴度；伸缩以收回零位向外为正，升降以最高零位向下为正。
  * 下列高度/半径仅作起调初值。现场示教并确认eye_setup_ready后才启动。 */
 
-/* 原料 G1高位跟随，G2相对稳定确认，G3边下边跟，到高度后用新帧确认再闭爪。
+/* 原料 G1高位两次入窗，G2兼容G1，G3边下边跟；实际高度及当前有效图低位XY到位即闭爪。
  * target_u是相机Y向下，target_v是相机X向右。旧contact_u/v不参与控制。 */
 volatile EyeSetting eye_grab = {
     .observe_lift = 0,           /* 观察高度 mm */
@@ -143,7 +147,7 @@ volatile uint8_t eye_temp_calibrated = 0; /* 兼容旧参数；固定姿态流�
 volatile float eye_temp_view_ext = 95; /* 兼容旧参数；固定姿态流程不读取 */
 volatile float eye_temp_extra_mm = 0; /* 兼容旧参数；固定姿态流程不读取 */
 volatile uint8_t eye_stack_calibrated = 0; /* 兼容旧参数；固定姿态流程不读取 */
-volatile float eye_stack_view_ext = 100; /* 码垛固定放料绝对伸出mm，面板实测填写；不是相对补伸。 */
+volatile float eye_stack_view_ext = 86.0f; /* 码垛固定放料绝对伸出mm，面板实测填写；不是相对补伸。 */
 volatile float eye_stack_extra_mm = 0; /* 旧相对补伸参数，已停用，保留编号和值。 */
 volatile float eye_stack_kp_u = 0.8f; /* 码垛云台P */
 volatile float eye_stack_kd_u = 0.03f; /* 码垛云台D */
@@ -234,7 +238,7 @@ volatile EyeSetting eye_back = {
 volatile EyeSetting eye_stack = {
     .observe_lift = 0,          /* 观察高度 mm */
     .approach_lift = 60,       /* 逼近高度 mm */
-    .contact_lift = 90,        /* 码垛固定放料高度 mm，需现场确认 */
+    .contact_lift = 108.0f,        /* 码垛固定放料高度 mm，需现场确认 */
     .safe_lift = 0,             /* 拿料/放完先抬最高位 mm */
     .observe_ext = 100,         /* 观察伸出 mm */
     .target_u = 8.2f,            /* 目标相机y/向下 mm */
@@ -269,14 +273,14 @@ volatile float eye_align_yaw_dead = .7f;
 volatile float eye_align_gain = 1.5f;
 volatile float eye_align_yaw_gain = .8f; /* 放置相对yaw纠偏力度，减轻来回摆头。 */
 /* 码垛S0独立XY目标，不再和放置共用 eye_align_x/y。 */
-volatile float eye_stack_align_x = -1.21f;
-volatile float eye_stack_align_y = -3.73f;
+volatile float eye_stack_align_x = 8.0f;
+volatile float eye_stack_align_y = 5.0f;
 volatile float eye_stack_align_x_dir = 1;
 volatile float eye_stack_align_y_dir = 1;
-volatile float eye_stack_align_dead = 3;
+volatile float eye_stack_align_dead = 3.0f;
 /* 码垛S0底盘XY单独调：不影响放置精定位、S2带料定位和抓回。 */
 volatile float eye_stack_base_gain = 0.6f;
-volatile float eye_stack_base_speed = 20.0f; /* mm/s，平移合速度上限。 */
+volatile float eye_stack_base_speed = 50.0f; /* mm/s，平移合速度上限。 */
 volatile float eye_align_kp = 0.45f;
 volatile float eye_align_kd = 0.14f;
 volatile float eye_align_accel = 100.0f;
@@ -284,7 +288,7 @@ volatile float eye_align_speed = 100.0f; /* 放置空爪对2号环平移合速�
 volatile float eye_align_yaw_max = .10f; /* 放置纠航上限rad/s，约5.7度/s。 */
 volatile float eye_align_d_filter_ms = 80.0f; /* 放置D项平滑时间ms；0关闭平滑。 */
 volatile float eye_stack_align_kp = 0.55f;
-volatile float eye_stack_align_kd = 0.02f;
+volatile float eye_stack_align_kd = .02f;
 volatile float eye_stack_align_accel = 80.0f;
 
 /* 单Case调试入口：1执行一次，2停止并保持当前位置，3记录当前为所选环测试示教点。 */
@@ -301,7 +305,7 @@ volatile ArmPose eye_verify_pose = {0, 0, 0}; /* 放下后保持云台方向，�
 volatile float eye_place_pose_mm = .5f; /* 放置松爪前机构位置容差mm。 */
 volatile float eye_place_pose_deg = .2f; /* 放置松爪前云台角度容差deg。 */
 
-volatile float eye_grab_lift_rpm = 7500; /* 抓取升降角度环速度上限rpm，6000恢复原上限。 */
+volatile float eye_grab_lift_rpm = 10000.0f; /* 抓取升降角度环速度上限rpm，从7500翻倍；其他状态机不变。 */
 
 volatile float eye_pick_tray_deg[3] = {25, 148.79f, 267.75f};
 volatile float eye_tray_after_deg[3] = {0, 124, 252};
@@ -311,7 +315,7 @@ volatile float eye_stack_prepare_deg = 0;
 volatile float eye_back_open_deg = 100, eye_back_open_ms = 600;
 
 volatile uint8_t eye_grab_yaw_enable = 1; /* 仅控制抓取纠航输出，不参与任何入窗或闭爪到位判断。 */
-volatile float eye_grab_yaw_max = .3f; /* 抓取纠航角速度上限rad/s。 */
+volatile float eye_grab_yaw_max = .4f; /* 抓取纠航角速度上限rad/s，与横移模式3的0.4一致。 */
 
 /* 第三件放料避碰：其余抓取参数恢复本轮提速前。 */
 volatile float eye_grab_last_clear_deg = 20.0f; /* 第三件直接开20度放料，最高位才开140度。 */
@@ -320,3 +324,27 @@ volatile float eye_grab_last_clear_ms = 100.0f; /* 第三件在放料高度开20
 /* 放置S0：小误差微移和全场角速度阻尼；不影响其他站内动作。 */
 volatile float eye_align_min_speed = 3.0f; /* 窗外最小平移合速度mm/s；0关闭，入窗立即停。 */
 volatile float eye_align_yaw_kd = .25f; /* 实测全场yaw角速度阻尼，无新定位帧不重复求导。 */
+
+/* 码垛S0独立确认与全程0度保持，不使用视觉yaw，不做XY回位。 */
+volatile uint8_t eye_stack_min_frames = 2;
+volatile float eye_stack_align_min_speed = 12.0f; /* S0窗外最低微移mm/s，入窗立即停 */
+volatile float eye_stack_align_filter_ms = 60.0f; /* S0误差变化率D滤波ms */
+volatile float eye_stack_yaw_p = 1.5f; /* 全程固定全场0度，P */
+volatile float eye_stack_yaw_d = 0.2f; /* 全场yaw角速度阻尼D */
+volatile float eye_stack_yaw_max = 0.15f; /* 全程纠向0度的角速度上限rad/s */
+volatile float eye_stack_yaw_dead = 0.5f; /* 航向停修死区度，不挡S0推进 */
+
+/* 只在有效跟随且底盘平移时，给低速纠航保留可用额度；不是强制转速。 */
+volatile float eye_grab_yaw_floor = 0.04f; /* rad/s，0沿用纯速度比例限幅，不挡抓取。 */
+
+/* 稳定回退：以下平移专用纠航参数当前不参与S0控制，保留供重新启用。 */
+volatile float eye_stack_move_yaw_p = 3.5f; /* S0平移中定位0度纠航P */
+volatile float eye_stack_move_yaw_d = .18f; /* S0平移中纠航D */
+volatile float eye_stack_yaw_share = .5f; /* S0转向占可用轮速预算，避免压掉平移 */
+volatile float eye_stack_move_yaw_max = .4f; /* S0平移纠航角速度上限rad/s */
+volatile float eye_stack_slew_mix = .75f; /* S0高速纠航轮组斜坡优先权重 */
+volatile float eye_stack_wheel_kv[4] = {0, 0, 0, 0};
+volatile float eye_stack_wheel_ka[4] = {0, 0, 0, 0}; /* 稳定回退：不做单轮不对称起步前馈 */
+volatile float eye_stack_yaw_cap; /* 只读：当前S0转向可用额度rad/s */
+
+volatile float eye_grab_confirm_ms = 300.0f; /* 高位容忍一次漏检的确认记忆；控制图龄仍150ms。 */

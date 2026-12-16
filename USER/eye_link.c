@@ -5,6 +5,11 @@
 #include "vision_comm.h"
 #include <string.h>
 EyeObservation eye_object, eye_circle, eye_wire, eye_circle_wire;
+EyeObservation eye_ring_view[3];
+void EyeLink_ResetRings(void)
+{
+    memset(eye_ring_view, 0, sizeof(eye_ring_view));
+}
 volatile uint32_t eye_wire_count;
 volatile uint32_t eye_rx_count, eye_rx_bad, eye_rx_old, eye_tx26_count;
 volatile uint8_t eye_target, eye_target_label;
@@ -67,18 +72,23 @@ uint8_t EyeLink_Frame(uint8_t code, const uint8_t *d, uint8_t len, uint32_t stam
         eye_rx_reason = 1; /* 未启动也记原始帧和任务码映射，不启动电机。 */
         return 1; /* Record only; calibration owns actuators. */
     }
+    uint8_t reference_ring = (eye_station == 2 || eye_station == 4) &&
+                             eye_step == 0 && type == 2;
     eye_rx_reason = !eye_task_valid ? 3
                     : d[10] != eye_station ? 5
                     : d[1] != EyeStation_VisionJob() ? 4
                     : (type != eye_target && !(type == 6 && eye_station == 1)) ? 6
                     : !mapped ? 9
-                    : (type != 6 && d[3] != eye_target_label) ? 7 : 0;
+                    : (type != 6 && d[3] != eye_target_label && !reference_ring) ? 7 : 0;
     if (eye_rx_reason)
     {
         eye_rx_bad++;
         return 1;
     }
-    EyeObservation *f = type == 6 ? &eye_circle : &eye_object;
+    /* 只在放置P0允许旁路环进入独立缓存；其他阶段仍严格匹配目标标签。 */
+    EyeObservation *f = reference_ring && d[3] != eye_target_label
+                            ? &eye_ring_view[d[3] - 1]
+                            : type == 6 ? &eye_circle : &eye_object;
     uint8_t distance = (uint8_t)(d[0] - f->seq);
     /* 目标与圆心分别去重；抓取跟踪期间不再按序号丢弃重复/回退帧，其余状态保持原去重。 */
     uint8_t grab_frame = eye_active && eye_station == 1 && eye_step >= 1 && eye_step <= 3;
@@ -109,6 +119,8 @@ uint8_t EyeLink_Frame(uint8_t code, const uint8_t *d, uint8_t len, uint32_t stam
     f->diameter = 0;
     f->received_us = stamp;
     f->count++;
+    if (reference_ring && f == &eye_object)
+        eye_ring_view[d[3] - 1] = *f;
     eye_rx_count++;
     return 1;
 }

@@ -139,7 +139,11 @@ static void camera(void){
   float k=fmaxf(0,fminf(1,(arm_lift_now-eye_grab.observe_lift)/(eye_grab.contact_lift-eye_grab.observe_lift)));
   x=lroundf(p->target_v+k*(eye_grab_low_x-p->target_v));y=lroundf(p->target_u+k*(eye_grab_low_y-p->target_u));
  }
- if((eye_station==2||eye_station==4)&&eye_step<=1){x=lroundf(eye_align_x);y=lroundf(eye_align_y);}
+ if((eye_station==2||eye_station==4)&&eye_step==0){
+   for(uint8_t ring=1;ring<=3;ring++)frame(2,1,lroundf(eye_align_x)+(ring-2)*80,lroundf(eye_align_y),ring,EyeStation_VisionJob(),eye_station);
+   return;
+  }
+  if((eye_station==2||eye_station==4)&&eye_step==1){x=lroundf(eye_place_ref_x[eye_ring-1]);y=lroundf(eye_place_ref_y[eye_ring-1]);}
  if(eye_station==5&&eye_step==0){x=lroundf(eye_stack_align_x);y=lroundf(eye_stack_align_y);}
  frame(eye_target,1,x,y,eye_target_label,EyeStation_VisionJob(),eye_station);
  if(eye_station==1)frame(6,1,lroundf(eye_circle_stop_v),lroundf(eye_circle_stop_u),0,EyeStation_VisionJob(),1);
@@ -230,6 +234,8 @@ int main(void){
  eye_station=4;eye_cmd=1;EyeStation_Update();assert(!eye_active&&eye_error==35);eye_temp.ring_ext[1]=saved_ring;
  // Calibration confirmation flags are retained for compatibility only and must not block the process.
  eye_place_calibrated=eye_temp_calibrated=eye_stack_calibrated=0;
+ // Stack S0 target label must follow the current item slot, not storage_color[1].
+ reset(5);assert(eye_station==5&&eye_target_label==eye_slot);
  for(uint8_t station=1;station<=5;station++)finish(station);
  // No empty-claw servo software angle or long delay blocks a preparation step.
  reset(1);opening=0;claw_servo.Servo_angle=0;eye_claw_open_ms=10000;
@@ -246,7 +252,7 @@ int main(void){
  eye_object.flags=0;for(int i=0;i<(int)(eye_claw_close_ms/5)+10&&eye_step==5;i++)tick(0);assert(eye_step==6&&arm_holding);
  // Place must not start tray pickup while actual base has drifted away.
  reset(2);int n=6000;while(eye_step!=2&&eye_step<250&&--n)tick(1);assert(n>0&&eye_step==2);
- old=close_calls;pos.x+=10;for(int i=0;i<10;i++)tick(0);assert(close_calls==old&&eye_step==2);
+ old=close_calls;pos.x+=10;for(int i=0;i<10;i++){tick(0);assert(fabsf(vx)+fabsf(vy)>0);}assert(close_calls==old&&eye_step==2);
  // New grab waits for objects directly, without any circle frame or old timeout.
  reset(1);eye_home_done=1;Enter(1);eye_object.flags=0;eye_timeout_ms=20;
  for(int i=0;i<100;i++)tick(0);assert(eye_step==1&&eye_wait==105&&eye_error==0);

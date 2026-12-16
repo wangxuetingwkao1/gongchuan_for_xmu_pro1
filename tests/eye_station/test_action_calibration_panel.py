@@ -60,8 +60,9 @@ assert {'eye_stack_view_ext','eye_stack_contact_lift','eye_stack_safe_lift','arm
 assert 'eye_stack_extra_mm' not in stack
 assert not {'eye_stack_kp_u','eye_stack_ring_yaw_3','eye_stack_ring_ext_3'} & stack
 blind = {n for _, names in data.case_parameter_groups(1,3) for n in names}
-assert {'eye_grab_min_ext','eye_grab_contact_lift','eye_close_deg','eye_claw_close_ms'} <= blind
-assert {'eye_grab_low_x','eye_grab_low_y','eye_grab_drop_speed','eye_grab_drop_p','eye_grab_lift_rpm'} <= blind
+assert {'eye_grab_contact_lift','eye_grab_drop_speed','eye_grab_lift_rpm','eye_close_deg','eye_claw_close_ms'} <= blind
+assert {'eye_grab_low_x','eye_grab_low_y','eye_grab_close_x','eye_grab_close_y','eye_grab_confirm_ms'} <= blind
+assert {'eye_grab_drop_speed','eye_grab_drop_p','eye_grab_drop_i','eye_grab_drop_d','eye_grab_lift_rpm'} <= blind
 assert not {'eye_back_yaw_speed','eye_back_window_u','eye_back_kp_u'} & stack
 assert all(n in catalog for n, *_ in action_tuner.STACK_CSV_PARAMS)
 from stack_approach_csv import StackCalibrationCsv
@@ -148,3 +149,8 @@ assert '机械确认=0' in workspace.eye_status.text() and '任务有效=1' in w
 host.close()
 app.processEvents()
 print('PASS Qt calibration: all four pages/groups/cases, actual parameter IDs, task validation, safe same-name card scrolling; no serial opened')
+
+assert workspace.pages.isTabEnabled(workspace.pages.indexOf(workspace.stack_csv))
+assert set(data.STACK_ZERO_FIELDS) <= {n for _, names in data.case_parameter_groups(3,0) for n in names}
+from stack_approach_csv import PARAMS as active_stack_params
+assert not {"eye_stack_kp_u","eye_stack_ext_speed"} & {n for n,*_ in active_stack_params}

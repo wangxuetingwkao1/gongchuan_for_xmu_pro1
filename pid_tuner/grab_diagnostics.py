@@ -36,12 +36,18 @@ def grab_condition_text(values):
     a, b = values.get('eye_block_actual', 0), values.get('eye_block_limit', 0)
     if code == 36:return '伸缩端点，底盘申请补位%.1f mm/s（正前负后），限速%.1f。' % (a,b)
     if code == 37:return '底盘前后限位，当前或请求X %.2fmm，限制后目标X %.2fmm。' % (a,b)
+    if code == 90:return '放置P0等三环新参考：位图%.0f/%.0f（1=环1、2=环2、4=环3）；此时不取料。' % (a,b)
+    if code == 91:return '放置视觉回准：本环距各自参考XY还差%.2fmm，允许%.2fmm。' % (a,b)
+    if code == 92:return '放置视觉回准：相对yaw差%.2f°，允许%.2f°。' % (a,b)
+    if code == 93:return '放置视觉XY/yaw入窗，已确认%.0f/%.0f张新图。' % (a,b)
+    if code == 94:return '放置P1等本件有效环图（当前标签%.0f，目标环%.0f）；检查站/件号/帧龄。' % (a,b)
+    if code == 95:return '放置P1先回统一观察姿态；伸缩当前%.2f，观察目标%.2fmm。' % (a,b)
     if code == 70:return '放料前底盘离记录车位%.2f mm，允许%.2f mm。' % (a,b)
     if code == 71:return '放料前底盘航向误差%+.2f度，允许%.2f度。' % (a,b)
-    if code == 60:return 'G1 等观察高度和速度稳定：当前%.1f，目标%.1f mm' % (a,b)
-    if code in (61,62):return 'G1 %s误差%+.1f mm，需进入±%.1f mm' % ('X横移' if code==61 else 'Y伸缩',a,b)
+    if code == 60:return 'G1 等实际观察高度到位：当前%.1f，目标%.1f mm' % (a,b)
+    if code in (61,62):return '%s %s误差%+.1f mm，当前门槛±%.1f mm；%s' % ('G3低位' if step==3 else 'G1高位','X横移' if code==61 else 'Y伸缩',a,b,'未进窗不能闭爪' if step==3 else '未进窗不能下降')
     if code in (63,64):return '旧版帧间%s变化%.1f mm，门槛%.1f mm（新版已停用）' % ('X' if code==63 else 'Y',a,b)
-    if code == 38:return '高位已入窗 %.0f/%.0f 帧，不要求底盘yaw到位或帧间坐标静止。' % (a,b)
+    if code == 38:return '高位已记录 %.0f/%.0f 张入窗图，容忍中间一张出窗；当前图须入窗才下降，不看底盘yaw。' % (a,b)
     if code == 39:return '相对速度%.1f mm/s，需≤%.1f，继续跟随。' % (a,b)
     if code == 40:return '前移无进展，本站禁止再向前。实测变化%.2fmm，不足%.1fmm。' % (a,b)
     if code == 41:return '伸缩%.2fmm已接近端点%.2fmm，前后补偿关闭，等物块转回。' % (a,b)
@@ -54,8 +60,8 @@ def grab_condition_text(values):
     if code == 49:return '暂停下降，实际伸出 %.2f mm，补到 %.2f mm 再继续。' % (a,b)
     if code == 44:return '单帧漏检，暂停XY，高位保留确认进度 %.0f/%.0f，等本件新图。' % (a,b)
     if code == 50:return '码垛S0：底盘XY还差%.2fmm，要求≤%.2fmm；未进入S1。' % (a,b)
-    if code == 51:return '码垛S0：XY已入窗并停止平移，全场定位到0°还差%.2f°，要求≤%.2f°。' % (a,b)
-    if code == 52:return '码垛S0：XY/航向已入窗，已停车确认新帧%.0f/%.0f；满足后进入S1。' % (a,b)
+    if code == 51:return '旧版码垛航向门槛：新固件已取消，核对是否烧入新版。'
+    if code == 52:return '码垛S0：XY已入窗，已停平移确认新帧%.0f/%.0f；满足后进入S1。' % (a,b)
     if code == 53:return '码垛S0：等待本Case有效底块新帧或有效定位；已停止底盘。'
     if code in (1, 11):
         return ('本轮还没有采用过有效身份的圆心帧，尚不能跟物块。' if code == 1 else
@@ -67,7 +73,7 @@ def grab_condition_text(values):
         if reason == 3:return '%s帧标记“不可见”，有坐标也不会用于运动。' % name
         if reason == 4:return '%s被视觉标记“贴边截断”，暂停运动。' % name
         if reason == 5:return '%s被视觉标记“同色多个”，暂停运动。' % name
-        if reason == 6:return '%s帧已过期：%.3fms，允许最多%.3fms。' % (name,a,b)
+        if reason == 6:return '%s有效图已过期：%.1fms > %.1fms。屏上XY只是最后坐标，不能据此下降/闭爪；等本件新有效图，不是PID不到位。' % (name,a,b)
     if code == 7:return '圆心帧早于本Case；等待进入本Case之后的新圆心。'
     if code == 21:return '尚未开始跟物块：圆心XY还差%.2fmm，要求≤%.2fmm。' % (a,b)
     if code == 22:return '航向尚未到位：差%.2f°，要求小于%.2f°。' % (a,b)
@@ -75,7 +81,7 @@ def grab_condition_text(values):
     if code == 24:return ('圆心已完成；正在等本件有效物块新帧，已确认%.0f/%.0f帧。' if step == 1 else '位置已进入抓取窗口，连续稳定新帧%.0f/%.0f，暂不进入下一步。') % (a,b)
     if code == 25:return '圆心已完成，底盘尚未回到记录位置：还差%.2fmm，要求小于%.2fmm。' % (a,b)
     if code == 26:return '当前物块帧已经用过，等待下一张新图再修正目标。'
-    if code == 27:return '下降还差%.2fmm，允许%.2fmm；不等电机低速或底盘到位。' % (a,b)
+    if code == 27:return 'G3低位跟随：实际高度还差%.2fmm，允许%.2fmm；高度与当前图低位XY到位即闭爪。' % (a,b)
     if code == 28:return '跟随在执行，但伸缩还差%.2fmm，要求小于%.2fmm，暂不闭爪。' % (a,b)
     if code == 32:return '升降仍在运动：%.0frpm，要求小于%.0frpm，暂不进入下一步。' % (a,b)
     if code == 33:return '伸缩实际%.2fmm越过允许边界%.2fmm，暂不闭爪。' % (a,b)
@@ -90,5 +96,5 @@ def grab_condition_text(values):
         return text
     wait=int(values.get('eye_wait',0))
     return {100:'还在回初始姿态，尚未开始跟物块。',101:'观察姿态还未完成机构到位确认。',
-            113:'第三件在车盘开20度放下，再抬最高并开140度。',114:'抬升收缩到位后发0x2C入槽复核。',118:'抓回放料收尾：先抬最高，料盘转避碰角，再回工作角和伸缩0，回位完成才发43。',115:'等待匹配0x37；失败回工作位重抓本件，超时保持。',117:'复核失败，云台回工作观察位；不换件/槽位，回位后等本件新坐标继续抓。',116:'已完成上一件，等待下一件job切换，禁止重复抓取。',107:'边下降边跟随；到抓取高度后等有效新图进低位XY窗口。',108:'伸缩还未到当前目标。',109:'已闭爪，正在等夹紧保持时间。',
+            113:'第三件在车盘开20度放下，再抬最高并开140度。',114:'抬升收缩到位后发0x2C入槽复核。',118:'抓回放料收尾：先抬最高，料盘转避碰角，再回工作角和伸缩0，回位完成才发43。',115:'等待匹配0x37；失败回工作位重抓本件，超时保持。',117:'复核失败，云台回工作观察位；不换件/槽位，回位后等本件新坐标继续抓。',116:'已完成上一件，等待下一件job切换，禁止重复抓取。',107:'高位已确认，下降继续跟随；高度与当前图低位XY到位立即闭爪，漏图暂停不抬升。',108:'伸缩还未到当前目标。',109:'已闭爪，正在等夹紧保持时间。',
             110:'底盘原位停车，机构回车盘放料。',111:'已抓稳，正在抬高。',112:'G1高位跟随，等两张入窗且帧间变化合格的新图。'}.get(wait,'本步执行或正在切换。')

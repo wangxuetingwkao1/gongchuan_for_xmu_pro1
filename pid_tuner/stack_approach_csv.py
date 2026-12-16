@@ -1,10 +1,11 @@
-"""码垛 S0 XY 与 S2 机构逼近 CSV；独立于抓回 B1。"""
+"""码垛S0 XY、全程0度和固定放料CSV；独立于抓回。"""
 import csv
 import math
 import time
 from datetime import datetime
 from pathlib import Path
 from PyQt5 import QtCore, QtWidgets as W
+from chassis_csv import CORE as WHEEL_CORE
 
 PARAMS = [
     ('eye_stack_align_x', 'S0 XY目标X', 'mm', '码垛S0独立目标，不再用放置 eye_align_x'),
@@ -17,19 +18,33 @@ PARAMS = [
     ('eye_stack_align_kd', 'S0底盘D', '', '按新图间隔计算'),
     ('eye_stack_align_accel', 'S0加速度', 'mm/s²', '限制平移速度变化'),
     ('eye_stack_base_speed', 'S0底盘XY最大速度', 'mm/s', '码垛S0专用，XY入窗停车'),
-    ('eye_stack_window_u', 'S2 Y允许误差', 'mm', 'S2伸缩进入窗口后不再修Y'),
-    ('eye_stack_window_v', 'S2 X允许误差', 'mm', 'S2云台进入窗口后不再修X'),
-    ('eye_stack_kp_u', 'S2 X修云台P', 'deg/mm', '码垛独立'),
-    ('eye_stack_kp_v', 'S2 Y修伸缩P', 'mm/mm', '码垛独立'),
-    ('eye_stack_kd_u', 'S2 云台D', '', '码垛独立'),
-    ('eye_stack_kd_v', 'S2 伸缩D', '', '码垛独立'),
-    ('eye_stack_accel_yaw', 'S2 云台加速度', 'deg/s²', '码垛独立'),
-    ('eye_stack_accel_ext', 'S2 伸缩加速度', 'mm/s²', '码垛独立'),
-    ('eye_stack_max_step_deg', 'S2云台每帧最大修正', 'deg', 'S2专用'),
-    ('eye_stack_max_step_mm', 'S2伸缩每帧最大修正', 'mm', 'S2专用'),
-    ('eye_stack_yaw_speed', 'S2云台目标变化速度', 'deg/s', '与抓回同逻辑，码垛独立'),
-    ('eye_stack_ext_speed', 'S2伸缩目标变化速度', 'mm/s', '与抓回同逻辑，码垛独立'),
-    ('eye_stack_smooth_ms', 'S2目标平滑时间', 'ms', '与抓回同逻辑，码垛独立'),
+    ('eye_stack_min_frames', 'XY确认新帧数', '', '独立2帧，不等yaw'),
+    ('eye_stack_align_min_speed', '窗外最低微移', 'mm/s', '当前12，入窗停'),
+    ('eye_stack_align_filter_ms', 'D项平滑', 'ms', '当前60，仅滤D'),
+    ('eye_stack_yaw_p', '全程0度 P', '', '只用全场定位'),
+    ('eye_stack_yaw_d', '全程0度 D', '', 'yaw角速度阻尼'),
+    ('eye_stack_yaw_max', '全程0度限速', 'rad/s', '不作为到位门槛'),
+    ('eye_stack_yaw_dead', '0度停修死区', 'deg', '不挡取料'),
+    ('eye_stack_view_ext', '固定绝对放料伸出', 'mm', '沿用现场值，不是相对补伸'),
+    ('eye_stack_contact_lift', '固定放料下降高度', 'mm', '沿用现场值'),
+]
+PARAMS += [
+    ('eye_stack_move_yaw_p', 'S0平移纠航P', '', '只用定位0度，参考3.5'),
+    ('eye_stack_move_yaw_d', 'S0平移纠航D', '', '定位角速度阻尼0.18'),
+    ('eye_stack_yaw_share', '转向占轮速余量', '', '默认0.5，避免抵消其余轮平移'),
+    ('eye_stack_move_yaw_max', '平移纠航最大', 'rad/s', '默认0.4，受轮速余量限幅'),
+    ('eye_stack_slew_mix', '高速纠航斜坡优先', '', '默认0.75，100以下不触发'),
+    ('stack_sp_P', 'S0四轮速度环P', '', '默认6，实际生效'),
+    ('stack_sp_I', 'S0四轮速度环I', '', '默认0.15'),
+    ('stack_sp_D', 'S0四轮速度环D', '', '默认0.20'),
+    ('eye_stack_kv1', '左前速度前馈Kv', '', '默认0'),
+    ('eye_stack_ka1', '左前起步前馈Ka', '', '默认仅左前4，右前0'),
+    ('eye_stack_kv2', '右前速度前馈Kv', '', '默认0'),
+    ('eye_stack_ka2', '右前起步前馈Ka', '', '默认仅左前4，右前0'),
+    ('eye_stack_kv3', '右后速度前馈Kv', '', '默认0'),
+    ('eye_stack_ka3', '右后起步前馈Ka', '', '默认仅左前4，右前0'),
+    ('eye_stack_kv4', '左后速度前馈Kv', '', '默认0'),
+    ('eye_stack_ka4', '左后起步前馈Ka', '', '默认仅左前4，右前0'),
 ]
 PID_NAMES = ['gimbal_%s_%s' % (loop, term) for loop in ('ang', 'spd')
              for term in ('P', 'I', 'D', 'Limit_Output')]
@@ -39,9 +54,14 @@ FIELDS = [
     'eye_rx_reason', 'eye_obs_u', 'eye_obs_v', 'eye_du', 'eye_dv',
     'arm_ext_now', 'arm_lift_now', 'arm_yaw_now', 'eye_ext_error', 'eye_lift_error',
     'loc_x', 'loc_y', 'loc_yaw', 'base_body_right', 'base_body_front', 'base_body_turn',
-    'eye_stack_target_u', 'eye_stack_target_v',
+    'eye_stack_yaw_cap',
     'eye_stack_goal_yaw', 'eye_stack_goal_ext', 'eye_stack_cmd_yaw', 'eye_stack_cmd_ext',
 ] + [p[0] for p in PARAMS] + PID_NAMES
+
+FIELDS = list(dict.fromkeys(FIELDS + ['eye_block','eye_block_actual','eye_block_limit','eye_rx_reason','eye_target_label','eye_slot','eye_ring','loc_x','loc_y','loc_yaw','loc_valid','loc_age_ms'] + ['agv_w%d_%s' % (i,part) for i in range(4) for part in ('t','a')]))
+
+CURRENT_FIELDS = ['lat_out%d'%i for i in range(1,5)] + ['lat_can%d'%i for i in range(1,5)]
+FIELDS = list(dict.fromkeys(FIELDS + CURRENT_FIELDS + ['base_rx_%d'%i for i in range(1,5)]))
 
 CAL_FIELDS = [
     'eye_wire_x', 'eye_wire_y', 'eye_wire_type', 'eye_wire_flags', 'eye_wire_seq',
@@ -57,18 +77,27 @@ class StackCsv:
         self.file = Path(path).open('w', encoding='utf-8-sig', newline='')
         self.writer = csv.writer(self.file)
         self.writer.writerow(['pc_time', 'elapsed_s'] +
-                             [c for n in FIELDS for c in (n, n + '_age_ms')])
+                             [c for n in FIELDS for c in (n, n + '_age_ms')] + ['sample_valid','core_age_ms','core_skew_ms','current_sample_valid'])
         self.started = time.monotonic()
         self.count = 0
+        self.sample_valid = False
+        self.core_age_ms = self.core_skew_ms = None
 
     def sample(self, values, times):
         now = time.monotonic()
+        stamps = [times.get(n) for n in WHEEL_CORE]
+        complete = all(n in values for n in WHEEL_CORE) and all(t is not None for t in stamps)
+        self.core_skew_ms = (max(stamps)-min(stamps))*1000 if complete else None
+        self.core_age_ms = max(0,now-min(stamps))*1000 if complete else None
+        self.sample_valid = bool(complete and self.core_skew_ms < .001 and self.core_age_ms < 500)
+        current_valid = bool(self.sample_valid and all(k in values and times.get(k) == stamps[0] for k in CURRENT_FIELDS))
         row = [datetime.now().astimezone().isoformat(timespec='milliseconds'),
                round(now-self.started, 4)]
         for name in FIELDS:
             value, stamp = values.get(name), times.get(name)
-            row += [value if value is not None else '',
+            row += [value if value is not None and (name not in WHEEL_CORE or self.sample_valid) and (name not in CURRENT_FIELDS or current_valid) else '',
                     round(max(0, now-stamp)*1000, 1) if stamp is not None else '']
+        row += [int(self.sample_valid),self.core_age_ms,self.core_skew_ms,int(current_valid)]
         self.writer.writerow(row)
         self.count += 1
         if self.count % 20 == 0:
@@ -105,9 +134,10 @@ class StackApproachPage(W.QWidget):
         self.recorder = None
         self.calibration = None
         self.calibration_path = None
+        self.profile_owned = False
         layout = W.QVBoxLayout(self)
-        text = W.QLabel('当前码垛每件由底盘对准、记录位置后固定补伸。本页保留旧机构微调参数，当前流程不使用；请在②视觉PD/目标调S0，并用底盘CSV看轮速。\n'
-                        '同组固定底盘和高度，记录观察点、点动伸出后、实际对准点。放置测空环，码垛测底块。只记录，不自动改动作。')
+        text = W.QLabel('当前码垛按1→2→3逐件对准底块，再回盘取料、固定绝对伸出放料。全程仅用定位锁0度；XY两帧入3mm窗即可取料，不等yaw。\n'
+                        '本页直接改当前使用的S0参数、0度保持参数并记录CSV；每列带电脑接收年龄，过期读数不能当同一时刻的数据。')
         text.setWordWrap(True)
         layout.addWidget(text)
 
@@ -155,9 +185,16 @@ class StackApproachPage(W.QWidget):
         self.status.setWordWrap(True)
         self.status.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
         layout.addWidget(self.status)
+        self.wheel_status = W.QLabel('开始CSV后显示同帧四轮目标/实际转速；不同Q缓存不比较。')
+        self.wheel_status.setWordWrap(True)
+        layout.addWidget(self.wheel_status)
         self.calibration_status = W.QLabel('计算标定：尚未创建文件。')
         self.calibration_status.setWordWrap(True)
         layout.addWidget(self.calibration_status)
+        # 旧多点采集不属于当前固定放料流程，保留接口但不在此页显示。
+        for widget in (self.calibration_group,self.calibration_phase,self.calibration_note,
+                       self.calibration_button,self.calibration_stop,self.calibration_status):
+            widget.hide()
         self.timer = QtCore.QTimer(self)
         self.timer.setInterval(50)
         self.timer.timeout.connect(self.sample)
@@ -165,7 +202,7 @@ class StackApproachPage(W.QWidget):
 
     def read(self):
         try:
-            names = [p[0] for p in PARAMS] + ['eye_stack_target_u', 'eye_stack_target_v']
+            names = [p[0] for p in PARAMS]
             present = {item['name'] for item in self.host.table.values()}
             names = [n for n in names if n in present]
             if not names:
@@ -196,6 +233,8 @@ class StackApproachPage(W.QWidget):
             self.stop()
             return
         try:
+            self.workspace.chassis_pid.csv_profile(True,'stack')
+            self.profile_owned = True
             folder = Path(__file__).resolve().parent/'logs'/'stack_approach'
             folder.mkdir(parents=True, exist_ok=True)
             path = folder/('stack_' + datetime.now().strftime('%Y%m%d_%H%M%S_%f') + '.csv')
@@ -205,7 +244,7 @@ class StackApproachPage(W.QWidget):
             self.record_button.setText('停止码垛CSV')
             self.timer.start()
             self.read()
-        except OSError as exc:
+        except (OSError,ValueError) as exc:
             self.host.log('码垛CSV失败：%s' % exc)
             self.record_button.setChecked(False)
 
@@ -238,12 +277,20 @@ class StackApproachPage(W.QWidget):
         if self.recorder is not None:
             try:
                 self.recorder.sample(self.host.mission_values, self.host.value_times)
+                if self.recorder.sample_valid:
+                    values=self.host.mission_values
+                    self.wheel_status.setText('同帧四轮rpm：'+' ｜ '.join('%s %.0f/%.0f' % (title,values['agv_w%d_t'%i],values['agv_w%d_a'%i]) for i,title in enumerate(('左前','右前','右后','左后')))+'（目标/实际）')
+                else:
+                    self.wheel_status.setText('轮速不同帧或过期，正在等同帧数据；本行核心数值留空，不据此调PID。')
             except OSError as exc:
                 self.host.log('码垛CSV写入失败：%s' % exc)
                 self.record_button.setChecked(False)
 
     def stop(self):
         self.timer.stop()
+        if self.profile_owned:
+            self.profile_owned = False
+            self.workspace.chassis_pid.csv_profile(False,'stack')
         if self.recorder is not None:
             count = self.recorder.count
             self.recorder.close()

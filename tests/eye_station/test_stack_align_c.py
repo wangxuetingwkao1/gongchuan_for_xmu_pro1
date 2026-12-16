@@ -7,14 +7,14 @@ d={n.targets[0].id:ast.literal_eval(n.value)for n in tree.body if isinstance(n,a
    and isinstance(n.targets[0],ast.Name)and n.targets[0].id in ('HEAD','MAIN')}
 code=d['MAIN'].split('int main(void){')[0]+r'''
 int main(void){
- reset(5);eye_home_done=1;Enter(0);home_x=home_y=home_yaw=0;
+ reset(5);eye_stack_min_frames=20;eye_home_done=1;Enter(0);home_x=home_y=home_yaw=0;
  arm_yaw_now=arm_work_yaw;arm_ext_now=eye_stack.observe_ext;arm_lift_now=eye_stack.observe_lift;
  ArmMotor_Hold();gimbal_motor.Speed=ext_motor.Speed=lift_motor.Speed=0;
  transit_started=1;transit_step=4;
  transit_stage=transit_goal=Pose(arm_work_yaw,eye_stack.observe_ext,eye_stack.observe_lift);
  /* Camera target is lost after the chassis already moved away from the entry. */
  pos.x=40;pos.y=20;pos.yaw=-10;eye_object.flags=0;vx=vy=wz=123;
- EyeStation_Stack();assert(eye_step==0&&vx==0&&vy==0&&wz==0&&eye_wait==4);
+ EyeStation_Stack();assert(eye_step==0&&vx==0&&vy==0&&wz>0&&eye_wait==4);
  /* Physical log: image yaw negative while car yaw became increasingly negative.
     Correction must be positive CCW, with no return-to-entry mixed into this cycle. */
  us+=5000;seq++;frame(4,1,lroundf(eye_align_x),lroundf(eye_align_y),eye_target_label,1,5);
@@ -27,7 +27,7 @@ int main(void){
  eye_object.flags=1;us+=(uint32_t)(eye_frame_ms*1000)+1;
  EyeStation_Stack();assert(vx==0&&vy==0&&wz==0);
  /* S0 has its own XY gain and a VECTOR speed cap, independent of placement. */
- pos.yaw=0;eye_stack_align_x=eye_stack_align_y=0;eye_stack_align_dead=3;eye_min_frames=3;
+ pos.yaw=0;eye_stack_align_x=eye_stack_align_y=0;eye_stack_align_dead=3;eye_min_frames=99;eye_stack_min_frames=3;eye_stack_align_min_speed=0;
  eye_stack_base_gain=.6f;eye_stack_base_speed=20;
  eye_stack_align_kp=1;eye_stack_align_kd=0;eye_stack_align_accel=1000;
  eye_align_gain=99;eye_base_hold_speed=99;
@@ -47,7 +47,48 @@ int main(void){
   EyeStation_Stack();assert(vx==0&&vy==0);
   assert(eye_step==(i==2?1:0));
  }
- puts("PASS actual stack S0: absolute zero heading held; visual yaw does not turn chassis; loss/clipping/stale stop in place instead of returning to entry; taught poses unaffected");
+
+ /* Independent two-frame XY gate: nonzero body yaw and arbitrary visual yaw do not block pickup. */
+ reset(5);eye_home_done=1;Enter(0);eye_min_frames=99;eye_stack_min_frames=2;
+ arm_yaw_now=arm_work_yaw;arm_ext_now=eye_stack.observe_ext;arm_lift_now=eye_stack.observe_lift;
+ ArmMotor_Hold();gimbal_motor.Speed=ext_motor.Speed=lift_motor.Speed=0;
+ transit_started=1;transit_step=4;transit_stage=transit_goal=Pose(arm_work_yaw,eye_stack.observe_ext,eye_stack.observe_lift);
+ pos.yaw=8;pos.t_us=us;stack_yaw_ready=0;
+ for(int k=0;k<2;k++){
+  us+=5000;seq++;frame(4,1,lroundf(eye_stack_align_x),lroundf(eye_stack_align_y),eye_target_label,1,5);
+  eye_object.yaw=k?-25:25;EyeStation_Stack();
+  assert(vx==0&&vy==0&&wz<0&&fabsf(wz)<=eye_stack_yaw_max+.0001f);
+  assert(eye_step==(k?1:0));
+ }
+ /* S1/S2 and S3~S5 all maintain zero heading, without returning to old field XY. */
+ pos.x=100;pos.y=-70;
+ for(int phase=1;phase<=5;phase++){
+  ArmPreset_Cancel();eye_step=phase;eye_substep=0;
+  drop_pose=Pose(arm_work_yaw,30,100);arm_lift_now=0;
+  vx=vy=wz=999;EyeStation_Stack();
+  assert(vx==0&&vy==0&&wz<0&&fabsf(wz)<=eye_stack_yaw_max+.0001f);
+ }
+ /* The 8mm residual in CSV used to command only ~2.6mm/s. The independent floor must reach6. */
+ ArmPreset_Cancel();arm_holding=0;Enter(0);pos.yaw=0;stack_yaw_ready=0;
+ eye_stack_align_x=eye_stack_align_y=0;eye_stack_align_dead=4;
+ eye_stack_base_gain=.8f;eye_stack_align_kp=.75f;eye_stack_align_kd=.03f;
+ eye_stack_align_accel=100;eye_stack_align_min_speed=6;eye_stack_base_speed=50;
+ arm_yaw_now=arm_work_yaw;arm_ext_now=eye_stack.observe_ext;arm_lift_now=eye_stack.observe_lift;ArmMotor_Hold();
+ gimbal_motor.Speed=ext_motor.Speed=lift_motor.Speed=0;
+ transit_started=1;transit_step=4;transit_stage=transit_goal=Pose(arm_work_yaw,eye_stack.observe_ext,eye_stack.observe_lift);
+ us+=5000;seq++;frame(4,1,8,0,eye_target_label,1,5);
+ for(int k=0;k<20;k++){EyeStation_Stack();us+=5000;}
+ assert(eye_step==0&&fabsf(hypotf(vx,vy)-6)<.01f);
+ assert(EyeStation_StackDriveActive()&&EyeStation_StackWheelKa(0)==0&&EyeStation_StackWheelKa(1)==0);
+ // 稳定回退：平移中仍使用完整的全场0度纠航，不再按平移轮速压缩。
+ pos.yaw=10;stack_yaw_ready=0;
+ float bounded=StackMoveYaw(0,12);assert(bounded<0&&fabsf(bounded)<=eye_stack_yaw_max+.00001f);
+ assert(fabsf(bounded)>.01f);
+ assert(fabsf(StackMoveYaw(12,12))>.01f); // 不再因斜向平移把纠航压到0
+ pos.yaw=0;
+ // Entering the window removes translation immediately, regardless of the previous six-mm/s floor.
+ seq++;frame(4,1,2,0,eye_target_label,1,5);EyeStation_Stack();assert(vx==0&&vy==0&&!EyeStation_StackDriveActive()&&EyeStation_StackWheelKa(0)==0);
+ puts("PASS actual stack S0: absolute zero heading held; visual yaw does not turn chassis; loss stops XY while heading holds0, no return to entry; taught poses unaffected");
 }
 '''
 with tempfile.TemporaryDirectory(prefix='stack_align_')as folder:

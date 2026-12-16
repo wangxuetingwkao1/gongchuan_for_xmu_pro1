@@ -1,0 +1,233 @@
+﻿{
+  "generated_local": "2026-12-17T01:48:20",
+  "project": "C:\\Users\\16844\\Desktop\\agv_stm32_eye_hand_stations_20261209",
+  "branch": "main",
+  "head": "e09c2a8ce5033d224331290bd531afd4f2c373e3",
+  "head_description": "2026-12-17 01:31:49 +0800 Merge origin/main history; keep current 2026-12-17 firmware (remote grab change already selectively ported)",
+  "git_status_before_handover": "M AGENTS.md\n M USER/eye_station.c\n M pid_tuner/action_tuning_data.py\n M pid_tuner/grab_diagnostics.py\n M tests/eye_station/test_actual_c.py\n M tests/eye_station/test_turntable_grab_c.py\n?? docs/eye_station/抓取入窗停修与放置P2守点_20261217.md",
+  "board_firmware": "未读取板上版本；最新编译未由本轮烧录验证",
+  "files": [
+    {
+      "path": "USER/UpctrlTask.c",
+      "size": 8522,
+      "modified_local": "2026-12-16T01:28:38",
+      "sha256": "a852c1aab947e0e234d74601a8b73e67c674daac2222549e1cb0306c840e9d1c"
+    },
+    {
+      "path": "USER/F407Practice.uvprojx",
+      "size": 48578,
+      "modified_local": "2026-12-13T22:51:35",
+      "sha256": "dc022edb3bbb100fea3020895948dae340759f99864e1a9a6f6977cb3b214520"
+    },
+    {
+      "path": "USER/eye_station.c",
+      "size": 72663,
+      "modified_local": "2026-12-17T01:36:39",
+      "sha256": "9bda0402dc9516b2c91d124b39e15fe4086e80ebf414c0ee0f4aa6631379b522"
+    },
+    {
+      "path": "USER/eye_station.h",
+      "size": 7863,
+      "modified_local": "2026-12-17T00:16:02",
+      "sha256": "536f5f955070ca988b37d3c17ad25c6309ac45a7b0ccb75fa344dcff77c089f0"
+    },
+    {
+      "path": "USER/eye_params.c",
+      "size": 21586,
+      "modified_local": "2026-12-17T01:19:02",
+      "sha256": "9017f7c40b9d1f3ee05f19141c5f39b549828b3bfc8929b9eb9b4977e1ae7244"
+    },
+    {
+      "path": "USER/eye_debug_table.inc",
+      "size": 53317,
+      "modified_local": "2026-12-17T01:19:02",
+      "sha256": "6a2839da2b42cd9bfe32d3af1a324b9f4e9ea89353a3cb1f6b7fb41f28c4cec6"
+    },
+    {
+      "path": "USER/arm_preset.c",
+      "size": 9122,
+      "modified_local": "2026-12-17T01:19:02",
+      "sha256": "2ebfb39cc99e1f6b76339922c7a9299218cb40bb30992708d991cb6324370e9e"
+    },
+    {
+      "path": "USER/arm_preset.h",
+      "size": 665,
+      "modified_local": "2026-12-17T01:19:02",
+      "sha256": "453f5f7c84dd189d25bc4d08af219ad3d3a1c9d97d2d094162f64e23cbbbd829"
+    },
+    {
+      "path": "USER/eye_case_test.c",
+      "size": 11100,
+      "modified_local": "2026-12-17T01:19:02",
+      "sha256": "771e5529ec8f103dfa043790ab60070eaebb4c18bc4edd0c1d6f4fe5cfa1acf2"
+    },
+    {
+      "path": "USER/eye_link.c",
+      "size": 7666,
+      "modified_local": "2026-12-16T21:55:41",
+      "sha256": "11c13fa95bc2e7106e7989a30909639224088dd4ff5714140003d6c3fa53f7a0"
+    },
+    {
+      "path": "USER/eye_link.h",
+      "size": 1689,
+      "modified_local": "2026-12-16T21:52:35",
+      "sha256": "367a6a7101f36b05f3ceed5ed8bbc05c8c808233d1b7477f397e471d0a4909d3"
+    },
+    {
+      "path": "USER/vision_comm.c",
+      "size": 15029,
+      "modified_local": "2026-12-09T00:21:09",
+      "sha256": "93d84b0cdc2beba78a5bb6abead08dbc54168c4b8af4167ba2d1a8cf3f51d183"
+    },
+    {
+      "path": "USER/vision_cmd.c",
+      "size": 4650,
+      "modified_local": "2026-12-16T21:52:35",
+      "sha256": "c9539ec01a12a4290f3bd86c35ef54cc3d39fed113f50a8f8b02411c61bf7cce"
+    },
+    {
+      "path": "USER/route_exec.c",
+      "size": 32713,
+      "modified_local": "2026-12-15T23:38:31",
+      "sha256": "41fe95b302f9d2b242afeda35e898314e3eb4568f0c44b0dc5903d0b402b0732"
+    },
+    {
+      "path": "USER/agv_navigation.c",
+      "size": 25474,
+      "modified_local": "2026-12-16T00:34:13",
+      "sha256": "e9b08e76a0cd95ea84b6754cdef4b5fc552c312f90782e19534aeea2ee938f7f"
+    },
+    {
+      "path": "USER/agv_route_profiles.c",
+      "size": 4809,
+      "modified_local": "2026-12-15T22:05:30",
+      "sha256": "8ca83f25b401a8bfcff51e2d0aebf01ee29737d2ef94af7b020f3f83e9da0a11"
+    },
+    {
+      "path": "USER/loc_source.c",
+      "size": 5444,
+      "modified_local": "2026-12-12T23:27:47",
+      "sha256": "c45c662e6470b31f1bc9426b1c66cb9c6c1b7385c0aba380f3efce1bfdfd11f8"
+    },
+    {
+      "path": "USER/action_localization.c",
+      "size": 41598,
+      "modified_local": "2026-12-15T23:37:50",
+      "sha256": "7ceb7a6a869244b3647f41a65dec094f9bba34772fc7ff7ec63cc4c996ac66d0"
+    },
+    {
+      "path": "USER/coord_tf.c",
+      "size": 3816,
+      "modified_local": "2026-12-12T22:33:10",
+      "sha256": "c2936b64cb9dc8c22d98f65998299567c7b7ddfcb45ce4346925ae894fa48a4f"
+    },
+    {
+      "path": "USER/arm_motor.c",
+      "size": 9633,
+      "modified_local": "2026-12-16T01:21:50",
+      "sha256": "497796314be36e8f0d7d5affde9459948b70d0a86b5a7402e9d6702c15c89a46"
+    },
+    {
+      "path": "USER/mechanism_control.c",
+      "size": 28441,
+      "modified_local": "2026-12-16T21:55:41",
+      "sha256": "eb568cc9a7ce1c2108882553b3610458719b0b25d52097f6298db5f0def7e5f9"
+    },
+    {
+      "path": "USER/motor_bus.h",
+      "size": 1880,
+      "modified_local": "2026-12-16T09:00:10",
+      "sha256": "5596d95354a48cf5d2d1c0b8e74b2e330e4ea805875a1deed58d77c0a36a3205"
+    },
+    {
+      "path": "USER/dbg_link.c",
+      "size": 91638,
+      "modified_local": "2026-12-15T22:05:30",
+      "sha256": "ab39d28b2ee9430cec3db71fc57f32202519d2f0adfde04ff4d41c4960188aac"
+    },
+    {
+      "path": "pid_tuner/action_tuner.py",
+      "size": 106718,
+      "modified_local": "2026-12-16T22:06:27",
+      "sha256": "393f3ada987d538eb0da080aec0dd7f9921dfd215633cbc5d528ea945c7715dc"
+    },
+    {
+      "path": "pid_tuner/action_tuning_data.py",
+      "size": 90276,
+      "modified_local": "2026-12-17T01:37:13",
+      "sha256": "1bee7f8ffac2920ec9d12d3382ccc46861433b8b628711d016489a3480ff5d41"
+    },
+    {
+      "path": "pid_tuner/grab_diagnostics.py",
+      "size": 8666,
+      "modified_local": "2026-12-17T01:37:13",
+      "sha256": "70b03450c3e7aaa7897867f11af4ca51394e2f5b84e74d39483a0f9d29ee8b97"
+    },
+    {
+      "path": "pid_tuner/session_recorder.py",
+      "size": 6895,
+      "modified_local": "2026-12-15T22:05:30",
+      "sha256": "d540b47f5d85b219585d426b4c4b49a6a2debe13b039323d954cf695f44c1d89"
+    },
+    {
+      "path": "pid_tuner/chassis_csv.py",
+      "size": 1617,
+      "modified_local": "2026-12-13T04:37:35",
+      "sha256": "e79da76ea7cb36da3be626f2e188457c5bd7d7be1b68e8dbd5072a0c76f34ff8"
+    },
+    {
+      "path": "tests/eye_station/test_actual_c.py",
+      "size": 18530,
+      "modified_local": "2026-12-17T01:38:16",
+      "sha256": "a35d00e20385ac703de1b3e508a10b140d03f583ed522d232e89286343eb5e07"
+    },
+    {
+      "path": "tests/eye_station/test_turntable_grab_c.py",
+      "size": 7404,
+      "modified_local": "2026-12-17T01:37:13",
+      "sha256": "beb8d346f311161cbc75d751793059c36452b384743160c97b654765a468287e"
+    },
+    {
+      "path": "tests/eye_station/test_grab_verify_flow_c.py",
+      "size": 4376,
+      "modified_local": "2026-12-16T23:43:06",
+      "sha256": "f5dbdef8bd71b8d358345f2ff0af1d680a64171025af1a4845859ed6a351aef0"
+    },
+    {
+      "path": "tests/eye_station/test_stack_fixed_place_c.py",
+      "size": 3998,
+      "modified_local": "2026-12-17T01:22:00",
+      "sha256": "ee5fdf01d52d4fffb2ea9a58bffc15ba15370aff94b5cc08c6040f210e65fdcf"
+    },
+    {
+      "path": "tests/eye_station/test_back_tray_tail_c.py",
+      "size": 4621,
+      "modified_local": "2026-12-17T00:59:33",
+      "sha256": "d7e82a06f9f75ad41ebb850f4d1fda98e96920c6c5fbac72e08af3f00a7dc95f"
+    },
+    {
+      "path": "build_grab_window_place_hold_1217.log",
+      "size": 318,
+      "modified_local": "2026-12-17T01:37:25",
+      "sha256": "525fc0b3209c60a75213fbfa2936b2a0745e28f28ed11a3aa2ab9346f4eff196"
+    },
+    {
+      "path": "OBJ/F407Practice.hex",
+      "size": 856559,
+      "modified_local": "2026-12-17T01:37:24",
+      "sha256": "796094c2cd1e14c040339b978427b584fce7c4bd938554fd62b7a03a2178d7a3"
+    }
+  ],
+  "handover_documents": [
+    {
+      "path": "当前项目交接_20261217_抓取与放置.md",
+      "size": 37501,
+      "sha256": "fe125644befcb040106743fede496cd2e1e6c88387db0281e00e481e5ec39209"
+    },
+    {
+      "path": "docs/eye_station/交接_20261217/参数源码快照_20261217.md",
+      "size": 77240,
+      "sha256": "761494aa2fa35c9c097b0b5f086f42797bb927636ebe10d54b1d98c0e78cbb16"
+    }
+  ]
+}

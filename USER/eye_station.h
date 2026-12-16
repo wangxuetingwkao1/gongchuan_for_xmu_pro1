@@ -28,6 +28,10 @@ extern volatile uint8_t eye_batch, eye_item, eye_done, eye_missing, eye_error, e
 extern volatile uint8_t eye_setup_ready, eye_auto_back, eye_teach_mask, eye_job;
 extern volatile uint8_t eye_colors[2][3], eye_rings[2][3];
 extern volatile uint8_t eye_task_valid, eye_slot, eye_label, eye_ring, eye_stable;
+/* 自动采集的相机XY参考，不是机构示教；mask位0/1/2为环1/2/3。 */
+extern volatile uint8_t eye_place_ref_mask, eye_place_align_ring;
+extern volatile float eye_place_ref_x[3], eye_place_ref_y[3];
+extern volatile float eye_place_align_x, eye_place_align_y;
 extern volatile uint8_t eye_min_frames, eye_second_align;
 extern volatile uint8_t eye_grab_fixed_mode;
 extern volatile float eye_grab_extend_mm;
@@ -122,8 +126,12 @@ uint8_t EyeStation_ResolveObservation(uint8_t type, uint8_t label, volatile uint
 extern volatile float eye_grab_low_x, eye_grab_low_y, eye_grab_drop_speed, eye_grab_lift_dead;
 extern volatile float eye_grab_drop_p, eye_grab_drop_i, eye_grab_drop_d;
 extern volatile float eye_grab_yaw_p, eye_grab_yaw_d, eye_grab_yaw_share;
+extern volatile float eye_grab_yaw_p_high, eye_grab_yaw_d_high, eye_grab_slew_mix;
+extern volatile float eye_grab_wheel_kv[4];
 extern volatile float eye_grab_wheel_ka[4];
 float EyeStation_GrabWheelKa(uint8_t index);
+float EyeStation_GrabWheelKv(uint8_t index);
+float EyeStation_GrabSlewMix(void);
 
 extern volatile float eye_grab_close_x, eye_grab_close_y;
 
@@ -144,3 +152,19 @@ extern volatile float eye_stack_prepare_deg, eye_back_open_deg, eye_back_open_ms
 
 extern volatile uint8_t eye_grab_yaw_enable;
 extern volatile float eye_grab_yaw_max;
+
+/* 码垛独立XY确认和固定0度航向，不与放置/抓回共用门槛。 */
+extern volatile uint8_t eye_stack_min_frames;
+extern volatile float eye_stack_align_min_speed, eye_stack_align_filter_ms, eye_stack_yaw_p, eye_stack_yaw_d, eye_stack_yaw_max, eye_stack_yaw_dead;
+
+extern volatile float eye_grab_yaw_floor; /* 抓取平移中的低速纠航可用额度rad/s。 */
+
+/* 码垛S0独立横移纠航/前馈，其他Case不启用。 */
+extern volatile float eye_stack_move_yaw_p, eye_stack_move_yaw_d, eye_stack_yaw_share, eye_stack_move_yaw_max, eye_stack_slew_mix, eye_stack_yaw_cap;
+extern volatile float eye_stack_wheel_kv[4], eye_stack_wheel_ka[4];
+uint8_t EyeStation_StackDriveActive(void);
+float EyeStation_StackWheelKv(uint8_t index);
+float EyeStation_StackWheelKa(uint8_t index);
+float EyeStation_StackSlewMix(void);
+
+extern volatile float eye_grab_confirm_ms; /* 高位一次漏检只保留确认，不延长控制帧龄。 */

@@ -167,14 +167,15 @@ void upctrl_task(void *p_arg)
 void UpCtrlTask_Init(void)
 {
     PID_Struct speed_pid;
+    extern PID_Struct base_speed_pid[4];
     McuHeartbeat_Init(); /* Flash鍚姩鏃ュ織鍦ㄦ満鏋勬帶鍒跺惎鍔ㄥ墠鍐欏叆銆?*/
     M_BaseMove_Init();
 
     /* 涓庡疄缂栫増鏈竴鑷达細鐮佸灈鍒濆閫熷害鐜部鐢ㄩ粯璁M2006閫熷害鐜弬鏁般€?*/
     speed_pid = PID_Get_RM2006_Speed_Pid();
-    stack_sp_P = speed_pid.P;
-    stack_sp_I = speed_pid.I;
-    stack_sp_D = speed_pid.D;
+    stack_sp_P = base_speed_pid[0].P; /* 新码垛S0独立入口，默认沿用已初始化四轮6/.15/.20。 */
+    stack_sp_I = base_speed_pid[0].I;
+    stack_sp_D = base_speed_pid[0].D;
     grab_sp_P = speed_pid.P;
     grab_sp_I = speed_pid.I;
     grab_sp_D = speed_pid.D;

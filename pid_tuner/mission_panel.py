@@ -66,6 +66,7 @@ TRACE_NAMES = (
     'eye_du', 'eye_dv', 'arm_ext_now', 'arm_lift_now', 'arm_yaw_now', 'eye_ext_error', 'eye_lift_error',
     *LOC_RECOVERY_NAMES,
 )
+TRACE_NAMES = tuple(dict.fromkeys(list(TRACE_NAMES) + ['eye_place_ref_mask', 'eye_place_ref_x1', 'eye_place_ref_y1', 'eye_place_ref_x2', 'eye_place_ref_y2', 'eye_place_ref_x3', 'eye_place_ref_y3', 'eye_place_align_ring', 'eye_place_align_x', 'eye_place_align_y', 'eye_ring', 'eye_slot', 'eye_target_label', 'eye_item']))
 
 
 class MissionWorkspace(W.QWidget):

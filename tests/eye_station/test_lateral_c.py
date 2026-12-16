@@ -11,8 +11,19 @@ mix=base[base.index('static void BaseMove_Output'):base.index('void BaseMove_P2P
 init=base[base.rindex('static void Wheel_Init'):].split('\n}')[0]+'\n}'
 test=HEAD+lat+decls+''.join(function(n) for n in ('Base_Rel_Finish','Base_Rel_Update'))+r'''
 #include <stdlib.h>
-uint8_t EyeStation_GrabDriveActive(void){return 0;}
-float EyeStation_GrabWheelKa(uint8_t index){(void)index;return 0;}
+static uint8_t test_grab_active, test_stack_active;
+static float test_stack_ka[4],test_stack_kv[4];
+volatile float stack_sp_P=6,stack_sp_I=.15f,stack_sp_D=.2f;
+static float used_p[4],used_i[4],used_d[4];
+static float test_grab_ka[4], test_grab_kv[4], test_grab_mix;
+uint8_t EyeStation_GrabDriveActive(void){return test_grab_active;}
+float EyeStation_GrabWheelKa(uint8_t index){return index<4?test_grab_ka[index]:0;}
+float EyeStation_GrabWheelKv(uint8_t index){return index<4?test_grab_kv[index]:0;}
+float EyeStation_GrabSlewMix(void){return test_grab_mix;}
+uint8_t EyeStation_StackDriveActive(void){return test_stack_active;}
+float EyeStation_StackWheelKa(uint8_t i){return i<4&&test_stack_active?test_stack_ka[i]:0;}
+float EyeStation_StackWheelKv(uint8_t i){return i<4&&test_stack_active?test_stack_kv[i]:0;}
+float EyeStation_StackSlewMix(void){return .75f;}
 #define pi 3.14159265f
 #define BASE_LENGTH 210.f
 #define BASE_WIDTH 260.f
@@ -28,7 +39,7 @@ typedef struct {int Current,Max_Current,Now_Speed,Out_Spd;} Motor_Ctrl_Node;
 Motor_Ctrl_Node base_move_node[4];PID_Struct base_speed_pid[4];
 float base_body_vx,base_body_vy,base_body_w,wheel_dir[4],wheel_w_dir[4],wheel_distance,last_wheel_speed[4];
 int field_limit,base_commanded;
-void MotorNode_Update_Spd(int s,Motor_Ctrl_Node*m){m->Out_Spd=s;m->Current=0;}
+void MotorNode_Update_Spd(int s,Motor_Ctrl_Node*m){int i=m-base_move_node;used_p[i]=base_speed_pid[i].P;used_i[i]=base_speed_pid[i].I;used_d[i]=base_speed_pid[i].D;m->Out_Spd=s;m->Current=0;}
 void MotorNode_Update_Current(int c,Motor_Ctrl_Node*m){m->Current=c;}
 void MotorList_Excute_RM_Group(int g,int r){}
 '''+mix+init+r'''
@@ -152,6 +163,28 @@ int main(void){
  }
  lat_phase=0;lat_cmd=4;Base_Rel_Update(now);lat_cfg.yaw_share=0;lat_cmd=1;Base_Rel_Update(now);
  assert(!lat_phase && base_rel_state==7);
+ // Normal grab path uses its own four-wheel Kv/Ka callbacks, not the lateral-test arrays.
+ lat_phase=0;field_limit=0;test_grab_active=1;
+ for(int i=0;i<4;i++){test_grab_ka[i]=0;test_grab_kv[i]=i+1;}
+ BaseMove_Output(0,0,0);BaseMove_Output(100,0,0);
+ for(int i=0;i<4;i++)assert(base_move_node[i].Current==(i+1)*base_move_node[i].Out_Spd);
+ for(int i=0;i<4;i++){test_grab_kv[i]=0;test_grab_ka[i]=i+1;}
+ BaseMove_Output(0,0,0);BaseMove_Output(100,0,0);
+ for(int i=0;i<4;i++)assert(base_move_node[i].Current!=0);
+ // Independent stack S0 wheel PID and FF must execute, then restore the original wheel PID.
+ lat_phase=0;field_limit=0;test_grab_active=0;
+ for(int i=0;i<4;i++){test_grab_ka[i]=test_grab_kv[i]=0;test_stack_ka[i]=test_stack_kv[i]=0;}
+ for(int k=0;k<40;k++)BaseMove_Output(0,0,0);
+ test_stack_active=1;test_stack_ka[0]=4;
+ for(int i=0;i<4;i++){base_speed_pid[i].P=8;base_speed_pid[i].I=.3f;base_speed_pid[i].D=.4f;}
+ BaseMove_Output(50,0,0);
+ assert(base_move_node[0].Current==-240&&base_move_node[1].Current==0);
+ for(int i=0;i<4;i++){
+  assert(fabsf(used_p[i]-6)<.0001f&&fabsf(used_i[i]-.15f)<.0001f&&fabsf(used_d[i]-.2f)<.0001f);
+  assert(fabsf(base_speed_pid[i].P-8)<.0001f&&fabsf(base_speed_pid[i].I-.3f)<.0001f&&fabsf(base_speed_pid[i].D-.4f)<.0001f);
+ }
+ test_stack_active=0;BaseMove_Output(0,0,0);
+ for(int i=0;i<4;i++)assert(used_p[i]==8&&base_move_node[i].Current==0);
  puts("PASS lateral: yaw budget, baseline, legacy, four-wheel FF, start, brake, reversal, zero, bounds, stop");
 }
 '''

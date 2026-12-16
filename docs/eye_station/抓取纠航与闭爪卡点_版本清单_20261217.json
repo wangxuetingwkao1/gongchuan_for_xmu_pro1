@@ -1,0 +1,14 @@
+﻿{
+  "generated_local": "2026-12-17T04:04:59",
+  "build": "build_grab_yaw_floor_close5_1217.log",
+  "flashed": false,
+  "sha256": {
+    "USER/eye_station.c": "9c56b8fac14aa00caacab289c48c52e757dc51e020966a3be082cddb212b2d8e",
+    "USER/eye_station.h": "4983d1ce4ff5de3d896a82ecc4a7730423d26a2f4dda93ec541293a8310e3956",
+    "USER/eye_params.c": "7d2c3e4f91a1d5e8a6de15292a527b1e1467cfbbd506c8bb07d1745c2d77b81f",
+    "USER/eye_debug_table.inc": "81489e4ebb682c84d93fbd4e4f8a270328aa59dd2e56ddcacf8a681dc6899ce6",
+    "pid_tuner/action_tuning_data.py": "61eaf1e744a6337e2bde2ceafcf422c18c30f36efef1eb5173bfdd808f44d8ce",
+    "pid_tuner/grab_diagnostics.py": "bbbc6d4646fc9e36e799fe848a832d2ed8ae2e46215b338d05baa88f147d86d3",
+    "OBJ/F407Practice.hex": "c7ab4c4849c74de5ab243629a924fb1671294a7f52906c136061fc556fe87d79"
+  }
+}

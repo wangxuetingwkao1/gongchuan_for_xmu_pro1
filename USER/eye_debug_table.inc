@@ -509,9 +509,9 @@ F32RW(8474,"eye_grab_feed_dir",eye_grab_feed_dir,-1,1,"",'E',"抓取伸出方向
  F32RW(8543,"eye_grab_drop_p",eye_grab_drop_p,-3.402823466e38f,3.402823466e38f,"",'E',"G3升降速度环P"),
  F32RW(8544,"eye_grab_drop_i",eye_grab_drop_i,-3.402823466e38f,3.402823466e38f,"",'E',"G3升降速度环I"),
  F32RW(8545,"eye_grab_drop_d",eye_grab_drop_d,-3.402823466e38f,3.402823466e38f,"",'E',"G3升降速度环D"),
- F32RW(8546,"eye_grab_yaw_p",eye_grab_yaw_p,-3.402823466e38f,3.402823466e38f,"",'E',"抓取底盘纠航P"),
- F32RW(8547,"eye_grab_yaw_d",eye_grab_yaw_d,-3.402823466e38f,3.402823466e38f,"",'E',"抓取底盘纠航D"),
- F32RW(8548,"eye_grab_yaw_share",eye_grab_yaw_share,-3.402823466e38f,3.402823466e38f,"",'E',"抓取纠航占比"),
+ F32RW(8546,"eye_grab_yaw_p",eye_grab_yaw_p,-3.402823466e38f,3.402823466e38f,"",'E',"抓取低速纠航P（≤100mm/s）"),
+ F32RW(8547,"eye_grab_yaw_d",eye_grab_yaw_d,-3.402823466e38f,3.402823466e38f,"",'E',"抓取低速纠航D（≤100mm/s）"),
+ F32RW(8548,"eye_grab_yaw_share",eye_grab_yaw_share,-3.402823466e38f,3.402823466e38f,"",'E',"抓取纠航占比，默认0.8"),
  F32RW(8549,"eye_grab_ka1",eye_grab_wheel_ka[0],0,100,"",'E',"抓取轮1增量前馈"),
  F32RW(8550,"eye_grab_ka2",eye_grab_wheel_ka[1],0,100,"",'E',"抓取轮2增量前馈"),
  F32RW(8551,"eye_grab_ka3",eye_grab_wheel_ka[2],0,100,"",'E',"抓取轮3增量前馈"),
@@ -539,7 +539,7 @@ F32RW(8474,"eye_grab_feed_dir",eye_grab_feed_dir,-1,1,"",'E',"抓取伸出方向
  F32RW(8570,"eye_place_pose_mm",eye_place_pose_mm,0,10,"mm",'E',"放置松爪前机构位置容差，不等转速门槛"),
  F32RW(8571,"eye_place_pose_deg",eye_place_pose_deg,0,10,"deg",'E',"放置松爪前云台角度容差"),
 
- F32RW(8572,"eye_grab_lift_rpm",eye_grab_lift_rpm,1,20000,"rpm",'E',"抓取升降最高转速，默认7500，6000恢复原值"),
+ F32RW(8572,"eye_grab_lift_rpm",eye_grab_lift_rpm,1,20000,"rpm",'E',"抓取升降最高转速，默认15000，原7500"),
 
  F32RW(8573,"eye_pick_tray_1",eye_pick_tray_deg[0],0,1000,"",'E',"取车盘1槽起始角"),
  F32RW(8574,"eye_pick_tray_2",eye_pick_tray_deg[1],0,1000,"",'E',"取车盘2槽起始角"),
@@ -554,7 +554,7 @@ F32RW(8474,"eye_grab_feed_dir",eye_grab_feed_dir,-1,1,"",'E',"抓取伸出方向
  F32RW(8583,"eye_back_open_deg",eye_back_open_deg,0,1000,"",'E',"抓回作业张爪角"),
  F32RW(8584,"eye_back_open_ms",eye_back_open_ms,0,1000,"",'E',"抓回张爪等待ms"),
  U8RW(8585,"eye_grab_yaw_enable",eye_grab_yaw_enable,0,1,"",'E',"抓取纠航开关；不作为入窗或闭爪条件"),
- F32RW(8586,"eye_grab_yaw_max",eye_grab_yaw_max,0,3,"rad/s",'E',"抓取纠航角速度上限，默认0.3"),
+ F32RW(8586,"eye_grab_yaw_max",eye_grab_yaw_max,0,3,"rad/s",'E',"抓取纠航角速度上限，默认0.4"),
 
  F32RW(8587,"eye_align_speed",eye_align_speed,0,1000,"mm/s",'E',"放置S0平移合速度上限，默认20"),
  F32RW(8588,"eye_align_yaw_max",eye_align_yaw_max,0,3,"rad/s",'E',"放置S0纠航速度上限，默认0.10"),
@@ -565,3 +565,52 @@ F32RW(8474,"eye_grab_feed_dir",eye_grab_feed_dir,-1,1,"",'E',"抓取伸出方向
 
  F32RW(8594,"eye_align_min_speed",eye_align_min_speed,0,100,"mm/s",'E',"放置S0窗外微移合速度，默认3，入窗停，0关闭"),
  F32RW(8595,"eye_align_yaw_kd",eye_align_yaw_kd,0,10,"",'E',"放置S0全场角速度阻尼，默认0.25"),
+
+ F32RW(8596,"eye_grab_yaw_p_high",eye_grab_yaw_p_high,-3.402823466e38f,3.402823466e38f,"",'E',"抓取高速纠航P，设定横移限速≥200mm/s使用"),
+ F32RW(8597,"eye_grab_yaw_d_high",eye_grab_yaw_d_high,-3.402823466e38f,3.402823466e38f,"",'E',"抓取高速纠航D"),
+ F32RW(8598,"eye_grab_slew_mix",eye_grab_slew_mix,0,1,"",'E',"抓取高速纠航优先权重，默认0.75"),
+ F32RW(8599,"eye_grab_kv1",eye_grab_wheel_kv[0],0,100,"",'E',"抓取轮1速度前馈Kv"),
+ F32RW(8600,"eye_grab_kv2",eye_grab_wheel_kv[1],0,100,"",'E',"抓取轮2速度前馈Kv"),
+ F32RW(8601,"eye_grab_kv3",eye_grab_wheel_kv[2],0,100,"",'E',"抓取轮3速度前馈Kv"),
+ F32RW(8602,"eye_grab_kv4",eye_grab_wheel_kv[3],0,100,"",'E',"抓取轮4速度前馈Kv"),
+
+ /* 自动三环图像参考，只读，不是机构示教。 */
+ U8RO(8610,"eye_place_ref_mask",eye_place_ref_mask,"",'E',"三环参考位图1/2/4，齐全7；每次启动重采"),
+ F32RO(8611,"eye_place_ref_x1",eye_place_ref_x[0],"mm",'E',"环1参考相机X"),
+ F32RO(8612,"eye_place_ref_y1",eye_place_ref_y[0],"mm",'E',"环1参考相机Y"),
+ F32RO(8613,"eye_place_ref_x2",eye_place_ref_x[1],"mm",'E',"环2参考相机X"),
+ F32RO(8614,"eye_place_ref_y2",eye_place_ref_y[1],"mm",'E',"环2参考相机Y"),
+ F32RO(8615,"eye_place_ref_x3",eye_place_ref_x[2],"mm",'E',"环3参考相机X"),
+ F32RO(8616,"eye_place_ref_y3",eye_place_ref_y[2],"mm",'E',"环3参考相机Y"),
+ U8RO(8617,"eye_place_align_ring",eye_place_align_ring,"",'E',"P1当前视觉回准的地面环"),
+ F32RO(8618,"eye_place_align_x",eye_place_align_x,"mm",'E',"当前视觉X目标"),
+ F32RO(8619,"eye_place_align_y",eye_place_align_y,"mm",'E',"当前视觉Y目标"),
+
+ /* 码垛固定0度及S0独立确认；不使用视觉yaw。 */
+ U8RW(8620,"eye_stack_min_frames",eye_stack_min_frames,1,255,"",'E',"码垛XY确认新帧数，恢复原3帧，不等航向入窗"),
+ F32RW(8621,"eye_stack_align_min_speed",eye_stack_align_min_speed,0,3.402823466e38f,"",'E',"S0窗外最低微移mm/s，入窗立即停"),
+ F32RW(8622,"eye_stack_align_filter_ms",eye_stack_align_filter_ms,0,3.402823466e38f,"",'E',"S0误差变化率D滤波ms"),
+ F32RW(8623,"eye_stack_yaw_p",eye_stack_yaw_p,0,3.402823466e38f,"",'E',"全程固定全场0度，P"),
+ F32RW(8624,"eye_stack_yaw_d",eye_stack_yaw_d,0,3.402823466e38f,"",'E',"全场yaw角速度阻尼D"),
+ F32RW(8625,"eye_stack_yaw_max",eye_stack_yaw_max,0,3.402823466e38f,"",'E',"全程纠向0度的角速度上限rad/s"),
+ F32RW(8626,"eye_stack_yaw_dead",eye_stack_yaw_dead,0,3.402823466e38f,"",'E',"航向停修死区度，不挡S0推进"),
+
+ F32RW(8627,"eye_grab_yaw_floor",eye_grab_yaw_floor,0,3.402823466e38f,"rad/s",'E',"抓取平移时低速纠航额度，默认0.04；非最低实际转速，0关闭"),
+
+ /* 码垛S0独立横移，编号不复用抓取。 */
+ F32RW(8628,"eye_stack_move_yaw_p",eye_stack_move_yaw_p,0,3.402823466e38f,"",'E',"S0平移中定位0度纠航P"),
+ F32RW(8629,"eye_stack_move_yaw_d",eye_stack_move_yaw_d,0,3.402823466e38f,"",'E',"S0平移中纠航D"),
+ F32RW(8630,"eye_stack_yaw_share",eye_stack_yaw_share,0,3.402823466e38f,"",'E',"S0转向占可用轮速预算，避免压掉平移"),
+ F32RW(8631,"eye_stack_move_yaw_max",eye_stack_move_yaw_max,0,3.402823466e38f,"",'E',"S0平移纠航角速度上限rad/s"),
+ F32RW(8632,"eye_stack_slew_mix",eye_stack_slew_mix,0,3.402823466e38f,"",'E',"S0高速纠航轮组斜坡优先权重"),
+ F32RW(8633,"eye_stack_kv1",eye_stack_wheel_kv[0],0,3.402823466e38f,"",'E',"码垛S0轮1 kv，顺序左前/右前/右后/左后"),
+ F32RW(8634,"eye_stack_kv2",eye_stack_wheel_kv[1],0,3.402823466e38f,"",'E',"码垛S0轮2 kv，顺序左前/右前/右后/左后"),
+ F32RW(8635,"eye_stack_kv3",eye_stack_wheel_kv[2],0,3.402823466e38f,"",'E',"码垛S0轮3 kv，顺序左前/右前/右后/左后"),
+ F32RW(8636,"eye_stack_kv4",eye_stack_wheel_kv[3],0,3.402823466e38f,"",'E',"码垛S0轮4 kv，顺序左前/右前/右后/左后"),
+ F32RW(8637,"eye_stack_ka1",eye_stack_wheel_ka[0],0,3.402823466e38f,"",'E',"码垛S0轮1 ka，顺序左前/右前/右后/左后"),
+ F32RW(8638,"eye_stack_ka2",eye_stack_wheel_ka[1],0,3.402823466e38f,"",'E',"码垛S0轮2 ka，顺序左前/右前/右后/左后"),
+ F32RW(8639,"eye_stack_ka3",eye_stack_wheel_ka[2],0,3.402823466e38f,"",'E',"码垛S0轮3 ka，顺序左前/右前/右后/左后"),
+ F32RW(8640,"eye_stack_ka4",eye_stack_wheel_ka[3],0,3.402823466e38f,"",'E',"码垛S0轮4 ka，顺序左前/右前/右后/左后"),
+ F32RO(8641,"eye_stack_yaw_cap",eye_stack_yaw_cap,"rad/s",'E',"码垛S0当前转向额度，防止抵消平移"),
+
+ F32RW(8642,"eye_grab_confirm_ms",eye_grab_confirm_ms,0,3.402823466e38f,"ms",'E',"高位一次漏检确认记忆300ms，不延长控制图龄或允许旧图闭爪"),
