@@ -12,6 +12,8 @@ with tempfile.TemporaryDirectory(prefix='agv_session_')as d:
  rec.record('catalog',parameters={'7':{'id':7,'name':'tested'},'8':{'id':8,'name':'unread'}})
  rec.record('snapshot',values={'tested':{'value':3.5,'age_ms':1200,'received':True},'unread':{'value':None,'age_ms':None,'received':False}})
  rec.record('telemetry',values=[1,float('nan'),float('inf')],mapping_valid=False)
+ rec.record('telemetry',accepted=True,names=['eye_active','eye_station','eye_step','eye_grab_goal_x'],values=[1,1,3,-80.5])
+ rec.record('telemetry',accepted=True,names=['base_rel_active'],values=[1])
  def write(n):
   for i in range(100):rec.record('rx_line',line='V %d %d'%(n,i))
  workers=[threading.Thread(target=write,args=(i,))for i in range(3)]
@@ -32,4 +34,7 @@ with tempfile.TemporaryDirectory(prefix='agv_session_')as d:
  actions=list(csv.DictReader((rec.directory/'operations.csv').open(encoding='utf-8-sig')))
  assert {'command_requested','tx_wire'}<={a['event']for a in actions}
  assert rec.written==len(rows)
+ frames=[r for r in csv.DictReader((rec.directory/'debug.csv').open(encoding='utf-8-sig')) if r['event']=='telemetry']
+ assert frames[-2]['当前状态']=='抓取' and frames[-2]['eye_grab_goal_x']=='-80.5'
+ assert frames[-1]['当前状态']=='相对移动' and not frames[-1]['eye_step']
 print('PASS full session journal: all300 concurrent events, exact RX/TX bytes and offsets, unknown/stale metadata, nonfinite samples, clean drain; no serial opened')

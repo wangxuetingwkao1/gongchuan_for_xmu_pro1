@@ -19,4 +19,14 @@ void EyeLink_Status(void);
 void EyeLink_Tick(uint8_t station);
 uint8_t EyeLink_Frame(uint8_t code, const uint8_t *data, uint8_t len, uint32_t received_us);
 uint8_t EyeLink_Visible(const EyeObservation *frame);
+uint8_t EyeLink_VisibleGrab(const EyeObservation *frame); /* 抓取：目标可见即用，不因贴边/多目标标志丢弃。 */
 #endif
+
+/* 可选抓取入槽复核。任务job使用批内件号1~3，与内部eye_job计数分开。 */
+extern volatile uint8_t eye_verify_enable, eye_verify_cmd, eye_verify_state, eye_verify_seq;
+extern volatile uint8_t eye_verify_result, eye_verify_seen, eye_verify_retries;
+extern volatile uint32_t eye_verify_ignored;
+void EyeVerify_Begin(uint8_t batch, uint8_t job, uint8_t slot, uint8_t color);
+void EyeVerify_Cancel(void);
+void EyeVerify_Update(uint32_t now);
+uint8_t EyeVerify_Frame(const uint8_t *data, uint8_t length, uint32_t now);

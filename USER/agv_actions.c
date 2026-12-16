@@ -28,9 +28,9 @@ volatile uint32_t act_tx43_count; /* 累计发送0x43次数；发送时刻与完
 static uint8_t s_announced; /* 本轮是否已发送0x43，防止重复发送 */
 volatile uint8_t dbg_hold_case = 0U; /* 0=正常；非0=暂停在指定步号，底盘停车 */
 volatile uint8_t dbg_skip_align = 0U; /* 0=正常视觉逼近；1=调机构时跳过视觉逼近 */
-volatile float tray_id1_deg = 30.0f; /* 车载料盘1号槽绝对角度，单位：度 */
-volatile float tray_id2_deg = 147.0f; /* 车载料盘2号槽绝对角度，单位：度 */
-volatile float tray_id3_deg = 268.0f; /* 车载料盘3号槽绝对角度，单位：度 */
+volatile float tray_id1_deg = 25.0f; /* 车载料盘1号槽绝对角度，单位：度 */
+volatile float tray_id2_deg = 140.0f; /* 车载料盘2号槽绝对角度，单位：度 */
+volatile float tray_id3_deg = 260.0f; /* 车载料盘3号槽绝对角度，单位：度 */
 volatile uint32_t tray_cmd_cnt = 0U; /* 料盘目标下发次数 */
 volatile float tray_err_now = 0.0f; /* 料盘目标与软件当前角度的绝对差，单位：度 */
 

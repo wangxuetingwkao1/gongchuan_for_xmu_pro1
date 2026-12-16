@@ -1,4 +1,4 @@
-﻿"""机构与四状态机专用入口。通信复用原面板，写入必须ACK后回读。"""
+"""机构与四状态机专用入口。通信复用原面板，写入必须ACK后回读。"""
 import csv
 import json
 import math
@@ -42,6 +42,7 @@ LIVE = FAST + [
     'eye_wire_color', 'eye_wire_slot', 'eye_wire_ring', 'eye_wire_job', 'eye_wire_station',
     'eye_qr_count', 'eye_qr_bad', 'eye_qr_result', 'arm_work_yaw',
     'eye_setup_ready', 'eye_task_valid', 'eye_min_frames']
+LIVE += ['eye_verify_state','eye_verify_seq','eye_verify_result','eye_verify_seen','eye_verify_retries']
 LIVE += ['eye_test_station', 'eye_test_case', 'eye_test_slot', 'eye_test_ring', 'eye_test_active', 'eye_test_state', 'eye_test_error', 'eye_test_phase', 'eye_test_ms', 'eye_test_mask']
 LIVE += ['manual_send_state', 'manual_tx39_count', 'manual_tx43_count', 'manual_tx45_count']
 LIVE += ['motor_can_bus', 'base_rel_axes_version', 'base_rel_block',
@@ -50,7 +51,7 @@ LIVE += ['agv_sp%d_%s' % (i, axis) for i in range(4) for axis in 'PID']
 LIVE += ['agv_w%d_%s' % (i, axis) for i in range(4) for axis in ('t', 'a')]
 LIVE += ['base_rx_%d' % i for i in range(1,5)] + ['arm_rx_5', 'arm_rx_6', 'arm_rx_7']
 LIVE += BACK_CSV_FIELDS
-LIVE = list(dict.fromkeys(LIVE))  # 前43路必须含真实Case、采用标志、卡点和动作输出。
+LIVE = list(dict.fromkeys(['eye_front_x','eye_grab_goal_x']+LIVE))
 FLOW_FIELDS = ['eye_active', 'eye_station', 'eye_batch', 'eye_cmd', 'eye_step', 'eye_substep',
                'eye_wait', 'eye_error', 'eye_done', 'eye_missing']
 GUARD = ['eye_active', 'eye_step', 'eye_wait', 'eye_error']
@@ -111,7 +112,7 @@ def case_comments(kind):
         step, text = int(m[1]), (m[2] or '').strip()
         result.append((step, CASE_HELP.get(kind, {}).get(step) or text or
                        'EyeStation_%s 步骤 %d（见 USER/eye_station.c）' % (name, step)))
-    return result
+    return sorted(result)
 
 
 class ParameterCard(dbg_panel.TuningParam):
@@ -254,6 +255,8 @@ class ChassisPidPage(W.QWidget):
 
     def csv_profile(self, enabled):
         if enabled:
+            if getattr(getattr(self.host,'lateral_page',None),'file',None):
+                raise ValueError('请先结束横移专项 CSV。')
             if not self.host.link or not self.host.parameters_loaded:
                 raise ValueError('先连接并完成参数配置，再开始CSV。')
             present = {it['name'] for it in self.host.table.values()}
@@ -401,7 +404,7 @@ class GrabTravel(W.QGroupBox):
         self.origin = self.link = None
         self.samples = {}
         layout = W.QVBoxLayout(self)
-        tip = W.QLabel('在启动抓取的停车点记基准。保持车头方向，分别移到已留好刹车余量的前、后停车点。'
+        tip = W.QLabel('在抓取停车点记基准。前限朝转盘（地图+X），后限远离转盘（地图−X），与车头无关。'
                        '全程不归零、不切换定位。两边采完再填草稿，前后补偿开关仍需手动设为1。')
         tip.setWordWrap(True)
         layout.addWidget(tip)
@@ -434,7 +437,7 @@ class GrabTravel(W.QGroupBox):
         x, y, yaw = self.origin
         dx, dy = pose[0] - x, pose[1] - y
         a = math.radians(yaw)
-        return (-math.cos(a)*dx - math.sin(a)*dy, -math.sin(a)*dx + math.cos(a)*dy)
+        return (dx, -math.sin(a)*dx + math.cos(a)*dy)
 
     def refresh(self):
         if self.origin is not None and self.link is not self.workspace.host.link:
@@ -447,7 +450,7 @@ class GrabTravel(W.QGroupBox):
             return
         text = '当前 X %.1f  Y %.1f mm  航向 %.1f°' % pos
         if self.origin is not None:
-            text += '  ｜  相对进站  前 %+.1f mm  右 %+.1f mm' % self.offset(pos)
+            text += '  ｜  相对进站  地图ΔX %+.1f mm  车右 %+.1f mm' % self.offset(pos)
         self.live.setText(text)
 
     def record(self, key):
@@ -638,14 +641,17 @@ class ActionWorkspace(W.QWidget):
         self.pages.addTab(mechanics_page, '①机构步骤 / 回盘放料')
         self.travel = GrabTravel(self)
         self.approach_area = self.area()
-        self.pages.addTab(self.approach_area, '②逼近终点 / 响应')
+        self.pages.addTab(self.approach_area, '②视觉PD / 目标')
         self.back_csv = BackApproachPage(self)
         self.pages.addTab(self.back_csv, '抓回 B1 / CSV')
         self.stack_csv = StackApproachPage(self)
-        self.pages.addTab(self.stack_csv, '码垛 XY / 多点标定')
+        self.pages.setTabEnabled(self.pages.addTab(self.stack_csv, '旧多点标定（停用）'), False)
         self.build_jog()
         self.chassis_pid = ChassisPidPage(self)
         self.pages.addTab(self.chassis_pid, '④底盘PID / CSV')
+        from lateral_panel import LateralPanel
+        self.lateral = LateralPanel(self)
+        self.pages.addTab(self.lateral, '横移专项 / 高速CSV')
         self.motor_area = self.area()
         self.pages.addTab(self.motor_area, '⑤伸缩升降PID')
         records = self.area()
@@ -666,8 +672,8 @@ class ActionWorkspace(W.QWidget):
         <li>先“应用任务码”：输入 15 字符任务码（如 452+321+254+312 = 批1色·批1环·批2色·批2环），
         会写 eye_colors/eye_rings(批1/批2)+eye_task_valid=1；若真实扫码走 0x81，固件会自行填好。</li>
         <li>入口选定“站/轮次”，勾选“已核对零位方向”，点“启动”即可自动写 eye_station/eye_batch/eye_cmd=1，无需逐项手填。</li>
-        <li>抓取 G1至G3共用目标XY。单帧不可见暂停并保留进度，下一张有效图再判断。②逼近终点 / 响应里记录进站、前停、后停，补偿默认关闭。</li>
-        <li>放置/平放(P/T)：eye_place_* 与 eye_temp_*；码垛(S)：eye_stack_*。反夹后看带料目标，锁定XY后同时补伸和下降；抓回(B)：eye_back_*。</li>
+        <li>抓取 G1高位两帧入窗就下降；G3底盘与伸缩继续跟随，低位有效新图入窗且高度到位才闭爪。②视觉PD / 目标里选择行程组采点。</li>
+        <li>放置与暂存共用P0，码垛独立S0。空爪对中后走固定三环；抓回B1独立调云台和伸缩。</li>
         <li>回盘：eye_grab_place/ring 角 + 料盘 tray_id1/2/3_deg + eye_tray_* 示教点；夹爪 eye_open/close/release_deg 与 eye_claw_close_ms。</li></ol>
         <h3>状态与视觉</h3><p>状态看 eye_active/eye_step/eye_substep/eye_wait/eye_error/eye_done/eye_missing；
         收帧看 eye_rx_count/bad/old、eye_obs_seq/job/flags/u/v、eye_disk_u/v（圆心X/Y），rx_count 2 秒不涨显示“停”。</p>
@@ -928,7 +934,7 @@ class ActionWorkspace(W.QWidget):
                      110:'底盘原位停车，机构回车盘放料', 111:'抓稳后抬高', 112:'高位跟随物块，等XY进窗'}
         if int(d.get('eye_station', 0)) == 1 and int(d.get('eye_active', 0)) and int(d.get('eye_step', 0)) < 250:
             self.eye_status.setText(self.eye_status.text() + '\n抓取正在等：' + grab_wait.get(int(d.get('eye_wait', 0)), '本步执行/切换'))
-        if int(d.get('eye_station', 0)) == 1 or (int(d.get('eye_station', 0)) == 5 and int(d.get('eye_step', 0)) in (0, 250, 251)):
+        if int(d.get('eye_step', 0)) == 251 or int(d.get('eye_station', 0)) in (1,2,4) or (int(d.get('eye_station', 0)) == 5 and int(d.get('eye_step', 0)) in (0, 250)):
             self.eye_status.setText(self.eye_status.text() + '\n【当前条件】' + grab_condition_text(d))
         if int(d.get('eye_error', 0)) == 31:
             self.eye_status.setText(self.eye_status.text() + '\n启动条件未齐：机械确认=%s，任务有效=%s，连续帧数=%s；还需有效站号1～5/轮次1～2。' % (num('eye_setup_ready'), num('eye_task_valid'), num('eye_min_frames')))
@@ -1023,7 +1029,7 @@ class ActionWorkspace(W.QWidget):
 
         def show_group(index):
             if is_grab:
-                self.travel.setVisible(index == 0)
+                self.travel.setVisible('eye_grab_forward_max' in groups[index][1])
             if not show_all:
                 box = state.pop('box', None)
                 if box is not None:
@@ -1099,7 +1105,11 @@ class ActionWorkspace(W.QWidget):
             self.measure_field.addItem(title + ' · ' + name, (name, axis, mode))
         self.gim_field.clear()
         fam = KIND_FAMILY[kind]
-        self.gim_field.addItem('带料转回统一作业角，旧三环角度表已停用', None)
+        self.gim_field.addItem('选择三环偏移（实测绝对角减作业角）', None)
+        for family in {2: ('place','temp'), 3: ('stack',)}.get(kind, ()):
+            for i in range(1,4):
+                name = f'eye_{family}_ring_yaw_{i}'
+                self.gim_field.addItem(description(name)[0], name)
         defaults = {1: 1, 2: 0, 3: 2, 4: 1}
         row = next((i for i, (step, _) in enumerate(comments) if step == defaults.get(kind)), 0)
         if comments:
@@ -1227,7 +1237,7 @@ class ActionWorkspace(W.QWidget):
         fam = {1: '抓取', 2: '放置', 3: '抓回', 4: '平放', 5: '码垛'}.get(station, '未启动')
         fresh = now - self.host.value_times.get('eye_step', 0) <= 3
         if wait == 55:
-            fam += '·先确认本区带料标定=1'
+            fam += '·旧版等待码55，请核对固件'
         elif wait == 54:
             fam += '·补伸超限，保持夹持，请核对补伸和伸缩行程'
         return ('%s眼状态｜站%d(%s) 轮%d｜Case %d 子步 %d｜完成 %d 缺 %d｜等待 %d 错误 %d｜%s' % (
@@ -1238,8 +1248,14 @@ class ActionWorkspace(W.QWidget):
         self.eye_stop()
 
     def guarded_command(self, command, *, idle_only=False):
-        """回读眼状态后再尝试点动：空闲(eye_active=0)或停在等待步(eye_wait!=0)才放行。"""
+        """新版先在板端结束其他任务，再发一次点动。"""
         if not self.panel.begin_operation():
+            return
+        if self.panel.takeover():
+            def move():
+                self.panel.end_operation()
+                self.host.send(command)
+            self.panel.transact(self.panel.takeover(),move)
             return
 
         def checked():
@@ -1344,7 +1360,7 @@ class ActionWorkspace(W.QWidget):
         self.jog_switch_generation = None
         self.exit_route_button = self.button(layout, '退出跑点，切换机构点动', self.exit_route_for_jog)
         self.exit_route_button.setMinimumHeight(40)
-        self.jog_status = W.QLabel('会停止跑点并清除本次进度，保留定位原点和路线。切换后需手动点动。')
+        self.jog_status = W.QLabel('新版直接点动即取消其他任务，保留原点。上方按钮供手动复位使用。')
         self.jog_status.setWordWrap(True)
         layout.addWidget(self.jog_status)
         note = W.QLabel('相对伸缩、升降从编码器位置计算。伸缩正向为伸出，升降正向为上升。\n'
@@ -1552,7 +1568,7 @@ class ActionWorkspace(W.QWidget):
     def copy_gimbal(self):
         name = self.gim_field.currentData()
         if not name:
-            self.host.log('作业角使用arm_work_yaw。三环固定偏移表已停用。')
+            self.host.log('请先选择放置、暂存或码垛的环号。')
             return
         work = self.host.mission_values.get('arm_work_yaw')
         if work is None or time.monotonic() - self.host.value_times.get('arm_work_yaw', 0) > 3:
@@ -1701,10 +1717,8 @@ class ActionWorkspace(W.QWidget):
             text = '%s 空爪对中 XY=(%s, %s) mm，%s' % (
                 'S0' if stack else 'P0', val(base+'x'), val(base+'y'),
                 '全场定位航向0°' if stack else '视觉相对yaw纠偏')
-            text += '\n%s 带料目标 X右=%s / Y下=%s mm，伸出起点%s mm，补伸%s mm，放料高度%s mm。' % (
-                'S2' if stack else 'P3', val(key+'target_v'), val(key+'target_u'), val(key+'view_ext'),
-                val(key+'extra_mm'), val(key+'contact_lift'))
-            text += '\n标定确认=%s，补伸与下降同时开始，实际到位再松爪。' % val(key+'calibrated',0)
+            text += '\n底盘 P=%s D=%s，%s。先抬净，再按固定三环放到%s mm。' % (
+                val(base+'kp'), val(base+'kd'), '倍率='+val('eye_stack_base_gain') if stack else '放置与暂存共用',val(key+'contact_lift'))
         else:
             text = '%s：相机目标 X向右=%s / Y向下=%s mm' % (KINDS[kind], val(ty), val(tx))
         if not d.get('eye_active') or int(d.get('eye_step', 0)) >= 250 or int(d.get('eye_obs_flags', 0)) != 1:
@@ -1718,8 +1732,8 @@ class ActionWorkspace(W.QWidget):
                 text += '\nB1在升降%s mm对齐，B2锁定后下降到%s mm。抓回PD独立。' % (
                     val('eye_back_approach_lift'), val('eye_back_contact_lift'))
             if kind == 1:
-                text += '\nG1~G3共用XY。前后补偿设置=%s，前/后行程=%s/%s mm。打开后重启本站。' % (
-                    val('eye_grab_feed_enable', 0), val('eye_grab_forward_max'), val('eye_grab_back_max'))
+                text += '\nG1最小伸出=%s mm，旧帧差参数（已停用）=%s mm，G3下降跟随，低位XY单独标定。前后补偿=%s，前/后行程=%s/%s mm。打开后重启本站。' % (
+                    val('eye_grab_min_ext'), val('eye_grab_pair_mm'), val('eye_grab_feed_enable', 0), val('eye_grab_forward_max'), val('eye_grab_back_max'))
         if 'arm_ext_now' in self.host.value_times:
             text += '\n机构：伸缩相对原点 %s mm，升降相对原点 %s mm，云台 %s°' % (
                 val('arm_ext_now', 2), val('arm_lift_now', 2), val('arm_yaw_now', 2))

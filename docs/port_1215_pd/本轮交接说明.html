@@ -1,0 +1,18 @@
+<!doctype html><meta charset="utf-8"><title>四状态机、两区跑点与面板记录</title><style>body{max-width:880px;margin:4vh auto;font:17px/1.8 system-ui;color:#16364a;padding:20px}h2{color:#08776c}b{color:#ac4018}</style>
+<h1>12月15日 · 先看这里</h1><p><a href="四状态机逐步核对.html">四个状态机每一步与方向</a>　<a href="两区跑点图.html">两区各11点坐标图</a></p>
+<h2>两区11点主表 · 现场先测</h2><p>逐点和0x21经 AgvNav_Run。4→5、5→6、8→9、9→10→11，强制转向后纵向走，短段也不例外，最终回到工位角。先低速空载测4→5和5→6，再测第二轮和返程。看 nav_turning、nav_command_yaw、定位yaw；若接近折点反复转向，停车保存日志。区1约79mm、区2约37和28mm的短段会多转向。两区实测点未改。<b>0x36独立节点走另一套 Move，站内视觉对中、搜索和相对移动也不受此规则限制。</b></p>
+<h2>四状态机 → ②视觉PD / 目标 → 第一组</h2><p>选择动作，回读当前页参数。改一组后先点“应用本页改动”，等回读一致再切组。写入RAM，下一张有效新图参与计算，建议停站改完再启动。断电保留需将已确认改动写回源码并重新编译烧录。无视觉单步不测PD。</p>
+<style>table{border-collapse:collapse;width:100%}td,th{padding:6px;border:1px solid #aac}</style><table><tr><th>步骤及控制轴</th><th>P / D 默认值</th><th>P / D 编号</th><th>变量前缀及轴</th></tr>
+<tr><td>G1 相机X→底盘左右</td><td>1 / 0.03</td><td>8406 / 8408</td><td>eye_grab_kp_v / kd_v</td></tr>
+<tr><td>G1 相机Y→伸缩</td><td>1 / 0.03</td><td>8405 / 8407</td><td>eye_grab_kp_u / kd_u</td></tr>
+<tr><td>P0 放置、暂存底盘XY</td><td>0.65 / 0.025</td><td>8419 / 8420</td><td>eye_align_kp / kd</td></tr>
+<tr><td>B1 相机X→云台</td><td>0.8 / 0.03</td><td>8413 / 8415</td><td>eye_back_kp_u / kd_u</td></tr>
+<tr><td>B1 相机Y→伸缩</td><td>1 / 0.03</td><td>8414 / 8416</td><td>eye_back_kp_v / kd_v</td></tr>
+<tr><td>S0 码垛底盘XY</td><td>0.55 / 0.02</td><td>8422 / 8423</td><td>eye_stack_align_kp / kd</td></tr></table>
+<p>面板 apply_values → W写入 → Q回读核对，编号对应 eye_debug_table.inc 中的可写变量。G1：GrabTrack → GrabPD → 斜坡和限速 → 伸缩、底盘。B1：TrackArm → TrackBack → 云台和伸缩目标，受窗口、单步上限、速度和平滑限制。P0和S0：CarryCenter → AlignBase → AlignCameraMove → BaseMove_BackRight；S0的P和D还乘0.6。P0相对航向另调，S0航向锁0°。盲降、固定放料和抬升后回位不使用这些视觉PD。旧放置和码垛机械臂PD不参与正式流程。</p>
+<p>离线验证：两区分段、轮组混控、Qt卡片及W/Q命令、实际C逐项增益输出、五站15次完成。未接串口验证实板回读，未实测转向漂移、到点收敛和夹持效果。</p>
+<p>解压到新目录。用 Keil 打开工程内 USER/F407Practice.uvprojx，重新编译并由现场人员烧录，使用配套的启动四状态机面板.bat。默认 CH343 460800。旧固件没有 Q8520 手动接管。已做主机离线测试，未做 Keil 构建、烧录或实车验证。</p>
+<h2>只想测原车横移</h2><ol><li>连接USB，等参数加载，确认定位有效。已有原点不要再清零。相对移动页点「开始横移 CSV」。</li><li>yaw=0时，ΔY填−200点「只执行Y位移」向左；到位后填+200向右。单位mm。换航向后地图Y不一定是车右，建议用横移专项的车身左右按钮。普通相对移动只用原控制。</li><li>点「结束并保存横移 CSV」。发 pid_tuner/logs/lateral/lat_*.csv 和载荷、速度、机构伸出说明给AI。当前状态、目标和实测轮速、电流、转向和定位均记录。43路同一遥测包，目标10ms，核对lat_ms实际间隔；不保证各传感器同一时刻刷新。</li></ol>
+<h2>需要比较新版才进入横移专项</h2><p>选版本、速度、距离 → 应用并回读 → 开始高速CSV → 左、右或往返 → 结束CSV。新版默认低速≤50mm/s限制纠航占比65%，转向变化优先，前后组PID独立。D、Kv、Ka初始为0。相对移动、单测和点动会接管并清除其他任务进度，保留定位与行程限制。已锁急停需手动复位。停记录不等于停车。</p>
+<h2>所有调试自动记录</h2><p>每次开面板自动生成 pid_tuner/logs/full_sessions/时间目录。debug.csv 按事件写时间、页面、状态、常用字段和数据与操作_JSON，包含收到的遥测、指令、参数回读、操作和定期快照。operations.csv 查按钮和指令，events.jsonl 与原始收发文件用于追溯。空列表示当时没有该字段，不补旧值。长记录分析建议直接读原文件，不经Excel另存。需要复盘整次调试就把对应目录压缩后发给AI。</p>
+<h2>盲抓版</h2><p>抓取高位两张连续新图都入窗且X、Y各自变化不超过G1两帧允许差（默认5mm，参数8521，填0恢复完全相同）才下降，盲降不等视觉。先下发闭爪再计时500ms。高位越界主动回线。放置、暂存、码垛先抬再转伸。区1默认关闭估算几何检查，区2没有有效禁区表。扫码两区均为−90°。详见逐步核对文档。</p>

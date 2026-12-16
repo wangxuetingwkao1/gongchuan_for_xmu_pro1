@@ -1,4 +1,4 @@
-#include "eye_case_test.h"
+﻿#include "eye_case_test.h"
 #include "arm_motor.h"
 #include "arm_preset.h"
 #include "agv_actions.h"
@@ -22,6 +22,15 @@ static ArmPose Targets(void)
 {
     return (ArmPose){gimbal_tar, (ext_motor.Out_Angle - arm_ext_zero) * ext_k / ext_dir,
                     (lift_motor.Out_Angle - arm_lift_zero) * lift_k / lift_dir};
+}
+/* 放置P3/P4单Case与正式放料采用同一组实际机构容差。 */
+static uint8_t CasePoseAt(ArmPose p)
+{
+    if (eye_test_station == 2 && (eye_test_case == 3 || eye_test_case == 4))
+        return ArmMotor_Ready() && fabsf(p.yaw - arm_yaw_now) <= eye_place_pose_deg &&
+               fabsf(p.ext - arm_ext_now) <= eye_place_pose_mm &&
+               fabsf(p.lift - arm_lift_now) <= eye_place_pose_mm;
+    return ArmPose_At(p);
 }
 static uint8_t Range(ArmPose p)
 {
@@ -130,13 +139,24 @@ static void Start(void)
             Move((ArmPose){arm_work_yaw, setting->observe_ext, setting->observe_lift}, 1, 1);
             break;
         case 2: Preset(eye_tray_pick_pose, 1, 1); break;
-        case 3: /* 带料到观察位，跳过视觉，不松爪。 */
-            Move((ArmPose){arm_work_yaw, st == 4 ? eye_temp_view_ext : eye_place_view_ext,
-                           setting->approach_lift}, 1, 0);
+        case 3: /* 放置用当前环固定姿态；暂存保留原单步观察位。 */
+            if (st == 2)
+                Move((ArmPose){arm_work_yaw + setting->ring_yaw[eye_test_ring - 1],
+                               setting->ring_ext[eye_test_ring - 1],
+                               eye_place_ring_lift[eye_test_ring - 1]}, 1, 0);
+            else
+                Move((ArmPose){arm_work_yaw, eye_temp_view_ext, setting->approach_lift}, 1, 0);
             break;
         case 4: /* 手动对好XY后，仅验证补伸和下降。 */
-            goal.ext += st == 4 ? eye_temp_extra_mm : eye_place_extra_mm;
-            goal.lift = setting->contact_lift;
+            if (st == 2)
+                goal = (ArmPose){arm_work_yaw + setting->ring_yaw[eye_test_ring - 1],
+                                 setting->ring_ext[eye_test_ring - 1],
+                                 eye_place_ring_lift[eye_test_ring - 1]};
+            else
+            {
+                goal.ext += eye_temp_extra_mm;
+                goal.lift = setting->contact_lift;
+            }
             Move(goal, 0, 0);
             break;
         case 1: Finish(4, 0); return;
@@ -154,7 +174,11 @@ static void Start(void)
         case 3: goal = Targets(); mode = 1; eye_test_phase = 2; break;
         case 4: goal = Targets(); mode = 3; lift_after = 1; break;
         case 5: Preset(eye_tray_pose, 0, 1); break;
-        case 1: case 6: Finish(4, 0); return;
+        case 6:
+            ArmBackTail_Start(setting->safe_lift, eye_test_slot, eye_test_slot == 3);
+            mode = 6;
+            break;
+        case 1: Finish(4, 0); return;
         default: Finish(5, 6); return;
         }
     }
@@ -166,10 +190,13 @@ static void Start(void)
             Move((ArmPose){arm_work_yaw, setting->observe_ext, setting->observe_lift}, 1, 1);
             break;
         case 1: Preset(eye_tray_pick_pose, 1, 1); break;
-        case 2: Move((ArmPose){arm_work_yaw, eye_stack_view_ext, setting->approach_lift}, 1, 0); break;
+        case 2:
+            goal = (ArmPose){arm_work_yaw, eye_stack_view_ext, setting->contact_lift};
+            ArmFixedPlace_Start(goal, setting->safe_lift);
+            mode = 7;
+            break;
         case 3:
-            goal.ext += eye_stack_extra_mm;
-            goal.lift = setting->contact_lift;
+            goal = (ArmPose){arm_work_yaw, eye_stack_view_ext, setting->contact_lift};
             Move(goal, 0, 0);
             break;
         case 4: case 5: Finish(4, 0); return;
@@ -224,6 +251,17 @@ uint8_t EyeCaseTest_Update(void)
     if (mis_stop || route_estop) { Finish(3, 3); return 1; }
     if (!ArmMotor_Ready()) { Finish(5, 2); return 1; }
     if (eye_test_ms > eye_timeout_ms) { Finish(5, 7); return 1; }
+    if (mode == 7)
+    {
+        if (ArmFixedPlace_Update()) Finish(2, 0);
+        return 1;
+    }
+    if (mode == 6)
+    {
+        if (ArmBackTail_Update()) Finish(2, 0);
+        else eye_test_phase = eye_substep;
+        return 1;
+    }
     if (mode == 5)
     {
         if (ArmPreset_Update()) Finish(2, 0);
@@ -237,8 +275,15 @@ uint8_t EyeCaseTest_Update(void)
     }
     if (eye_test_phase == 2 || eye_test_phase == 0)
     {
+        /* 单步试机构没有视觉和底盘跟随，不足时提示手动伸出。 */
+        if (eye_test_station == 1 && (mode == 2 || mode == 3) && eye_grab_min_ext > 0 &&
+            (arm_ext_now < eye_grab_min_ext || goal.ext < eye_grab_min_ext))
+        {
+            Finish(5, 9);
+            return 1;
+        }
         ArmPose_Move(goal);
-        if (!ArmPose_At(goal)) return 1;
+        if (!CasePoseAt(goal)) return 1;
         if (mode == 2 || mode == 3)
         {
             Claw_Move_Abs(eye_close_deg);
@@ -252,7 +297,7 @@ uint8_t EyeCaseTest_Update(void)
             Finish(2, 0);
         }
     }
-    if (eye_test_active && eye_test_phase == 3 && ArmPose_At(goal) &&
+    if (eye_test_active && eye_test_phase == 3 && CasePoseAt(goal) &&
         fabsf(claw_servo.Servo_angle - claw_tar) <= 1 &&
         (uint32_t)(RTOS_Get_RealTime_Us() - claw_started) >= eye_claw_close_ms * 1000U)
     {

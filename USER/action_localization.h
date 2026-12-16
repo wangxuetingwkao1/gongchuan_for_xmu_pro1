@@ -5,6 +5,11 @@
 
 #define ACTION_POSITION_ERR_MM 0.5f
 #define ACTION_YAW_ERR_DEG 0.5f
+/* 主表跑点独立门限。相对点动仍用上面的 0.5 mm / 0.5°。 */
+#define NAV_CORNER_MM 20.0f
+#define NAV_FINISH_MM 5.0f
+#define NAV_TURN_DEG 2.0f
+#define NAV_TRIM_SPEED 60.0f  /* 到站转完后，小范围修正上限 mm/s */
 #define ACTION_MOVE_KP 10.0f
 #define ACTION_YAW_KP 6.0f
 #define ACTION_MOVE_SPEED_DEFAULT 200.0f
@@ -56,6 +61,8 @@ typedef struct
 
 void Action_Localization_FieldVelocityToBody(float vx, float vy, float *body_x, float *body_y);
 uint8_t Action_Localization_RelativeMoveTo(float x, float y, float yaw, float speed, float turn_speed);
+uint8_t Action_Localization_NavMoveTo(float x, float y, float yaw, float speed, float turn_speed, uint8_t longitudinal);
+uint8_t Action_Localization_LongitudinalMoveTo(float x, float y, float yaw, float speed, float turn_speed);
 extern volatile Action_Pose action_localization_pose;
 extern volatile Action_Recovery_Record action_recovery;
 extern volatile uint8_t action_recovery_clear; /* 停止任务后写1，从当前Action坐标重新建立基准 */

@@ -16,8 +16,8 @@ static void check_axis(uint8_t station,uint8_t x_axis){
  frame(eye_target,1,x,y,eye_target_label,EyeStation_VisionJob(),eye_station);
  assert(eye_rx_reason==0&&eye_wire.u==x&&eye_wire.v==y);
  float before_ext=ext_motor.Out_Angle,before_yaw=gimbal_tar;
- assert(station==1?GrabTrack(1):TrackArm(p));
- if(station==1){for(int i=0;i<5;i++){us+=5000;assert(GrabTrack(1));}}
+ assert(station==1?GrabTrack():TrackArm(p));
+ if(station==1){for(int i=0;i<5;i++){us+=5000;assert(GrabTrack());}}
  if(station==3||station==5){for(int i=0;i<5;i++){us+=5000;assert(TrackArm(p));}}
  if(x_axis){
   assert(fabsf(ext_motor.Out_Angle-before_ext)<.001f);
@@ -28,12 +28,37 @@ static void check_axis(uint8_t station,uint8_t x_axis){
   assert(gimbal_tar==before_yaw&&base_right==0);
  }
 }
+static void check_pd(int station,int term){
+ reset(station);volatile EyeSetting*p=Setting();
+ volatile float *gain[]={&eye_grab_kp_v,&eye_grab_kd_v,&eye_grab_kp_u,&eye_grab_kd_u,
+   &eye_back_kp_u,&eye_back_kd_u,&eye_back_kp_v,&eye_back_kd_v,
+   &eye_align_kp,&eye_align_kd,&eye_stack_align_kp,&eye_stack_align_kd};
+ for(int i=0;i<12;i++)*gain[i]=0;
+ *gain[term]=.01f;
+ arm_ext_now=70;arm_yaw_now=arm_work_yaw;arm_lift_now=p->observe_lift;
+ last_count=0;grab_tracking=back_track_ready=align_prev_valid=0;
+ for(int j=0;j<2;j++){
+  seq++;us+=40000;
+  frame(eye_target,1,lroundf(p->target_v)-10-j,lroundf(p->target_u)-10-j,eye_target_label,EyeStation_VisionJob(),station);
+  if(station==1)assert(GrabTrack());
+  else if(station==3)assert(TrackArm(p));
+  else {eye_object.received_us=us;AlignCameraMove((Vec3){.x=10+j,.y=10+j},station==5,0);}
+ }
+ if(term>=8){float want=(term%2?.25f:.11f)*(station==5?.6f:1.f);
+  assert(fabsf(align_target_x+want)<.001f&&fabsf(align_target_y+want)<.001f);return;}
+ float x=station==1?grab_goal_v:eye_back_goal_yaw-arm_yaw_now;
+ float y=station==1?grab_goal_u:eye_back_goal_ext-arm_ext_now;
+ assert((fabsf(x)>.01f)==(term%4<2));assert((fabsf(y)>.01f)==(term%4>=2));
+}
 int main(void){
  assert(isfinite(eye_grab.target_v)&&isfinite(eye_grab.target_u));
  // Circle parameters remain legacy fields; no longer gate the grab.
  assert(fabsf(eye_back.target_v+.8f)<.001f&&fabsf(eye_back.target_u-6.6f)<.001f);
  assert(fabsf(eye_stack.target_v+2.7f)<.001f&&fabsf(eye_stack.target_u-8.2f)<.001f);
  check_axis(1,1);check_axis(1,0);check_axis(3,1);check_axis(3,0);check_axis(5,1);check_axis(5,0);
+ for(int i=0;i<12;i++)check_pd(i<4?1:i<8?3:i<10?2:5,i);
+ check_pd(4,8);check_pd(4,9);
+ puts("通过：逐项仅打开一个视觉增益，核对12项输出轴、暂存共用和码垛倍率");
  puts("PASS actual C: X/right controls chassis lateral or gimbal; Y/down controls extension only; wire fields unmodified; current grab targets retained; other measured targets preserved");
  return 0;
 }

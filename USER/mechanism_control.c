@@ -2,6 +2,7 @@
 #include "arm_motor.h"
 #include "mech_calibration.h"
 #include "agv_mission.h"
+#include "eye_station.h"
 
 /* 五个机构设备，可直接加入Keil Watch查看当前角度。 */
 /* 云台、夹爪和料盘分别调速。云台默认5倍。 */
@@ -433,30 +434,46 @@ void Mech_Update(void)
     Servo_Ctrl(&claw_servo, claw_tar); /* 夹爪直接到目标，不再按倍率分步 */
 
     /* two RM2006 angle loops, one CAN group execute per cycle (ORIGINAL, no FF) */
-    if (motor_rx_count[6]>=3 && (uint32_t)(RTOS_Get_RealTime_Us()-motor_rx_us[6])<100000U)
+    if (motor_rx_count[6]>=3 && MotorFeedback_AgeUs(6) < 100000U)
     {
         if (!MechCal_DriveSpeed(1))
         {
             /* 伸缩分段P：远段用面板值，1~5mm减半，1mm内降到20%慢收。 */
             float base_p = ext_ang_pid.P;
             float ae     = fabsf(arm_ext_error);
-            ext_ang_pid.P = base_p * ArmSegScale(ae);
+            float grab_p = eye_active && eye_station == 1 && eye_step < 250 ? eye_grab_ext_ang_p : base_p;
+            ext_ang_pid.P = grab_p * ArmSegScale(ae);
             MotorNode_Update_Angle(ext_motor.Out_Angle, &ext_motor);
             ext_ang_pid.P = base_p;
         }
     }
     else MotorNode_Update_Current(0,&ext_motor);
     /* 同一周期只算一次升降PID，重复调用会改写I/D历史并覆盖待发电流。 */
-    if (motor_rx_count[5]>=3 && (uint32_t)(RTOS_Get_RealTime_Us()-motor_rx_us[5])<100000U)
+    if (motor_rx_count[5]>=3 && MotorFeedback_AgeUs(5) < 100000U)
     {
         if (!MechCal_DriveSpeed(2))
         {
             /* 升降分段P：阈值同上；近目标降增益，抑制到位来回。 */
             float base_p = lift_ang_pid.P;
+            float base_limit = lift_ang_pid.Limit_Output;
+            if (eye_active && eye_station == 1 && eye_step < 250)
+                lift_ang_pid.Limit_Output = eye_grab_lift_rpm;
             float ae     = fabsf(arm_lift_error);
-            lift_ang_pid.P = base_p * ArmSegScale(ae);
+            float grab_p = eye_active && eye_station == 1 && eye_step < 250 ? eye_grab_lift_ang_p : base_p;
+            lift_ang_pid.P = grab_p * ArmSegScale(ae);
+            float p = lift_spd_pid.P, integral = lift_spd_pid.I, d = lift_spd_pid.D;
+            if (eye_active && !eye_paused && eye_station == 1 && eye_step == 3)
+            {
+                lift_spd_pid.P = eye_grab_drop_p;
+                lift_spd_pid.I = eye_grab_drop_i;
+                lift_spd_pid.D = eye_grab_drop_d;
+            }
             MotorNode_Update_Angle(lift_motor.Out_Angle, &lift_motor);
+            lift_spd_pid.P = p;
+            lift_spd_pid.I = integral;
+            lift_spd_pid.D = d;
             lift_ang_pid.P = base_p;
+            lift_ang_pid.Limit_Output = base_limit;
         }
     }
     else MotorNode_Update_Current(0,&lift_motor);

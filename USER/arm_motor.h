@@ -11,6 +11,8 @@ extern volatile float arm_yaw_ratio, arm_yaw_dir, arm_yaw_min, arm_yaw_max;
 extern volatile float arm_yaw_now, arm_ext_now, arm_lift_now;
 extern volatile float arm_yaw_error, arm_ext_error, arm_lift_error;
 extern volatile uint8_t arm_zeroed, arm_feedback_ok;
+extern uint8_t arm_bad_id, arm_bad_reason;
+extern float arm_bad_age_ms;
 extern volatile uint8_t arm_ext_zeroed, arm_lift_zeroed;
 
 extern volatile float arm_work_yaw, arm_ext_zero, arm_lift_zero;

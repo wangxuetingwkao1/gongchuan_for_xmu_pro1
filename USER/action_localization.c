@@ -306,7 +306,8 @@ void Action_Localization_FieldVelocityToBody(float vx, float vy, float *body_x, 
     *body_y = -back;
 }
 static uint8_t Action_MoveTo(float target_x, float target_y, float target_yaw, float move_speed_max,
-                                   float rotate_speed_max, uint8_t back_right_axes)
+                                   float rotate_speed_max, uint8_t back_right_axes,
+                                   float position_dead, float yaw_dead, uint8_t confirm_cycles)
 {
     float error_x;
     float error_y;
@@ -331,11 +332,11 @@ static uint8_t Action_MoveTo(float target_x, float target_y, float target_yaw, f
     nav_yaw_error = error_yaw;
 
     /* 未到位：平移梯形速度 + 旋转P控制 */
-    if ((fabsf(error_x) > ACTION_POSITION_ERR_MM) || (fabsf(error_y) > ACTION_POSITION_ERR_MM) ||
-        (fabsf(error_yaw) > ACTION_YAW_ERR_DEG))
+    uint8_t moving = fabsf(error_x) > position_dead || fabsf(error_y) > position_dead;
+    if (moving || fabsf(error_yaw) > yaw_dead)
     {
         /* 平移到位而角度未到时，vx/vy保持0，只继续转向。 */
-        if (fabsf(error_x) > ACTION_POSITION_ERR_MM || fabsf(error_y) > ACTION_POSITION_ERR_MM)
+        if (moving)
         {
             /* 剩余距离减速；最高速度由调用方move_speed_max设置，无额外200限幅 */
             float dist = sqrtf(error_x * error_x + error_y * error_y);
@@ -349,7 +350,8 @@ static uint8_t Action_MoveTo(float target_x, float target_y, float target_yaw, f
             if (back_right_axes)
             {
                 Action_Localization_FieldVelocityToBody(dir_x, dir_y, &spd_x, &spd_y);
-                spd_x *= v;
+                spd_x = back_right_axes == 2U ? 0.0f : spd_x * v;
+                /* 起步转向由导航层完成。行驶中持续修航向，不因小偏差反复刹停。 */
                 spd_y *= v;
             }
             else
@@ -384,9 +386,9 @@ static uint8_t Action_MoveTo(float target_x, float target_y, float target_yaw, f
         return 0;
     }
 
-    /* 到位：连续 ACTION_ARRIVE_CNT 周期确认，防抖 */
+    /* 到位：连续 confirm_cycles 周期确认，防抖 */
     BaseMove_P2P(0.0f, 0.0f, 0.0f);
-    if (++move_to_arrive_count >= ACTION_ARRIVE_CNT)
+    if (++move_to_arrive_count >= confirm_cycles)
     {
         move_to_arrive_count = 0;
         return 1;
@@ -396,13 +398,28 @@ static uint8_t Action_MoveTo(float target_x, float target_y, float target_yaw, f
 
 uint8_t Action_Localization_MoveTo(float x, float y, float yaw, float speed, float turn_speed)
 {
-    return Action_MoveTo(x, y, yaw, speed, turn_speed, 0U);
+    return Action_MoveTo(x, y, yaw, speed, turn_speed, 0U,
+                         ACTION_POSITION_ERR_MM, ACTION_YAW_ERR_DEG, ACTION_ARRIVE_CNT);
 }
 
 /* 相对单测使用新作业轴：零航向时+X向车后、+Y向车右；航向始终单独闭环。 */
 uint8_t Action_Localization_RelativeMoveTo(float x, float y, float yaw, float speed, float turn_speed)
 {
-    return Action_MoveTo(x, y, yaw, speed, turn_speed, 1U);
+    return Action_MoveTo(x, y, yaw, speed, turn_speed, 1U,
+                         ACTION_POSITION_ERR_MM, ACTION_YAW_ERR_DEG, ACTION_ARRIVE_CNT);
+}
+
+/* 仅主表跑点使用。起转、分段和最终复核统一门限，连续3个控制周期确认。 */
+uint8_t Action_Localization_NavMoveTo(float x, float y, float yaw, float speed, float turn_speed, uint8_t longitudinal)
+{
+    return Action_MoveTo(x, y, yaw, speed, turn_speed, longitudinal ? 2U : 1U,
+                         NAV_FINISH_MM, NAV_TURN_DEG, 3U);
+}
+
+uint8_t Action_Localization_LongitudinalMoveTo(float x, float y, float yaw, float speed, float turn_speed)
+{
+    return Action_MoveTo(x, y, yaw, speed, turn_speed, 2U,
+                         ACTION_POSITION_ERR_MM, ACTION_YAW_ERR_DEG, ACTION_ARRIVE_CNT);
 }
 
 //@name: Action_Localization_Turn

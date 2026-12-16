@@ -39,6 +39,20 @@ static void BaseMove_Output(float x,float y,float z){vx=x;vy=y;wz=z;}
 ''' + function(base, 'BaseMove_BackRight'))
 code += r'''
 int main(void){
+ eye_grab_forward_max=30;eye_grab_back_max=87.9f;
+ pos.x=-110.5f;pos.y=1024;pos.yaw=-10;reset(1);
+ assert(eye_front_valid && fabsf(eye_front_x+80.5f)<.001f);
+ assert(EyeStation_GrabClampX(-60)==-80.5f);
+ assert(EyeStation_GrabClampX(-90)==-90);
+ assert(fabsf(EyeStation_GrabClampX(-250)+198.4f)<.001f);
+ pos.x=-80.5f;grab_tracking=1;grab_feed=20;grab_cmd_v=30;BaseGoal();
+ float angle=pos.yaw*DEG2RAD;
+ assert(fabsf(-cosf(angle)*vy-sinf(angle)*vx)<.001f);
+ assert(-sinf(angle)*vy+cosf(angle)*vx>0);
+ grab_feed=-20;BaseGoal();assert(-cosf(angle)*vy-sinf(angle)*vx<0);
+ pos.yaw=-90;float right,front;
+ Action_Localization_FieldVelocityToBody(1,0,&right,&front);assert(right>.99f&&fabsf(front)<.001f);
+ Action_Localization_FieldVelocityToBody(0,1,&right,&front);assert(front>.99f&&fabsf(right)<.001f);
  for(int heading=0;heading<4;heading++)for(int sign=-1;sign<=1;sign+=2){
   reset(1);Enter(1);home_x=home_y=0;home_yaw=pos.yaw=heading*90;
   pos.x=pos.y=0;eye_front_valid=0;base_right=base_forward=0;
@@ -47,7 +61,7 @@ int main(void){
   us+=30000;seq++;frame(1,1,-sign*20,0,eye_slot,EyeStation_VisionJob(),1);
   /* A single 20ms acceleration step is below the chassis dead zone. */
   for(int i=0;i<10;i++){
-   assert(GrabTrack(1));BaseGoal();
+   assert(GrabTrack());BaseGoal();
    us+=30000;seq++;frame(1,1,-sign*20,0,eye_slot,EyeStation_VisionJob(),1);
   }
   /* The native adapter publishes vx=right, vy=front. */

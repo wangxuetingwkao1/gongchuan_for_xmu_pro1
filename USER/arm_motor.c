@@ -118,28 +118,55 @@ void ArmMotor_Init(void)
     gimbal_motor.Use_Mech_PID = 1;
 }
 
+/* 记录本次检查中首个异常轴。1超时，2未收满三帧，3未建立上电零位。 */
+uint8_t arm_bad_id, arm_bad_reason;
+float arm_bad_age_ms;
+
+static uint8_t FeedbackOk(uint8_t id)
+{
+    uint32_t count = motor_rx_count[id];
+    uint32_t age = MotorFeedback_AgeUs(id);
+    if (count >= 3 && age <= 100000U)
+        return 1;
+    if (!arm_bad_id)
+    {
+        arm_bad_id = id;
+        arm_bad_reason = count < 3 ? 2 : 1;
+        arm_bad_age_ms = count ? age * 0.001f : -1.0f;
+    }
+    return 0;
+}
+
 uint8_t ArmMotor_Ready(void)
 {
-    uint32_t now = RTOS_Get_RealTime_Us();
+    /* 保留本控制周期已发现的断流，即使此刻刚好恢复也能追溯。 */
+    if (!arm_feedback_ok)
+        return 0;
+    arm_bad_id = 0;
     for (uint8_t i = 0; i < 3; i++)
-        if (motor_rx_count[arm_ids[i]] < 3 || (uint32_t)(now - motor_rx_us[arm_ids[i]]) > 100000U)
+        if (!FeedbackOk(arm_ids[i]))
             return 0;
-    return arm_zeroed && arm_ext_zeroed && arm_lift_zeroed && arm_feedback_ok;
+    if (arm_zeroed && arm_ext_zeroed && arm_lift_zeroed)
+        return 1;
+    arm_bad_id = !arm_lift_zeroed ? 5 : !arm_ext_zeroed ? 6 : ARM_GIMBAL_CAN_ID;
+    arm_bad_reason = 3;
+    arm_bad_age_ms = MotorFeedback_AgeUs(arm_bad_id) * 0.001f;
+    return 0;
 }
 
 void ArmMotor_Update(void)
 {
-    uint32_t now    = RTOS_Get_RealTime_Us();
-    arm_feedback_ok = 1;
-    for (uint8_t i = 0; i < 3; i++)
-        if (motor_rx_count[arm_ids[i]] < 3 || (uint32_t)(now - motor_rx_us[arm_ids[i]]) > 100000U)
-            arm_feedback_ok = 0;
+    arm_bad_id = 0;
+    uint8_t lift_ok = FeedbackOk(5);
+    uint8_t ext_ok = FeedbackOk(6);
+    uint8_t yaw_ok = FeedbackOk(ARM_GIMBAL_CAN_ID);
+    arm_feedback_ok = lift_ok && ext_ok && yaw_ok;
     /* 各轴首组有效反馈分别记录上电初始位置，不执行机械寻零。 */
-    if (!arm_ext_zeroed && motor_rx_count[6] >= 3 && (uint32_t)(now - motor_rx_us[6]) <= 100000U)
+    if (!arm_ext_zeroed && ext_ok)
         ArmMotor_SetZero(1);
-    if (!arm_lift_zeroed && motor_rx_count[5] >= 3 && (uint32_t)(now - motor_rx_us[5]) <= 100000U)
+    if (!arm_lift_zeroed && lift_ok)
         ArmMotor_SetZero(2);
-    if (!arm_zeroed && motor_rx_count[ARM_GIMBAL_CAN_ID] >= 3 && (uint32_t)(now - motor_rx_us[ARM_GIMBAL_CAN_ID]) <= 100000U) {
+    if (!arm_zeroed && yaw_ok) {
         /* 云台同样以上电初始位置为0度；不使用PWM软件角。 */
         yaw_origin = MotorNode_Get_Angle(&gimbal_motor);
         arm_zeroed = 1;
@@ -157,7 +184,7 @@ void ArmMotor_Update(void)
     arm_lift_error           = (lift_motor.Out_Angle - arm_lift_zero) * lift_k / lift_dir - arm_lift_now;
     float base_p    = gimbal_ang_pid.P;
     gimbal_ang_pid.P = base_p * ArmSegScale(fabsf(arm_yaw_error));
-    if (arm_zeroed && motor_rx_count[ARM_GIMBAL_CAN_ID] >= 3 && (uint32_t)(now - motor_rx_us[ARM_GIMBAL_CAN_ID]) <= 100000U) {
+    if (arm_zeroed && yaw_ok) {
         if (!MechCal_DriveSpeed(3))
             MotorNode_Update_Angle(gimbal_motor.Out_Angle, &gimbal_motor);
     } else

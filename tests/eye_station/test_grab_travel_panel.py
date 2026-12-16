@@ -4,21 +4,33 @@ os.environ.setdefault('QT_QPA_PLATFORM','offscreen')
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'pid_tuner'))
 from PyQt5 import QtWidgets
 import dbg_panel,action_tuner
-from action_tuning_data import APPROACH, MEASURE_FIELDS
+from action_tuning_data import APPROACH, MEASURE_FIELDS, PD_GROUP, case_parameter_groups
 app=QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
 host=dbg_panel.Main()
 w=action_tuner.configure_action_window(host)
 w.timer.stop()
-for k in (1,2,4,1):
+for k in (1,2,3,4,1):
     w.kind.setCurrentIndex(w.kind.findData(k))
     w.rebuild()
     app.processEvents()
     assert w.approach_area.isAncestorOf(w.travel)==(k==1)
     assert {n for _,ns in APPROACH[k] for n in ns} <= set(w.catalog)
     assert all(n in w.catalog for n,_,_ in MEASURE_FIELDS[k])
+    ids={1:[8406,8408,8405,8407],2:[8419,8420],3:[8422,8423],4:[8413,8415,8414,8416]}[k]
+    names=PD_GROUP[k][1]
+    assert case_parameter_groups(k,int(k in (1,4)))[0]==PD_GROUP[k]
+    assert all(any(w.approach_area.isAncestorOf(c) for c in w.cards[n]) for n in names)
+    original=host.table
+    host.table={i:dict(w.catalog[n],id=i) for i,n in zip(ids,names)}
+    assert w.panel.commands([(n,.025) for n in names])==[f'W {i} 0.025000000' for i in ids]
+    assert w.panel.queries(names)==[f'Q {i}' for i in ids]
+    host.table=original
+    for i,n in zip(ids,names):
+        assert f'F32RW({i},"{n}",{n},' in (Path(__file__).resolve().parents[2]/'USER/eye_debug_table.inc').read_text(encoding='utf8')
 assert 'eye_back_contact_v' not in str(APPROACH[4])
-assert 'eye_place_approach_lift' not in str(APPROACH[2])
+assert 'eye_place_approach_lift' not in str(APPROACH[2]) and 'eye_temp_ring_ext_3' in str(APPROACH[2])
 w.pages.setCurrentWidget(w.approach_area)
+w.approach_area.widget().findChild(QtWidgets.QComboBox).setCurrentIndex(1)
 class Passive:
     def send(self,*a):raise AssertionError('measurements must not transmit')
     def close(self):pass
@@ -36,7 +48,7 @@ for yaw in (0,90,-90,180,42):
     assert not ui.samples
     a=math.radians(yaw)
     for name,dist in [('front',37.5),('back',-19.5)]:
-        pose(120-math.cos(a)*dist-math.sin(a)*3,300-math.sin(a)*dist+math.cos(a)*3,yaw)
+        pose(120+dist,303,yaw)
         ui.record(name)
     assert ui.samples=={'front':37.5,'back':19.5},ui.samples
     ui.record('fill')
@@ -44,7 +56,7 @@ for yaw in (0,90,-90,180,42):
     assert 'eye_grab_feed_enable' not in w.drafts
     assert any(c.dirty and c.ed.text()=='19.5' for c in w.cards['eye_grab_back_max'] if w.approach_area.isAncestorOf(c))
 pose(0,0,0);ui.record('origin')
-pose(18,0,0);ui.record('front')
+pose(-18,0,0);ui.record('front')
 assert not ui.samples
 host.value_times['loc_x']-=10;ui.record('back')
 assert not ui.samples

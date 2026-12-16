@@ -24,7 +24,9 @@ static void complete(void){
 int main(void){
  // No QR task or localization or camera at all.
  eye_setup_ready=eye_task_valid=loc_zeroed=0;pos.valid=0;int wire_done=done43;
- request(1,0,1,1);complete();assert(claw_tar==140);
+ request(1,0,1,1);complete();assert(claw_tar==eye_open_deg);
+ eye_grab_min_ext=arm_ext_now+5;request(1,3,1,1);
+ assert(eye_test_state==5&&eye_test_error==9);eye_grab_min_ext=0;
  request(1,1,1,1);assert(eye_test_state==4&&!eye_test_active);
  request(1,2,1,1);assert(eye_test_state==4);
  request(1,3,1,1);complete();assert(claw_tar==10&&arm_holding);
@@ -33,22 +35,28 @@ int main(void){
  request(1,5,1,1);assert(eye_test_state==5&&eye_test_error==8);
  for(int slot=1;slot<=3;slot++){
   request(2,2,slot,slot);complete();assert(claw_tar==eye_tray_pick_close_deg&&arm_holding);
-  request(2,3,slot,slot);complete();assert(claw_tar==175&&arm_holding);
-  eye_place_extra_mm=12;float initial=arm_ext_now;
-  request(2,4,slot,slot);complete();assert(fabsf(arm_ext_now-initial-12)<1.5f&&arm_holding);
-  assert(fabsf(arm_lift_now-eye_place.contact_lift)<1.5f);arm_holding=0;
+  request(2,3,slot,slot);complete();assert(claw_tar==eye_tray_pick_close_deg&&arm_holding);
+  eye_place_extra_mm=12;
+  request(2,4,slot,slot);complete();assert(fabsf(arm_ext_now-eye_place.ring_ext[slot-1])<1.5f&&arm_holding);
+  assert(fabsf(arm_lift_now-eye_place_ring_lift[slot-1])<1.5f);arm_holding=0;
  }
  request(4,0,1,1);complete(); // Real temporary-placement defaults now match process placement.
- request(4,3,1,1);complete();assert(claw_tar==140);
+ request(4,3,1,1);complete();assert(claw_tar==eye_open_deg);
  float saved_temp=eye_temp_view_ext;eye_temp_view_ext=eye_ext_max+1;
  request(4,3,1,1);assert(eye_test_state==5&&eye_test_error==4);eye_temp_view_ext=saved_temp;
  request(3,0,2,2);complete();request(3,1,2,2);assert(eye_test_state==4);
  request(3,2,2,2);complete();request(3,3,2,2);complete();
  request(3,4,2,2);complete();assert(arm_holding);request(3,5,2,2);complete();assert(claw_tar==160);
- request(5,1,2,2);complete();assert(arm_holding&&claw_tar==175);
+ request(3,6,2,2);complete();
+ assert(fabsf(arm_lift_now-eye_back.safe_lift)<1.5f&&fabsf(arm_yaw_now-arm_work_yaw)<.6f);
+ assert(fabsf(arm_ext_now)<1.5f&&fabsf(tray_servo.Servo_angle-eye_tray_after_deg[1])<=1);
+ request(3,2,3,3);complete();request(3,4,3,3);complete();
+ request(3,5,3,3);complete();assert(claw_tar==eye_grab_last_clear_deg);
+ request(3,6,3,3);complete();assert(claw_tar==eye_release_deg);
+ request(5,1,2,2);complete();assert(arm_holding&&claw_tar==eye_tray_pick_close_deg);
  request(5,2,2,2);complete();assert(fabsf(arm_ext_now-eye_stack_view_ext)<1.5f);
  eye_stack_extra_mm=10;float before=arm_ext_now;
- request(5,3,2,2);complete();assert(fabsf(arm_ext_now-before-10)<1.5f&&arm_holding);
+ request(5,3,2,2);complete();assert(fabsf(arm_ext_now-eye_stack_view_ext)<1.5f&&fabsf(arm_ext_now-before)<1.5f&&arm_holding);
  arm_holding=0;
  // Single test ownership blocks normal starts and calibrator/route arbitration uses Owns.
  request(1,0,1,1);assert(eye_test_active&&EyeStation_Owns());

@@ -99,6 +99,6 @@ with tempfile.TemporaryDirectory(prefix='back_camera_') as folder:
               'vision_cmd.h', 'route_exec.h', 'vision_comm.h', 'mechanism_control.h']:
         (p/n).write_text('#include "host.h"\n', encoding='utf-8')
     (p/'test.c').write_text(code, encoding='utf-8')
-    subprocess.run(['gcc', '-std=c11', '-Wall', '-Werror', '-Wno-unused-function',
+    subprocess.run(['gcc', '-std=c11', '-Wall', '-Werror', '-Wno-unused-function', '-Wno-unused-but-set-variable',
                     '-I', str(p), str(p/'test.c'), '-lm', '-o', str(p/'test.exe')], check=True)
     subprocess.run([str(p/'test.exe')], check=True)

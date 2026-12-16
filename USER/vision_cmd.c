@@ -57,6 +57,7 @@ static void VisCmd_Process(const Vision_Comm_Rx *frame,uint32_t now)
     if(frame->last_frame_type!=VISION_COMM_FRAME_COMMAND) return;
     if(RouteExec_OnFrame(code,data,frame->payload_len)) return;
     if(code==0x35U) { EyeLink_Frame(code,data,frame->payload_len,now); return; }
+    if(code==0x37U) { EyeVerify_Frame(data,frame->payload_len,now); return; }
     if((code==0x31U)||(code==0x33U)) {
         uint16_t id;
         union {uint32_t u;float f;} yaw;

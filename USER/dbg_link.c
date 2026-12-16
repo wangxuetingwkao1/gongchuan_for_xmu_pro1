@@ -107,6 +107,10 @@ extern int16_t RMESC_Current[CTRL_LIST_GROUP_COUNT][9];
 static float s_ext_can_cur = 0.0f, s_lift_can_cur = 0.0f;
 /* 底盘4轮: Out_Spd/Now_Speed 也是 int16, 同样必须镜像后再读(直读=垃圾≈0, 就是"轮速曲线全0/紫线"的原因) */
 static float    s_wh_t[4] = {0.0f,0.0f,0.0f,0.0f}, s_wh_a[4] = {0.0f,0.0f,0.0f,0.0f};
+static float lat_out[4], lat_can[4], lat_age;
+static uint8_t manual_takeover;
+static uint32_t lat_ms;
+extern float Get_Gyro_Z_AngleSpeed(void);
 
 /* 列: id, name, type, ptr, min, max, unit, rw, scope, desc */
 #define F32RW(i,n,v,lo,hi,u,sc,d) { (i),(n),DBG_T_F32,(void*)&(v),(lo),(hi),(u),1U,(sc),(d) }
@@ -1056,6 +1060,26 @@ static void Apply(char* ln)
             if ((ParseF(&p, &idf) != 0U) && (ParseF(&p, &v) != 0U))
             {
                 const DbgItem* it = Find_Id((uint16_t)idf);
+                if (it && it->id == 8520 && v == 1)
+                {
+                    if (!AgvMission_ManualTakeover())
+                    {
+                        s_cmd_err++;
+                        Send("ERR STOP\n");
+                        return;
+                    }
+                    s_tr_on[0] = s_tr_on[1] = dbg_step_on = 0;
+                    Mech_Dbg_Cancel();
+                    s_cmd_ok++;
+                    Send("OK W\n");
+                    return;
+                }
+                if (it && it->id == 8481 && v != 4 && (eye_test_active || eye_test_cmd || base_rel_active))
+                {
+                    s_cmd_err++;
+                    Send("ERR W\n");
+                    return;
+                }
                 if ((it != 0) && (Put_Val(it, v) != 0U))
                 { s_cmd_ok++; Send("OK W\n"); return; }
             }
@@ -1361,8 +1385,14 @@ static void MechCal_Send(uint32_t now)
 void DbgLink_SampleWheels(void)
 {
     uint8_t wi;
+    uint32_t stamp = RTOS_Get_RealTime_Us();
+    lat_ms = stamp / 1000U;
+    lat_rate = Get_Gyro_Z_AngleSpeed();
+    lat_age = lat_gyro_stamp ? (uint32_t)(stamp - lat_gyro_stamp) * .001f : -1;
     for (wi = 0U; wi < 4U; wi++)
     {
+        lat_out[wi] = base_move_node[wi].Out_Current;
+        lat_can[wi] = RMESC_Current[MOTOR_BUS_GROUP][wi+1];
         s_wh_t[wi] = (float)base_move_node[wi].Out_Spd;
         s_wh_a[wi] = (float)base_move_node[wi].Now_Speed;
     }

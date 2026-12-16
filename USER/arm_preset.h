@@ -9,4 +9,8 @@ uint8_t ArmPose_At(ArmPose pose);
 void ArmPreset_Start(ArmPose pose, uint8_t close, float safe_lift, uint8_t wait_tray);
 uint8_t ArmPreset_Update(void);
 void ArmPreset_Cancel(void);
+void ArmBackTail_Start(float safe_lift, uint8_t slot, uint8_t last);
+uint8_t ArmBackTail_Update(void);
+void ArmFixedPlace_Start(ArmPose target, float safe_lift);
+uint8_t ArmFixedPlace_Update(void);
 #endif

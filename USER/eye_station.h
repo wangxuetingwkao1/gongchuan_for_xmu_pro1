@@ -43,9 +43,12 @@ extern volatile float eye_grab_lateral_max, eye_grab_back_max, eye_grab_forward_
 extern volatile float eye_grab_still_mm, eye_grab_still_frames;
 extern volatile uint8_t eye_grab_far_enable;
 extern volatile uint8_t eye_grab_feed_enable;
+extern volatile float eye_grab_feed_dir;
 extern volatile float eye_grab_ext_share, eye_grab_rel_speed, eye_grab_drop_window;
 extern volatile float eye_grab_far_x, eye_grab_far_y, eye_grab_ext_ratio;
 uint8_t EyeStation_GrabBaseAllowed(float x, float y);
+float EyeStation_GrabClampX(float requested);
+extern volatile float eye_grab_goal_x;
 extern volatile float eye_front_x, eye_front_y, eye_front_yaw;
 extern volatile uint8_t eye_front_valid;
 extern volatile float eye_ext_min, eye_ext_max, eye_ext_margin, eye_base_feed_speed;
@@ -58,11 +61,16 @@ extern volatile float eye_du, eye_dv;
 /* 抓回B1平滑逼近：只约束视觉微调，不限制回车盘等动作。 */
 extern volatile float eye_back_yaw_speed, eye_back_ext_speed, eye_back_smooth_ms;
 extern volatile float eye_stack_yaw_speed, eye_stack_ext_speed, eye_stack_smooth_ms;
+extern volatile float eye_grab_pair_mm, eye_grab_min_ext;
+extern volatile float eye_grab_open_deg, eye_grab_side_boost;
+extern volatile float eye_grab_last_clear_deg, eye_grab_last_clear_ms;
 extern volatile float eye_grab_kp_u, eye_grab_kp_v, eye_grab_kd_u, eye_grab_kd_v, eye_grab_speed_u, eye_grab_speed_v;
 extern volatile float eye_grab_accel_u, eye_grab_accel_v;
 extern volatile float eye_back_kp_u, eye_back_kp_v, eye_back_kd_u, eye_back_kd_v;
 extern volatile float eye_back_accel_yaw, eye_back_accel_ext;
 extern volatile float eye_align_kp, eye_align_kd, eye_align_accel;
+extern volatile float eye_align_speed, eye_align_yaw_max, eye_align_d_filter_ms;
+extern volatile float eye_align_min_speed, eye_align_yaw_kd;
 extern volatile float eye_stack_align_kp, eye_stack_align_kd, eye_stack_align_accel;
 extern volatile float eye_stack_goal_yaw, eye_stack_goal_ext, eye_stack_cmd_yaw, eye_stack_cmd_ext;
 extern volatile float eye_stack_teach_drift;
@@ -110,3 +118,29 @@ void EyeStation_Stop(void);
 void EyeStation_OnQr(const char *text, uint8_t length);
 uint8_t EyeStation_ResolveObservation(uint8_t type, uint8_t label, volatile uint8_t *color, volatile uint8_t *slot, volatile uint8_t *ring);
 #endif
+
+extern volatile float eye_grab_low_x, eye_grab_low_y, eye_grab_drop_speed, eye_grab_lift_dead;
+extern volatile float eye_grab_drop_p, eye_grab_drop_i, eye_grab_drop_d;
+extern volatile float eye_grab_yaw_p, eye_grab_yaw_d, eye_grab_yaw_share;
+extern volatile float eye_grab_wheel_ka[4];
+float EyeStation_GrabWheelKa(uint8_t index);
+
+extern volatile float eye_grab_close_x, eye_grab_close_y;
+
+extern volatile float eye_grab_ext_ang_p, eye_grab_lift_ang_p;
+
+extern volatile float eye_place_ring_lift[3];
+
+extern volatile ArmPose eye_verify_pose;
+
+extern volatile float eye_place_pose_mm, eye_place_pose_deg;
+
+uint8_t EyeStation_GrabDriveActive(void);
+extern volatile float eye_grab_lift_rpm;
+
+extern volatile float eye_pick_tray_deg[3], eye_tray_after_deg[3];
+extern volatile float eye_place_prepare_first, eye_place_prepare_next, eye_pick_prepare_ms;
+extern volatile float eye_stack_prepare_deg, eye_back_open_deg, eye_back_open_ms;
+
+extern volatile uint8_t eye_grab_yaw_enable;
+extern volatile float eye_grab_yaw_max;

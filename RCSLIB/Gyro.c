@@ -12,6 +12,8 @@ static float gryo_x_angle = 0;
 static float gryo_y_angle = 0;
 static float gryo_z_angle = 0;
 static float gryo_z_anglespeed = 0;
+volatile uint32_t lat_gyro_stamp;
+extern uint32_t RTOS_Get_RealTime_Us(void);
 RCS_PIN_USART GYRO_USART_MAP;
 /*---------------��̬����-------------*/
 static void GYRO_Interrupt(void);
@@ -69,7 +71,10 @@ static void GYRO_Interrupt(void)
 							}
 						}
 						else if(receive_str[0] == 0x52)
+                        {
 							gryo_z_anglespeed = (float)((int16_t)(receive_str[6]<<8)|(int16_t)(receive_str[5])) / 32768.0f * 2000.0f ;
+                            lat_gyro_stamp = RTOS_Get_RealTime_Us();
+                        }
 					}
 					flag = 0;
 					sum = 0;

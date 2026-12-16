@@ -40,6 +40,26 @@ Action_Pose AgvNav_Get_Target(uint8_t point);
 extern volatile uint8_t field_warn_only,nav_stage,nav_conflict,nav_conflict_hit;
 extern volatile float nav_command_x,nav_command_y,nav_command_yaw;
 extern volatile uint8_t nav_turn_first, nav_turning; /* 1先转后走；只读转向状态 */
+extern volatile float nav_small_lateral_mm; /* 小横向偏差不单独转向的阈值。 */
+#define AGV_LAT_V1 1
+typedef struct {
+    float distance, speed, yaw_p, yaw_d, ratio, low, kv, ka;
+    float fp, fi, fd, rp, ri, rd;
+    uint8_t mode; /* 0原版，1原专项，2四轮独立前馈，3四轮前馈并限制纠航占比 */
+    float wheel_kv[4]; /* 电流指令 / rpm，依次左前、右前、右后、左后 */
+    float wheel_ka[4]; /* 电流指令 / 每控制周期的目标转速增量 */
+    float yaw_share;   /* 模式3，转向轮速最多占横移轮速的比例 */
+    float sway_p;      /* 模式3，横移航向误差 deg 到角速度 deg/s */
+    float sway_d;      /* 模式3，全场定位航向变化率阻尼 */
+    float slew_mix;    /* 模式3，高速时纠航优先分配权重，0关闭，1完全优先 */
+    float low_p;       /* 模式3，设定横移限速100 mm/s及以下的航向P */
+    float low_d;       /* 模式3，低速航向阻尼D */
+} LatProfile;
+extern volatile LatProfile lat_cfg;
+extern LatProfile lat_run;
+extern volatile uint8_t lat_cmd, lat_phase, lat_version;
+extern volatile float lat_rate, lat_request, lat_raw[4], lat_pid[4];
+extern volatile uint32_t lat_gyro_stamp;
 extern volatile Action_Pose qr_point;
 extern volatile AgvNav_Setting qr_point_route;
 extern volatile Action_Pose material_1;

@@ -109,11 +109,36 @@ static float base_rel_run_speed, base_rel_run_turn;
 static uint32_t base_rel_start_us;
 static float base_rel_limit_s;
 static uint8_t base_rel_saved_local;
+#ifdef AGV_LAT_V1
+/* 只供专项测试使用；一趟内配置锁定，1去程，2返程。 */
+volatile LatProfile lat_cfg = {
+    .distance = 200, .speed = 100, .yaw_p = 6, .ratio = .65f, .low = 50,
+    .fp = 6, .fi = .15f, .fd = .2f, .rp = 6, .ri = .15f, .rd = .2f,
+    .mode = 0,
+    .wheel_kv = {0, 0, 0, 0},
+    .wheel_ka = {4, 4, 0, 0}, /* 左前起步试值，仅模式2、3 */
+    .yaw_share = .8f,        /* 纯横移时，纠航最多抵消80%的横移轮速 */
+    .sway_p = 3.5f,
+    .sway_d = .18f,
+    .slew_mix = .75f,        /* 模式3高速纠航优先权重，0沿用原四轮独立限幅 */
+    .low_p = 4.0f,           /* 100 mm/s及以下参考P，未实车验证 */
+    .low_d = .25f            /* 低速参考D，抑制回正后的反摆 */
+};
+LatProfile lat_run;
+volatile float lat_turn_cap;
+volatile uint8_t lat_cmd, lat_phase, lat_version = 5;
+volatile float lat_rate, lat_request, lat_raw[4], lat_pid[4];
+static Action_Pose lat_home;
+static uint8_t lat_return;
+#endif
 
 //@name  Base_Rel_Finish
 //@brief 结束底盘单测并停车；恢复原地图模式，不触碰机构目标。
 static void Base_Rel_Finish(uint8_t state)
 {
+#ifdef AGV_LAT_V1
+    lat_phase = 0;
+#endif
     if (base_rel_active)
     {
         field_local_debug = base_rel_saved_local;
@@ -130,6 +155,47 @@ static uint8_t Base_Rel_Update(uint32_t now)
 {
     uint8_t cmd = base_rel_cmd;
     base_rel_cmd = 0U;
+#ifdef AGV_LAT_V1
+    uint8_t test = lat_cmd;
+    lat_cmd = 0;
+    if (test == 4 || cmd == 2)
+    {
+        cmd = 2;
+        test = 0;
+    }
+    else if (test && !base_rel_active && !cmd)
+    {
+        lat_run = lat_cfg;
+        LatProfile *c = &lat_run;
+        /* 只校验本模式实际使用的参数，两套专项互不叠加。 */
+        uint8_t invalid = 0;
+        if (c->mode == 3 && !(c->yaw_share >= .01f && c->yaw_share <= 1.0f &&
+            c->sway_p > 0 && c->sway_p <= 30 && c->sway_d >= 0 && c->sway_d <= 3 &&
+            c->slew_mix >= 0 && c->slew_mix <= 1 &&
+            c->low_p > 0 && c->low_p <= 30 && c->low_d >= 0 && c->low_d <= 3))
+            invalid = 1;
+        if (c->mode == 2 || c->mode == 3)
+        {
+            for (int i = 0; i < 4; i++)
+                if (!(c->wheel_kv[i] >= 0 && c->wheel_kv[i] <= 10 &&
+                      c->wheel_ka[i] >= 0 && c->wheel_ka[i] <= 100))
+                    invalid = 1;
+        }
+        if (test > 3 || c->mode > 3 || invalid || !(c->distance > 0 && c->distance <= 5000 &&
+            isfinite(c->speed) && c->speed > 0) || (c->mode == 1 && !(c->ratio > 0 && c->ratio <= 1 &&
+            c->low >= 0 && c->low <= 500 && c->yaw_p > 0 && c->yaw_p <= 30 &&
+            fabsf(c->yaw_d) <= 3 && c->kv >= 0 && c->kv <= 10 && c->ka >= 0 && c->ka <= 100 &&
+            c->fp > 0 && c->fp <= 100 && c->rp > 0 && c->rp <= 100 &&
+            c->fi >= 0 && c->fi <= 10 && c->ri >= 0 && c->ri <= 10 &&
+            c->fd >= 0 && c->fd <= 20 && c->rd >= 0 && c->rd <= 20)))
+        {
+            base_rel_state = 7;
+            return 0;
+        }
+        cmd = 1;
+    }
+    else test = 0;
+#endif
     if (cmd == 2U && base_rel_active)
     {
         Base_Rel_Finish(3U);
@@ -183,6 +249,17 @@ static uint8_t Base_Rel_Update(uint32_t now)
         base_rel_target_x = action_localization_pose.x + base_rel_dx;
         base_rel_target_y = action_localization_pose.y + base_rel_dy;
         base_rel_target_yaw = remainderf(action_localization_pose.yaw + base_rel_dyaw, 360.0f);
+#ifdef AGV_LAT_V1
+        if (test)
+        {
+            lat_home = action_localization_pose;
+            float a = lat_home.yaw * 0.01745329252f;
+            float d = test == 1 ? -lat_run.distance : lat_run.distance;
+            base_rel_target_x = lat_home.x - sinf(a) * d;
+            base_rel_target_y = lat_home.y + cosf(a) * d;
+            base_rel_target_yaw = lat_home.yaw;
+        }
+#endif
         if (base_rel_target_yaw <= -180.0f) base_rel_target_yaw += 360.0f;
         if (field_guard_enabled &&
             (AgvField_Ready() && !AgvField_PathSafe(action_localization_pose.x,
@@ -194,6 +271,15 @@ static uint8_t Base_Rel_Update(uint32_t now)
             return 0U;
         }
         base_rel_run_speed = base_rel_speed;
+#ifdef AGV_LAT_V1
+        if (test)
+        {
+            lat_phase = 1;
+            lat_turn_cap = base_rel_turn_speed;
+            lat_return = test == 3;
+            base_rel_run_speed = lat_run.speed;
+        }
+#endif
         base_rel_run_turn = base_rel_turn_speed;
         base_rel_start_us = now;
         base_rel_limit_s = base_rel_timeout_s;
@@ -223,6 +309,25 @@ static uint8_t Base_Rel_Update(uint32_t now)
     else if (Action_Localization_RelativeMoveTo(base_rel_target_x, base_rel_target_y,
                  base_rel_target_yaw, base_rel_run_speed, base_rel_run_turn))
     {
+#ifdef AGV_LAT_V1
+        if (lat_phase == 1 && lat_return)
+        {
+            if (field_guard_enabled && AgvField_Ready() &&
+                !AgvField_PathSafe(action_localization_pose.x, action_localization_pose.y,
+                    lat_home.x, lat_home.y, action_localization_pose.yaw, lat_home.yaw))
+            {
+                Base_Rel_Finish(6U);
+                return 1;
+            }
+            BaseMove_P2P(0, 0, 0);
+            lat_phase = 2;
+            base_rel_target_x = lat_home.x;
+            base_rel_target_y = lat_home.y;
+            base_rel_start_us = now;
+            Action_Localization_ResetArrival();
+            return 1;
+        }
+#endif
         Base_Rel_Finish(2U);
     }
     return 1U;
@@ -604,6 +709,7 @@ void AgvMission_Stop(void)
     if (Ring_Shift_Active()) Ring_Shift_Finish(6U, 9U);
     if (base_rel_active) Base_Rel_Finish(9U);
     base_rel_cmd = 0U;
+    lat_cmd = 0;
     debug_batch = 0U;
     field_local_debug = 0U;
     mis_debug_start = 0;
@@ -649,6 +755,35 @@ static void Reset_Mission(void)
     Clear_Vision_Gate();
     mis_qr_valid = 0U;
     mis_qr_text[0] = 0;
+}
+
+/* 面板手动接管：只解除本次正常取消产生的锁，不复位已有急停。 */
+uint8_t AgvMission_ManualTakeover(void)
+{
+    if (mis_stop || route_estop || mis_reset)
+        return 0;
+    if (AgvMission_OwnsActuators() || RouteExec_HasWork() || eye_test_active ||
+        eye_test_cmd || mis_nav_running || mis_pending_station || base_rel_cmd || lat_cmd)
+    {
+        Reset_Mission();
+        MechCal_Enable(0);
+        mech_cal_stream = 0;
+        eye_test_cmd = 0;
+        if (eye_test_active)
+        {
+            eye_test_active = 0;
+            eye_test_state = 3;
+        }
+        eye_active = eye_cmd = eye_step = eye_error = 0;
+        route_station_owned = 0;
+        route_estop = 0;
+        route_error = route_state = route_phase = 0;
+        route_owner = route_owner_request = 2;
+        route_owner_cmd = 0;
+        ArmMotor_Hold();
+    }
+    mis_auto_nav = mis_next = 0;
+    return !AgvMission_OwnsActuators();
 }
 
 //@name  AgvMission_StartVisionFlow

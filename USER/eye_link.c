@@ -80,8 +80,9 @@ uint8_t EyeLink_Frame(uint8_t code, const uint8_t *d, uint8_t len, uint32_t stam
     }
     EyeObservation *f = type == 6 ? &eye_circle : &eye_object;
     uint8_t distance = (uint8_t)(d[0] - f->seq);
-    /* 目标与圆心分别去重。同seq两种消息都能收。超过127帧需重新发任务。 */
-    if (f->count && (distance == 0 || distance >= 128))
+    /* 目标与圆心分别去重；抓取跟踪期间不再按序号丢弃重复/回退帧，其余状态保持原去重。 */
+    uint8_t grab_frame = eye_active && eye_station == 1 && eye_step >= 1 && eye_step <= 3;
+    if (!grab_frame && f->count && (distance == 0 || distance >= 128))
     {
         eye_rx_reason = 8;
         eye_rx_old++;
@@ -116,6 +117,12 @@ uint8_t EyeLink_Visible(const EyeObservation *f)
     return f->count && f->job == eye_job && (f->flags & 1) && !(f->flags & 6) &&
            (uint32_t)(RTOS_Get_RealTime_Us() - f->received_us) <= eye_frame_ms * 1000;
 }
+uint8_t EyeLink_VisibleGrab(const EyeObservation *f)
+{
+    /* 抓取只要求目标可见、属于当前任务且未过期；贴边/同色多个标志不再拒收。 */
+    return f->count && f->job == eye_job && (f->flags & 1) &&
+           (uint32_t)(RTOS_Get_RealTime_Us() - f->received_us) <= eye_frame_ms * 1000;
+}
 
 volatile uint32_t eye_wire_age_ms;
 void EyeLink_Status(void)
@@ -138,4 +145,68 @@ void EyeLink_Status(void)
             sent_us = now;
         }
     }
+}
+
+/* 0x2C/0x37均为6字节载荷。状态0空闲、1等应答、2通过、3明确失败、4超时、5取消。 */
+volatile uint8_t eye_verify_state, eye_verify_seq, eye_verify_result, eye_verify_seen, eye_verify_retries;
+volatile uint32_t eye_verify_ignored;
+static uint8_t verify_payload[6], verify_started, verify_sent;
+static uint32_t verify_start_us, verify_last_us;
+void EyeVerify_Cancel(void)
+{
+    verify_started = verify_sent = 0;
+    eye_verify_cmd = 0;
+    eye_verify_state = 0;
+    eye_verify_seen = 0;
+}
+void EyeVerify_Begin(uint8_t batch, uint8_t job, uint8_t slot, uint8_t color)
+{
+    EyeVerify_Cancel();
+    if (++eye_verify_seq == 0) eye_verify_seq = 1;
+    verify_payload[0] = eye_verify_seq;
+    verify_payload[1] = batch;
+    verify_payload[2] = job;
+    verify_payload[3] = slot;
+    verify_payload[4] = color;
+    verify_payload[5] = 0;
+    eye_verify_result = 255;
+    eye_verify_retries = 0;
+    verify_start_us = RTOS_Get_RealTime_Us();
+    eye_verify_state = batch >= 1 && batch <= 2 && job >= 1 && job <= 3 &&
+                       slot >= 1 && slot <= 3 && color >= 1 && color <= 6 ? 1 : 3;
+}
+void EyeVerify_Update(uint32_t now)
+{
+    if (eye_verify_state != 1) return;
+    if ((uint32_t)(now - verify_start_us) >= 3000000U)
+    {
+        eye_verify_state = 4;
+        return;
+    }
+    if (!verify_started || (!verify_sent && eye_verify_retries < 2 &&
+                            (uint32_t)(now - verify_last_us) >= 1000000U))
+    {
+        if (Vision_Comm_Send_Data(0x2C, verify_payload, 6))
+        {
+            if (verify_started) eye_verify_retries++;
+            verify_started = 1;
+            verify_sent = eye_verify_retries >= 2;
+            verify_last_us = now;
+        }
+    }
+}
+uint8_t EyeVerify_Frame(const uint8_t *d, uint8_t length, uint32_t now)
+{
+    if (length != 6 || eye_verify_state != 1 || !verify_started ||
+        (uint32_t)(now - verify_start_us) >= 3000000U ||
+        memcmp(d, verify_payload, 4))
+    {
+        eye_verify_ignored++;
+        return 0;
+    }
+    eye_verify_seen = d[4];
+    eye_verify_result = d[5];
+    eye_verify_state = d[5] == 0 && d[4] == verify_payload[4] &&
+                       d[4] >= 1 && d[4] <= 6 ? 2 : 3;
+    return 1;
 }

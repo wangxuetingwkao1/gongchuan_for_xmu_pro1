@@ -8,6 +8,7 @@ from pathlib import Path
 from PyQt5 import QtCore, QtWidgets as W
 from agv_setup_panel import STATIONS
 from route_checks import check_route
+from grab_diagnostics import ARM_FAULT_FIELDS, arm_fault_row
 from agv_observe_panel import KINDS, STEP_TEXT
 import dbg_panel
 from numeric_inputs import unlimit_numeric_input
@@ -159,6 +160,7 @@ class MissionWorkspace(W.QWidget):
             speed_bar.addWidget(W.QLabel(title))
             speed_bar.addWidget(field)
         self.turn_first = W.QCheckBox('先转后走')
+        self.turn_first.setToolTip('点5、6、9、10、11固定每段先转一次，行驶中纠航。中间折点20mm，终点XY各5mm、航向2°，到站低速补偏。')
         self.turn_first.setChecked(True)
         self.turn_first.setToolTip('勾选：每个新目标航向先原地转到位再平移；取消：边走边转。停车后点应用速度。')
         self.turn_first.toggled.connect(lambda checked: self.speed_dirty.add('nav_turn_first'))
@@ -440,11 +442,12 @@ class MissionWorkspace(W.QWidget):
                 path = folder / (datetime.now().strftime('%Y%m%d-%H%M%S-%f') + '.csv')
                 self.trace_file = path.open('w', encoding='utf-8-sig', newline='')
                 self.trace_writer = csv.writer(self.trace_file)
-                self.trace_writer.writerow(['pc_time', *TRACE_NAMES, 'pose_telemetry_age_ms'])
+                self.trace_writer.writerow(['pc_time', *TRACE_NAMES, 'pose_telemetry_age_ms', *ARM_FAULT_FIELDS])
                 self.trace_session = session
                 self.record_path.setText('跑点记录：' + str(path))
             self.trace_writer.writerow([datetime.now().isoformat(timespec='milliseconds'),
-                *(self.host.mission_values.get(n, '') for n in TRACE_NAMES), (now - pose_stamp) * 1000])
+                *(self.host.mission_values.get(n, '') for n in TRACE_NAMES), (now - pose_stamp) * 1000,
+                *arm_fault_row(self.host.mission_values)])
             self.trace_file.flush()
             self.last_trace = now
         except OSError as error:

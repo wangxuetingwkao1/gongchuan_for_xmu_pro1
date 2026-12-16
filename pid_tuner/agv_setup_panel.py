@@ -369,20 +369,36 @@ class SetupPanel(W.QWidget):
         origin2.setObjectName('base_relative_zero_2')
         origin2.clicked.connect(lambda: self.set_relative_origin(2))
         grid.addWidget(origin2, 9, 2)
-        note = W.QLabel('相对位移依靠定位闭环。首次先设定位起点；已有有效起点不要重复设零。有坐标不代表loc_valid=1。相对移动前请退出采集。')
+        note = W.QLabel('相对移动按地图轴，零航向时 +Y 向右。执行会取消其他任务，保留原点；急停需手动复位。')
         note.setWordWrap(True)
         grid.addWidget(note, 10, 0, 1, 3)
         for col, (title, axis) in enumerate([('只执行X位移', 'base_rel_dx'), ('只执行Y位移', 'base_rel_dy'), ('只执行相对转角', 'base_rel_dyaw')]):
             button = W.QPushButton(title)
             button.clicked.connect(lambda checked=False, name=axis: self.start_relative(name))
             grid.addWidget(button, 6, col)
-        grid.setRowStretch(11, 1)
+        self.relative_csv = W.QPushButton('开始横移 CSV（USB）')
+        self.relative_csv.clicked.connect(self.toggle_relative_csv)
+        grid.addWidget(self.relative_csv,11,0,1,3)
+        grid.setRowStretch(12, 1)
         return box
+
+    def toggle_relative_csv(self):
+        page = getattr(self.host,'lateral_page',None)
+        if not page:
+            self.host.log('请用四状态机面板启动横移记录。')
+            return
+        page.toggle(relative=True)
+        self.host.log(str(page.file.name) if page.file else page.notice.text())
+
+    def takeover(self):
+        if any(x['name']=='manual_takeover' for x in self.host.table.values()):
+            return self.commands([('manual_takeover',1)])
+        return []
 
     def start_relative(self, axis=None):
         try:
             self.ident('base_rel_cmd')
-            if int(self.host.mission_values.get('base_rel_active', 0)):
+            if not self.takeover() and int(self.host.mission_values.get('base_rel_active', 0)):
                 self.host.log('底盘单测正在执行，请先停止本次单测')
                 return
             values = [(name, field.value() if axis is None or name == axis or name not in ('base_rel_dx', 'base_rel_dy', 'base_rel_dyaw') else 0)
@@ -395,7 +411,7 @@ class SetupPanel(W.QWidget):
                 if int(self.cache.get('base_rel_axes_version', 0) or 0) < 6:
                     self.fail('当前固件没有本次轴向修复，请先烧录新HEX；未发送移动命令')
                     return
-                self.transact(self.commands(values), submitted)
+                self.transact(self.takeover()+self.commands(values), submitted)
             # 先问板端真实版本，不能只更新面板就触发仍有轴向错误的旧固件。
             self.transact(self.queries(['base_rel_axes_version']), version_checked)
         except ValueError as error:
@@ -581,7 +597,7 @@ class SetupPanel(W.QWidget):
         if not self.pending:
             return
         if line.startswith('ERR'):
-            self.fail(line)
+            self.fail('急停或停止锁仍生效，请手动复位。' if line=='ERR STOP' else line)
         elif (self.pending == 'CE 0' and line == 'OK CAL 0') or (self.pending.startswith('W ') and line == 'OK W') or (
                 self.pending.startswith('Q ') and line.startswith('V ' + self.pending[2:] + ' ')):
             self.advance()

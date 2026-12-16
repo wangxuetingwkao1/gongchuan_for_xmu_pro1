@@ -1375,6 +1375,8 @@ class Main(QtWidgets.QMainWindow):
         t = time.time()
         received = time.monotonic()
         self._last_fr = fr
+        if getattr(getattr(self,'lateral_page',None),'file',None):
+            self.lateral_page.sample(fr,received)
         paint = received - getattr(self, "_telemetry_ui_at", 0) >= TELEMETRY_UI_INTERVAL
         if paint: self._telemetry_ui_at = received
         if not hasattr(self, "_telemetry_rows"): self._telemetry_rows = {}

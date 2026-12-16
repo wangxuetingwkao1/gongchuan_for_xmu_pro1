@@ -5,7 +5,7 @@
 /* 七个电机统一选总线：1=CAN1(PA11 RX/PA12 TX)，2=CAN2(PB12 RX/PB13 TX)。
  * 修改后重新编译、烧录；运行中不切换，避免丢失机构上电零位。 */
 #ifndef MOTOR_CAN_BUS
-#define MOTOR_CAN_BUS 1
+#define MOTOR_CAN_BUS 2
 #endif
 
 extern const uint8_t motor_can_bus; /* 固件实际总线；面板Q 8330 / Keil Watch。 */
@@ -31,4 +31,19 @@ extern volatile uint8_t rm1_feedback_aux[9], rm2_feedback_aux[9];
 #else
 #error MOTOR_CAN_BUS_must_be_1_or_2
 #endif
+
+/* CAN中断会刷新时间戳。先取反馈时间，再读当前时钟，避免无符号相减下溢。
+ * 临界超时时若中断刚好写入了新帧，再采一次，绝不循环等待。 */
+uint32_t RTOS_Get_RealTime_Us(void);
+static inline uint32_t MotorFeedback_AgeUs(uint8_t id)
+{
+    uint32_t stamp = motor_rx_us[id];
+    uint32_t age = RTOS_Get_RealTime_Us() - stamp;
+    if (age >= 100000U && motor_rx_us[id] != stamp)
+    {
+        stamp = motor_rx_us[id];
+        age = RTOS_Get_RealTime_Us() - stamp;
+    }
+    return age;
+}
 #endif

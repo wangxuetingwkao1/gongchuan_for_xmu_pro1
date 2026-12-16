@@ -11,10 +11,14 @@ int main(void){
   reset(station);Enter(0);seq++;frame(eye_target,1,lroundf(eye_align_x),lroundf(eye_align_y),eye_target_label,1,station);
   eye_object.yaw=5;assert(!AlignBase(1));assert(wz<0);
   eye_object.yaw=-5;AlignBase(1);assert(wz>0);
+  eye_object.yaw=eye_align_yaw_dead*.5f;AlignBase(1);assert(wz==0);
   us+=(uint32_t)(eye_frame_ms*1000)+1;AlignBase(1);assert(vx==0&&vy==0&&wz==0);
  }
  reset(2);home_x=home_y=home_yaw=0;pos.x=pos.y=0;pos.yaw=-5;
  BaseAt(0,0);assert(wz>0);pos.yaw=5;BaseAt(0,0);assert(wz<0);
+ pos.x=3;pos.y=0;pos.yaw=eye_align_yaw_dead*.5f;assert(BaseAt(0,0)&&vx==0&&vy==0&&wz==0);
+ pos.x=5;assert(!BaseAt(0,0)&&wz==0);
+ pos.x=1;pos.yaw=2;assert(!BaseAt(0,0)&&vx==0&&vy==0&&wz!=0);
  puts("PASS actual place/temp visual yaw signs reversed; stack handled by entry-heading test, invalid-frame stop and localization hold yaw unchanged");
 }
 '''

@@ -6,6 +6,7 @@
 #include "agv_navigation.h"
 
 extern volatile uint8_t mis_station;
+uint8_t AgvMission_ManualTakeover(void);
 extern volatile uint8_t mis_batch;
 extern volatile uint8_t mis_phase;
 extern volatile uint8_t mis_zone;

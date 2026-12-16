@@ -15,8 +15,8 @@ volatile uint32_t nav_area_seq;
 /* 启停区2独立实测表：零值只是未采集占位，ready=0禁止当成有效跑点。 */
 volatile AgvRouteProfile nav_start_area2 = {
     {
-        {{999.1f,165.5f,0.0f},{NAV_XY,1U}}, /* 1 qr_point */
-        {{1969.706f,1038.219f,0.0f},{NAV_XY,1U}}, /* 2 material_1 */
+        {{999.1f,165.5f,-90.0f},{NAV_XY,1U}}, /* 1 qr_point */
+        {{1969.706f,1038.219f,0.0f},{NAV_YX,1U}}, /* 2 material_1 */
         {{1105.639f,1238.191f,180.0f},{NAV_YX,1U}}, /* 3 raw_exit_1 */
         {{194.006f,1203.524f,180.0f},{NAV_XY,1U}}, /* 4 process_1 */
         {{1166.367f,1967.894f,90.0f},{NAV_YX,1U}}, /* 5 storage_1 */

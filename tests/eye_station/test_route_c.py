@@ -85,6 +85,7 @@ float ext_k=1,lift_k=1,ext_dir=1,lift_dir=1,gimbal_tar,claw_tar,tray_tar;
 volatile float arm_yaw_now,arm_ext_now,arm_lift_now,arm_ext_zero,arm_lift_zero;
 volatile float arm_work_yaw=-155.909f;
 volatile uint8_t arm_zeroed=1,arm_feedback_ok=1,loc_zeroed=1;
+uint8_t arm_bad_id,arm_bad_reason;float arm_bad_age_ms;
 volatile uint8_t act_kind,act_step,act_slot,mis_nav_running,mis_stop,mis_qr_valid,base_rel_active,ring_shift_state,field_reverse_x,field_reverse_y;
 volatile uint32_t obj_cnt,ring_cnt,obj_us,ring_us;
 volatile Vec3 obj_cam,ring_off;
@@ -228,6 +229,13 @@ int main(void){
  RouteExec_OnFrame(0x23,shift2,6);int d39=done39,d43=done43;
  n=15000;while(ring_shift_state!=3&&--n)run(1);assert(n>0&&done39==d39&&done43==d43);
  assert(pose28>0&&node2b==18);
+ // Custom route must keep its initial heading while the reported position shifts during rotation.
+ clear();route_auto_work=0;route_owner=1;pos.x=pos.y=pos.yaw=0;
+ route_nodes[0]=(RouteNode){0,-600,0,1};pathcmd(41,1,1,0);
+ n=4000;while(route_busy && route_stage!=1 && --n)run(1);
+ assert(n&&route_busy);run(1);assert(fabsf(route_target_yaw-90)<.1f);
+ pos.x+=55;run(1);assert(route_stage==1&&fabsf(route_target_yaw-90)<.1f);
+ n=6000;while(route_busy&&--n)run(1);assert(n&&route_state==3);
  puts("PASS actual route: path validity/duplicates/owner, automatic work, panel pause/stop, legacy21 Action recovery, queued23/idempotence/no false completion, 25Hz28, boot node table");
  return 0;
 }
@@ -241,5 +249,5 @@ with tempfile.TemporaryDirectory(prefix='eye_route_current_') as directory:
     for name in ['rcs.h','arm_motor.h','loc_source.h','coord_tf.h','agv_mission.h','agv_actions.h','vision_cmd.h','screen_hmi.h','vision_comm.h','mechanism_control.h','agv_navigation.h','mech_calibration.h']:
         (t/name).write_text('#include "host.h"\n',encoding='utf-8')
     (t/'test.c').write_text(MAIN,encoding='utf-8')
-    subprocess.run(['gcc','-std=c11','-Wall','-Werror','-Wno-unused-function','-Wno-misleading-indentation','-I',str(t),str(t/'test.c'),'-lm','-o',str(t/'test.exe')],check=True)
+    subprocess.run(['gcc','-std=c11','-Wall','-Werror','-Wno-unused-function','-Wno-misleading-indentation','-Wno-array-parameter','-I',str(t),str(t/'test.c'),'-lm','-o',str(t/'test.exe')],check=True)
     subprocess.run([str(t/'test.exe')],check=True)

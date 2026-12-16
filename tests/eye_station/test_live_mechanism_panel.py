@@ -50,7 +50,16 @@ workspace.case_servos.test_angles['G'].setValue(-155)
 workspace.case_servos.test_angles['C'].setValue(175)
 assert workspace.case_servos.test_angles['G'].value()==-155
 assert workspace.case_servos.test_angles['C'].value()==175
+# 常规调参不套旧表范围。横移专项有板端独立校验，单轮页输入整转速。
+from lateral_panel import FIELDS
+bounds = {workspace.lateral.edits['lat_'+key]:(lo,hi) for key,_,_,lo,hi in FIELDS}
+bounds[workspace.wheel_speed] = (-500,500)
 for edit in host.findChildren(QtWidgets.QDoubleSpinBox):
+ if edit in bounds:
+  lo,hi=bounds[edit]
+  edit.setValue(-123456.25);assert edit.value()==lo
+  edit.setValue(123456.25);assert edit.value()==hi
+  continue
  edit.setValue(-123456.25);assert edit.value()==-123456.25
  edit.setValue(123456.25);assert edit.value()==123456.25
 # The transaction must preserve a value outside the obsolete table metadata range.
@@ -70,5 +79,11 @@ host.update_live_labels();assert 'loc_valid=0' in host.live_pose.text()
 host.mission_values['loc_valid']=1
 host.update_live_labels();assert '定位有效' in host.live_pose.text()
 assert host.ser is None
-host.link=None;host.close();app.processEvents()
-print('PASS live Qt: USB/BT streams, repeated actual frame updates, both circle axes, stale labels, overflow polling, unrestricted numeric inputs/writes; no serial opened')
+del edit, bounds
+host.link=None
+host.close()
+host.deleteLater()
+from PyQt5.QtCore import QCoreApplication, QEvent
+QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+app.processEvents()
+print('PASS live Qt: USB/BT streams, repeated actual frame updates, both circle axes, stale labels, overflow polling, free parameter writes and bounded test controls; no serial opened')

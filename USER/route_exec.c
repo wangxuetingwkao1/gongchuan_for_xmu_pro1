@@ -24,7 +24,7 @@ volatile uint8_t route_import_point = 1;
 volatile float route_edit_x, route_edit_y, route_edit_yaw;
 /* 平移mm/s，转速rad/s，加速度mm/s²。中间点只在同方向直线段不停。 */
 volatile float route_speed = 300, route_turn_speed = 1, route_accel = 300;
-volatile float route_node_radius = 20, route_final_dead = 3, route_yaw_dead = 1;
+volatile float route_node_radius = 20, route_final_dead = 5, route_yaw_dead = 2;
 volatile float route_timeout_s = 30;
 volatile float route_safe_lift = 0, route_park_ext = 17, route_park_yaw = 0;
 volatile float route_target_x, route_target_y, route_target_yaw;
@@ -36,6 +36,7 @@ static uint8_t path[ROUTE_PATH_MAX], have_path, mode, stowed, arrivals;
 static RouteNode points[ROUTE_PATH_MAX];
 static uint32_t started, last_pose, last_tick;
 static float velocity, heading;
+static uint8_t heading_locked; /* 自定义节点只在进段时计算一次航向 */
 static uint8_t legacy_step, legacy_pending, legacy_leg, legacy_point, scan_wait;
 static const uint8_t legacy_zones[8] = {1, 2, 3, 4, 2, 3, 4, 0};
 static const uint8_t legacy_points[8] = {1, 2, 4, 5, 6, 8, 9, 11};
@@ -319,6 +320,8 @@ static void SearchCommand(const uint8_t *d)
     Loc_Pose p = Loc_Get();
     search_x = p.x + dx;
     search_y = p.y + dy;
+    if (raw)
+        search_x = EyeStation_GrabClampX(search_x);
     if (raw && !EyeStation_GrabBaseAllowed(search_x, search_y))
     {
         mis_reject_count++;
@@ -500,7 +503,9 @@ static uint8_t Move(float x, float y, float yaw, float speed, float dead)
     Loc_Pose p = Loc_Get();
     float dx = x - p.x, dy = y - p.y, dist = hypotf(dx, dy);
     float err = remainderf(yaw - p.yaw, 360);
-    if (dist <= dead && fabsf(err) <= route_yaw_dead)
+    /* 0x22 搜索、0x23 粗移沿用各自的精度。 */
+    float yaw_dead = (shift_pending || ring_shift_state == 2 || search_active) ? 1.0f : route_yaw_dead;
+    if (dist <= dead && fabsf(err) <= yaw_dead)
     {
         BaseMove_P2P(0, 0, 0);
         return 1;
@@ -710,7 +715,9 @@ static uint8_t CoarseUpdate(void)
             BaseMove_P2P(0, 0, 0);
             return 1;
         }
-        if (Move(search_x, search_y, search_yaw, search_speed, route_final_dead))
+        if (eye_active && eye_station == 1)
+            search_x = EyeStation_GrabClampX(search_x);
+        if (Move(search_x, search_y, search_yaw, search_speed, 3.0f))
         {
             search_active = 0;
             mis_search_state = 2;
@@ -771,6 +778,7 @@ uint8_t RouteExec_Update(void)
     if (cmd == 4 && route_busy && route_state == 4)
     {
         route_state = 1;
+        heading_locked = 0;
         route_stage = 1;
         started = now;
     }
@@ -875,6 +883,7 @@ uint8_t RouteExec_Update(void)
         if (!ArmTransit_Update())
             return 1;
         stowed = 1;
+        heading_locked = 0;
         route_stage = 1;
     }
     if (mode == 2)
@@ -904,12 +913,11 @@ uint8_t RouteExec_Update(void)
     uint8_t last = route_index + 1 == route_count;
     if (route_stage == 1)
     {
-        float fx = -dx;
-        float fy = -dy;
-        if (dist > route_final_dead)
-            heading = atan2f(fy, fx) / DEG2RAD;
-        else
-            heading = p.yaw;
+        if (!heading_locked)
+        {
+            heading = dist > route_final_dead ? atan2f(-dy, -dx) / DEG2RAD : p.yaw;
+            heading_locked = 1;
+        }
         if (!AgvField_PathSafe(p.x, p.y, target.x, target.y, p.yaw, heading))
         {
             Fault(5, 13);
@@ -931,7 +939,7 @@ uint8_t RouteExec_Update(void)
     }
     if (route_stage == 2)
     {
-        float radius = last || !StraightNext() ? route_final_dead : route_node_radius;
+        float radius = last ? route_final_dead : route_node_radius;
         if (dist <= radius)
         {
             if (!last)
@@ -943,6 +951,7 @@ uint8_t RouteExec_Update(void)
                 started = now;
                 if (!straight)
                 {
+                    heading_locked = 0;
                     route_stage = 1;
                     route_state = 1;
                     velocity = 0;

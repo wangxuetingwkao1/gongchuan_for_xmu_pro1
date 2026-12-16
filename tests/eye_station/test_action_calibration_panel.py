@@ -37,12 +37,31 @@ for kind in (1, 2, 3, 4):
         assert workspace.mechanics_tabs.currentWidget() is workspace.case_servos
     assert workspace.steps.rowCount() == len(data.CASE_HELP[kind])
 catalog = action_tuner.local_catalog()
-for step in (1, 2, 3):
+for kind, step in ((1,1),(2,0),(3,0),(4,1)):
+    fields = {n for _, names in data.case_parameter_groups(kind,step) for n in names}
+    assert set(data.PD_GROUP[kind][1]) <= fields
+assert catalog['eye_grab_min_ext']['id'] == 8522
+assert catalog['eye_grab_pair_mm']['id'] == 8521
+assert 'eye_grab_pair_mm' in {n for _, names in data.APPROACH[1] for n in names}
+assert 'eye_grab_pair_mm' in {n for _, names in data.MECHANICS[1] for n in names}
+for step in (1, 2):
     fields = {n for _, names in data.case_parameter_groups(1,step) for n in names}
-    assert set(data.GRAB_FEED + data.GRAB_TRACK) <= fields and 'eye_grab_far_enable' not in fields
+    assert set(data.GRAB_FEED + data.GRAB_TRACK) - {'eye_grab_still_frames'} <= fields
+    assert 'eye_grab_pair_mm' in fields and 'eye_grab_still_frames' not in fields and 'eye_grab_far_enable' not in fields
     assert all(n in catalog for n in fields)
+back_deposit = {n for _,names in data.case_parameter_groups(4,5) for n in names}
+back_tail = {n for _,names in data.case_parameter_groups(4,6) for n in names}
+assert {'tray_id1_deg','tray_id2_deg','tray_id3_deg','eye_grab_last_clear_deg'} <= back_deposit
+assert {'eye_tray_after_1','eye_tray_after_2','eye_tray_after_3','arm_work_yaw','eye_back_safe_lift'} <= back_tail
+assert 'eye_stack_prepare_deg' not in {n for _,names in data.case_parameter_groups(3,1) for n in names}
+assert {'eye_place_prepare_first','eye_place_prepare_next','eye_pick_prepare_ms'} <= {n for _,names in data.case_parameter_groups(3,1) for n in names}
 stack = {n for _, names in data.case_parameter_groups(3,2) for n in names}
-assert {'eye_stack_yaw_speed','eye_stack_window_u','eye_stack_kp_u','eye_stack_extra_mm','eye_stack_calibrated'} <= stack
+assert {'eye_stack_view_ext','eye_stack_contact_lift','eye_stack_safe_lift','arm_work_yaw'} <= stack
+assert 'eye_stack_extra_mm' not in stack
+assert not {'eye_stack_kp_u','eye_stack_ring_yaw_3','eye_stack_ring_ext_3'} & stack
+blind = {n for _, names in data.case_parameter_groups(1,3) for n in names}
+assert {'eye_grab_min_ext','eye_grab_contact_lift','eye_close_deg','eye_claw_close_ms'} <= blind
+assert {'eye_grab_low_x','eye_grab_low_y','eye_grab_drop_speed','eye_grab_drop_p','eye_grab_lift_rpm'} <= blind
 assert not {'eye_back_yaw_speed','eye_back_window_u','eye_back_kp_u'} & stack
 assert all(n in catalog for n, *_ in action_tuner.STACK_CSV_PARAMS)
 from stack_approach_csv import StackCalibrationCsv
@@ -92,11 +111,25 @@ workspace.kind.setCurrentIndex(workspace.kind.findData(2))
 workspace.steps.selectRow(sorted(data.CASE_HELP[2]).index(3))
 workspace.eye_station_box.setCurrentIndex(workspace.eye_station_box.findData(4))
 app.processEvents()
-assert 'eye_temp_extra_mm' in workspace.case_servos.shown_names
-assert 'eye_place_extra_mm' not in workspace.case_servos.shown_names
+assert 'eye_temp_ring_ext_3' in workspace.case_servos.shown_names
+assert 'eye_place_ring_ext_3' not in workspace.case_servos.shown_names
 workspace.eye_station_box.setCurrentIndex(workspace.eye_station_box.findData(2))
 app.processEvents()
-assert 'eye_place_extra_mm' in workspace.case_servos.shown_names
+assert 'eye_place_ring_ext_3' in workspace.case_servos.shown_names
+workspace.steps.selectRow(sorted(data.CASE_HELP[2]).index(0))
+app.processEvents()
+assert {'eye_align_speed','eye_align_yaw_max','eye_align_d_filter_ms','eye_align_min_speed','eye_align_yaw_kd'} <= set(workspace.case_servos.shown_names)
+workspace.steps.selectRow(sorted(data.CASE_HELP[2]).index(2))
+app.processEvents()
+assert 'eye_pick_prepare_ms' in workspace.case_servos.shown_names
+workspace.kind.setCurrentIndex(workspace.kind.findData(1))
+workspace.steps.selectRow(sorted(data.CASE_HELP[1]).index(5))
+app.processEvents()
+assert 'eye_claw_close_ms' in workspace.case_servos.shown_names
+assert 'eye_grab_close_ms' not in workspace.case_servos.shown_names
+workspace.steps.selectRow(sorted(data.CASE_HELP[1]).index(10))
+app.processEvents()
+assert {'eye_grab_last_clear_deg','eye_grab_last_clear_ms'} <= set(workspace.case_servos.shown_names)
 for code in ('412+321+214+312', '452+321+254+312'):
     workspace._parse_task_code(code)
 for code in ('111+123+111+321', '123+123+124+321'):

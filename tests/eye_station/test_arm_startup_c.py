@@ -61,7 +61,12 @@ float ext_k=.01f,lift_k=.01f,ext_dir=__EXT_DIR__,lift_dir=__LIFT_DIR__,gimbal_ta
 volatile uint32_t motor_rx_us[9],motor_rx_count[9];
 volatile uint8_t mech_cal_enabled=1,mech_cal_state=1,mech_cal_axis=3;
 static uint32_t now=10000;
-uint32_t RTOS_Get_RealTime_Us(void){return now;}
+static int race;
+uint32_t RTOS_Get_RealTime_Us(void){
+ uint32_t snapshot=now;
+ if(race){now+=1000;motor_rx_us[race]=now;race=0;}
+ return snapshot;
+}
 float MotorNode_Get_Angle(Motor_Ctrl_Node*n){return n->Now_Angle;}
 int MotorNode_Get_Speed(Motor_Ctrl_Node*n){return n->Now_Speed;}
 void MotorNode_Update_Angle(float v,Motor_Ctrl_Node*n){n->Out_Angle=test_angle_limit?test_angle_limit(v,n):v;}
@@ -92,6 +97,18 @@ int main(void){
  ArmMotor_Hold();ArmMotor_Update();near(gimbal_motor.Out_Angle,gimbal_motor.Now_Angle);
  near(ext_motor.Out_Angle,ext_motor.Now_Angle);near(lift_motor.Out_Angle,lift_motor.Now_Angle);
  ArmMotor_SetZero(1);ArmMotor_Update();near(arm_ext_now,0);near(arm_lift_now,2);near(arm_yaw_now,10);
+ for(int id=5;id<=7;id++){
+  fresh(5);fresh(6);fresh(7);race=id;ArmMotor_Update();assert(ArmMotor_Ready());
+  race=id;assert(ArmMotor_Ready());
+  motor_rx_us[id]=now-100000;assert(ArmMotor_Ready());
+  motor_rx_us[id]=now-100001;assert(!ArmMotor_Ready()&&arm_bad_id==id&&arm_bad_reason==1);
+  near(arm_bad_age_ms,100.001f);
+  ArmMotor_Update();fresh(id);assert(!ArmMotor_Ready()&&arm_bad_id==id);
+  ArmMotor_Update();assert(ArmMotor_Ready());
+  motor_rx_count[id]=2;assert(!ArmMotor_Ready()&&arm_bad_id==id&&arm_bad_reason==2);
+ }
+ fresh(5);fresh(6);fresh(7);motor_rx_us[5]=now-110000;race=5;ArmMotor_Update();assert(ArmMotor_Ready());
+ now=UINT32_MAX-50;fresh(5);fresh(6);fresh(7);now+=2000;ArmMotor_Update();assert(ArmMotor_Ready());
  now+=100001;ArmMotor_Update();assert(!ArmMotor_Ready());
  fresh(5);fresh(6);fresh(7);ArmMotor_Update();assert(ArmMotor_Ready());near(arm_lift_now,2);near(arm_yaw_now,10);
  // Valid targets on unselected axes stay unchanged; illegal ones are bounded at the motor entry.

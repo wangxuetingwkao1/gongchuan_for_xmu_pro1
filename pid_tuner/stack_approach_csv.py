@@ -1,4 +1,4 @@
-﻿"""码垛 S0 XY 与 S2 机构逼近 CSV；独立于抓回 B1。"""
+"""码垛 S0 XY 与 S2 机构逼近 CSV；独立于抓回 B1。"""
 import csv
 import math
 import time
@@ -106,7 +106,7 @@ class StackApproachPage(W.QWidget):
         self.calibration = None
         self.calibration_path = None
         layout = W.QVBoxLayout(self)
-        text = W.QLabel('S0 底盘独立。S2 独立调整PD和加速度，各自标定目标、窗口、步长和速度。\n'
+        text = W.QLabel('当前码垛每件由底盘对准、记录位置后固定补伸。本页保留旧机构微调参数，当前流程不使用；请在②视觉PD/目标调S0，并用底盘CSV看轮速。\n'
                         '同组固定底盘和高度，记录观察点、点动伸出后、实际对准点。放置测空环，码垛测底块。只记录，不自动改动作。')
         text.setWordWrap(True)
         layout.addWidget(text)

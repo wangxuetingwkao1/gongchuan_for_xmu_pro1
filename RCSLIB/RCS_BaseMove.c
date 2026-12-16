@@ -86,6 +86,84 @@ void M_BaseMove_Init(void)
 **/
 static void BaseMove_Output(float move_speed_x,float move_speed_y,float rotate_speed)
 {
+#ifdef AGV_LAT_V1
+    extern float EyeStation_GrabWheelKa(uint8_t index);
+    extern uint8_t EyeStation_GrabDriveActive(void);
+    static float filtered;
+    static float previous[4];
+    static uint8_t tuned;
+    uint8_t use = lat_phase && lat_run.mode == 1;
+    uint8_t wheel_ff = lat_phase && (lat_run.mode == 2 || lat_run.mode == 3) && move_speed_x != 0 && field_limit == 0;
+    uint8_t moving = use && move_speed_x != 0 && field_limit == 0;
+    lat_request = rotate_speed;
+    /* 模式3仅用于横移专项。定位yaw逆时针增加，回正时用角速度提前减力。
+     * 直接差分实测航向，不对目标求导。40ms低通抑制量化噪声和重复采样。 */
+    static uint8_t yaw_started;
+    static uint32_t last_us;
+    static float last_yaw, yaw_rate;
+    if (wheel_ff && lat_run.mode == 3)
+    {
+        extern volatile float nav_yaw_error;
+        extern volatile float lat_turn_cap;
+        uint32_t now = RTOS_Get_RealTime_Us();
+        uint32_t elapsed = now - last_us;
+        float yaw = action_localization_pose.yaw;
+        if (!yaw_started || elapsed > 100000U)
+        {
+            yaw_started = 1;
+            yaw_rate = 0;
+            last_yaw = yaw;
+            last_us = now;
+        }
+        else if (elapsed)
+        {
+            float dt = elapsed * 1e-6f;
+            float delta = remainderf(yaw - last_yaw, 360.0f);
+            yaw_rate += (delta - yaw_rate * dt) / (.040f + dt);
+            last_yaw = yaw;
+            last_us = now;
+        }
+        float error = fabsf(nav_yaw_error) < .1f ? 0 : nav_yaw_error;
+        /* 按本趟设定限速选增益，高速刹车时不切回低速参数。100以下用低速组，200起用原高速组。 */
+        float blend = fmaxf(0, fminf(1, (lat_run.speed - 100.0f) / 100.0f));
+        float kp = lat_run.low_p + blend * (lat_run.sway_p - lat_run.low_p);
+        float kd = lat_run.low_d + blend * (lat_run.sway_d - lat_run.low_d);
+        float w = (kp * error - kd * yaw_rate) * .01745329252f;
+        /* 纠航不挤掉横移轮速。平移到位后，原地回正仍由原位置环处理。 */
+        float lever = (BASE_LENGTH + BASE_WIDTH) * .5f;
+        float limit = lat_run.yaw_share * fabsf(move_speed_x) / lever;
+        if (lat_turn_cap > 0)
+            limit = fminf(limit, lat_turn_cap);
+        rotate_speed = fmaxf(-limit, fminf(limit, w));
+    }
+    else
+        yaw_started = 0;
+    if (moving)
+    {
+        extern volatile float nav_yaw_error;
+        extern volatile float lat_turn_cap;
+        float raw = (uint32_t)(RTOS_Get_RealTime_Us() - lat_gyro_stamp) < 100000U ? lat_rate : 0;
+        filtered += 0.11111111f * (raw - filtered);
+        float yaw = fabsf(nav_yaw_error) < 0.1f ? 0 : nav_yaw_error;
+        float w = (lat_run.yaw_p * yaw - lat_run.yaw_d * filtered) * 0.01745329252f;
+        float limit = lat_turn_cap;
+        float lever = (BASE_LENGTH + BASE_WIDTH) * .5f;
+        if (fabsf(move_speed_x) <= lat_run.low)
+            limit = fminf(limit, lat_run.ratio * fabsf(move_speed_x) / lever);
+        rotate_speed = fmaxf(-limit, fminf(limit, w));
+    }
+    else filtered = 0;
+    if (tuned != use)
+    {
+        for (int i = 0; i < 4; i++)
+        {
+            base_speed_pid[i].Integral = 0;
+            base_speed_pid[i].Last_Error = 0;
+            base_speed_pid[i].Last_Diff = 0;
+        }
+        tuned = use;
+    }
+#endif
     base_commanded = 1;
     base_body_vx = move_speed_x;
     base_body_vy = move_speed_y;
@@ -108,6 +186,46 @@ static void BaseMove_Output(float move_speed_x,float move_speed_y,float rotate_s
 					max_speed = fabsf(target_speed[i]);
 		}
 		
+#ifdef AGV_LAT_V1
+    for (int i = 0; i < 4; i++)
+    {
+        previous[i] = last_wheel_speed[i];
+        lat_raw[i] = target_speed[i];
+    }
+    /* 模式3按车身横移指令分配。100 mm/s及以下沿用原限幅，200起用完整权重。 */
+    float mix = 0.0f;
+    if (EyeStation_GrabDriveActive() && field_limit == 0 && fabsf(move_speed_x) > 100.0f)
+        mix = .75f * fminf(1.0f, (fabsf(move_speed_x) - 100.0f) / 100.0f);
+    if (wheel_ff && lat_run.mode == 3 && fabsf(move_speed_x) > 100.0f)
+        mix = lat_run.slew_mix * fminf(1.0f, (fabsf(move_speed_x) - 100.0f) / 100.0f);
+
+    if ((moving || mix > 0.0f) && max_speed <= MAX_2006_SPEED)
+    {
+        /* 四轮公共分量为转动；先分配纠偏变化，剩余斜率同比例给平移。 */
+        float common = 0, scale = 1;
+        for (int i = 0; i < 4; i++)
+            common += (target_speed[i] - previous[i]) * .25f;
+        float step = fmaxf(-BASEMOVE_SLEW_RATE, fminf(BASEMOVE_SLEW_RATE, common));
+        for (int i = 0; i < 4; i++)
+        {
+            float d = fabsf(target_speed[i] - previous[i] - common);
+            if (d > 0) scale = fminf(scale, (BASEMOVE_SLEW_RATE - fabsf(step)) / d);
+        }
+        for (int i = 0; i < 4; i++)
+        {
+            float priority = previous[i] + step + scale * (target_speed[i] - previous[i] - common);
+            if (moving)
+                target_speed[i] = priority;  /* 模式1保持原分配 */
+            else if (scale < 1.0f || step != common)
+            {
+                /* 模式3仅在限幅时混合两种可执行的轮速，保留一部分平移加速度。 */
+                float delta = target_speed[i] - previous[i];
+                float normal = previous[i] + fmaxf(-BASEMOVE_SLEW_RATE, fminf(BASEMOVE_SLEW_RATE, delta));
+                target_speed[i] = normal + mix * (priority - normal);
+            }
+        }
+    }
+#endif
 	if(max_speed > MAX_2006_SPEED)
 	{
 		for(int i=0;i<4;i++)
@@ -126,7 +244,47 @@ static void BaseMove_Output(float move_speed_x,float move_speed_y,float rotate_s
 	}
 	
 	for(int i= 0;i<4;i++)
-		MotorNode_Update_Spd((int16_t)target_speed[i], &base_move_node[i]); //更新各轮目标转速
+    {
+#ifdef AGV_LAT_V1
+        PID_Struct *pid = &base_speed_pid[i];
+        float p = pid->P, integral = pid->I, d = pid->D, sum = pid->Integral;
+        if (use)
+        {
+            pid->P = i < 2 ? lat_run.fp : lat_run.rp;
+            pid->I = i < 2 ? lat_run.fi : lat_run.ri;
+            pid->D = i < 2 ? lat_run.fd : lat_run.rd;
+        }
+#endif
+        MotorNode_Update_Spd((int16_t)target_speed[i], &base_move_node[i]);
+#ifdef AGV_LAT_V1
+        pid->P = p;
+        pid->I = integral;
+        pid->D = d;
+        Motor_Ctrl_Node *node = &base_move_node[i];
+        lat_pid[i] = node->Current;
+        /* 仅横移专项。模式2、3沿用原航向环和原四轮PID，按斜坡后的有符号转速补电流。 */
+        float kv = 0, ka = EyeStation_GrabWheelKa(i);
+        if (wheel_ff)
+        {
+            kv = lat_run.wheel_kv[i];
+            ka = lat_run.wheel_ka[i];
+        }
+        else if (moving && i >= 2)
+        {
+            kv = lat_run.kv;
+            ka = lat_run.ka;
+        }
+        if (node->Out_Spd && (kv || ka))
+        {
+            float delta_rpm = target_speed[i] - previous[i];
+            float cur = node->Current + kv * node->Out_Spd + ka * delta_rpm;
+            float cap = fminf(node->Max_Current, fabsf(pid->Limit_Output));
+            if (fabsf(cur) > cap && cur * (node->Out_Spd - node->Now_Speed) > 0)
+                pid->Integral = sum;
+            MotorNode_Update_Current((int16_t)fmaxf(-cap, fminf(cap,cur)),node);
+        }
+#endif
+    }
 	MotorList_Excute_RM_Group(MOTOR_BUS_GROUP, 1U);	//统一下发
 }
 

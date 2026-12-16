@@ -4,20 +4,23 @@
 #include "GPS_Action.h"
 #include <math.h>
 
+extern volatile uint8_t nav_start_area;
+
 /* ==================== 启停区1跑点 ==================== */
 /* 点号即行驶顺序。X/Y为实测场地坐标，单位mm；yaw单位度。 */
 /* 点3/7默认取原料与粗加工X中值、原料Y，航向用同轮粗加工点。 */
 
 /* 点1：扫码区。 */
-volatile Action_Pose qr_point = {-1064.647f, 146.962f, 0.0f};
+volatile Action_Pose qr_point = {-1064.647f, 146.962f, -90.0f};
 volatile AgvNav_Setting qr_point_route = {NAV_XY, 1U};
 
 /* 点2：第一轮原料。 */
 volatile Action_Pose material_1 = {-105.996f, 1024.97f, 0.0f};
-volatile AgvNav_Setting material_1_route = {NAV_XY, 1U};
+/* 扫码后保持-90°沿+Y前进，再转向原料区。 */
+volatile AgvNav_Setting material_1_route = {NAV_YX, 1U};
 
 /* 点3：第一轮原料到粗加工过渡。 */
-volatile Action_Pose raw_exit_1 = {-1010.094f, 1237.604f, 180.0f};
+volatile Action_Pose raw_exit_1 = {-1010.094f, 1050.0f, 180.0f};
 volatile AgvNav_Setting raw_exit_1_route = {NAV_YX, 1U};
 
 /* 点4：第一轮粗加工。 */
@@ -33,7 +36,7 @@ volatile Action_Pose material_2 = {-151.031f, 1063.701f, 0.0f};
 volatile AgvNav_Setting material_2_route = {NAV_XY, 1U};
 
 /* 点7：第二轮原料到粗加工过渡。 */
-volatile Action_Pose raw_exit_2 = {-1010.359f, 1271.402f, 180.0f};
+volatile Action_Pose raw_exit_2 = {-1010.359f, 1050.0f, 180.0f};
 volatile AgvNav_Setting raw_exit_2_route = {NAV_YX, 1U};
 
 /* 点8：第二轮粗加工。 */
@@ -45,7 +48,7 @@ volatile Action_Pose storage_2 = {-931.465f, 2001.996f, 90.0f};
 volatile AgvNav_Setting storage_2_route = {NAV_YX, 1U};
 
 /* 点10：返程过渡。 */
-volatile Action_Pose to_start = {-250.067f, 1923.0f, 0.0f};
+volatile Action_Pose to_start = {-200.0f, 1923.0f, 0.0f};
 volatile AgvNav_Setting to_start_route = {NAV_XY, 1U};
 
 /* 点11：返回所选启停区。 */
@@ -84,7 +87,7 @@ volatile uint8_t field_reverse_x = 0U;
 volatile uint8_t field_reverse_y = 0U;
 volatile uint8_t field_axes_confirmed = 1U;
 volatile uint8_t field_warn_only = 1U; /* 1只记录几何冲突，继续行驶；0冲突时拦截减速 */
-volatile uint8_t field_guard_enabled = 1U; /* 1检查中心安全线（默认只提示）；0关闭几何检查 */
+volatile uint8_t field_guard_enabled = 0U; /* 区1关闭估算地图几何检查。 */
 volatile uint8_t field_center_mode = 1U; /* 只读：此版地图使用中心安全线 */
 volatile uint8_t nav_simple_version = 2U; /* 只读：主表点号1～11 */
 volatile float field_lookahead_s = 0.3f; /* 边缘减速前瞻，秒 */
@@ -117,6 +120,7 @@ volatile float field_edit_x_min, field_edit_x_max, field_edit_y_min, field_edit_
 /* 跑点转向模式：1先转后走（默认），0边走边转；运行中建议不切换。
  * 转速由mis_nav_turn_speed控制；转完后平移仍持续纠航向，不因小角差反复原地转。 */
 volatile uint8_t nav_turn_first = 1U;
+volatile float nav_small_lateral_mm = 200.0f; /* 两轮粗加工入口横差约159/180mm，直接横移。 */
 volatile uint8_t nav_turning; /* 只读：1正在起步前原地转向 */
 volatile uint8_t nav_phase; /* 0空闲1第一轴2第二轴3复核XY/yaw4到位5先转向 */
 volatile uint8_t nav_axis; /* 0第一轴，1第二轴 */
@@ -127,7 +131,8 @@ static Action_Pose segments[NAV_AXIS_SEGMENTS];
 static uint8_t segment_index;
 static uint32_t verify_start_rx;
 static uint8_t turn_ready; /* 当前目标航向已经完成起步前转向 */
-static float turn_yaw;
+static uint8_t axis_order; /* 进段时锁存先X还是先Y */
+static Action_Pose final_target;
 volatile uint8_t nav_stage; /* 1正在走原料过渡点3/7，其余0 */
 volatile uint8_t nav_conflict, nav_conflict_hit; /* 本次规划的首个几何冲突，提醒而非新增启动条件 */
 volatile float nav_command_x, nav_command_y, nav_command_yaw; /* 当前真正执行的小段目标 */
@@ -315,11 +320,30 @@ Action_Pose AgvNav_Get_Target(uint8_t point)
     return target;
 }
 
-/* 运行一个主表目标。原料过渡必须先转到粗加工航向，再按该点的轴序平移。 */
+/* 固定段航向表：[启停区1/2][点号][X/Y轴段]。
+ * 运行时不再根据当前位姿自动挑转向方向；改点位后如航向也要变，必须同步改表。
+ * 区1点2固定为先Y(-90°)再X(0°)，到站不再多转180°。
+ * 区2点7的Y段较长，固定为90°到180°，与区1的短Y段不同。 */
+static const float nav_segment_yaw[2][AGV_NAV_POINT_COUNT][NAV_AXIS_SEGMENTS] =
+{
+    {
+        {0.0f, -90.0f}, {-90.0f, 0.0f}, {0.0f, 0.0f}, {180.0f, 180.0f},
+        {90.0f, 0.0f}, {0.0f, 90.0f}, {0.0f, 0.0f}, {180.0f, 180.0f},
+        {90.0f, 0.0f}, {0.0f, 90.0f}, {90.0f, 0.0f}
+    },
+    {
+        {0.0f, -90.0f}, {-90.0f, 0.0f}, {0.0f, 0.0f}, {180.0f, 180.0f},
+        {90.0f, 0.0f}, {0.0f, 90.0f}, {90.0f, 180.0f}, {180.0f, 180.0f},
+        {90.0f, 0.0f}, {0.0f, 90.0f}, {90.0f, 0.0f}
+    }
+};
+
+/* 运行一个主表目标。目标被拆成两条轴向直线，每条直线单独转向后前进/后退。 */
 uint8_t AgvNav_Run(uint8_t index,float speed,float turn_speed)
 {
     const AgvNav_Point *point;
     const Action_Pose *target;
+    const uint8_t straight = index == 5 || index == 6 || index == 9 || index == 10 || index == 11;
     if (index < 1 || index > AGV_NAV_POINT_COUNT || !isfinite(speed) || speed <= 0 ||
         !isfinite(turn_speed) || turn_speed < 0) { nav_fault = 4; return 0; }
     point = &nav_points[index-1U];
@@ -336,9 +360,14 @@ uint8_t AgvNav_Run(uint8_t index,float speed,float turn_speed)
             nav_fault = 4U;
             return 0;
         }
+        final_target = goal;
+        axis_order = order;
         segments[0] = (Action_Pose){order == NAV_XY ? goal.x : start.x,
-                                    order == NAV_XY ? start.y : goal.y, goal.yaw};
-        segments[1] = goal;
+                                    order == NAV_XY ? start.y : goal.y, 0};
+        segments[1] = (Action_Pose){goal.x, goal.y, 0};
+        uint8_t zone = nav_start_area == 2U ? 1U : 0U;
+        segments[0].yaw = nav_segment_yaw[zone][index - 1U][0];
+        segments[1].yaw = nav_segment_yaw[zone][index - 1U][1];
         nav_stage = Raw_Transition(index);
         for (uint8_t i = 0; i < NAV_AXIS_SEGMENTS; i++)
         {
@@ -350,55 +379,62 @@ uint8_t AgvNav_Run(uint8_t index,float speed,float turn_speed)
         active_point = index;
     }
     if (nav_phase == 4U) return 1;
-    /* 中间折点只看XY：到位就切下一段，让未完成的转向延续到后面的长段。
-     * 零长度第一轴也直接跳过；最终目标仍由MoveTo复核XY和yaw，不提前发到站。 */
-    while (segment_index + 1U < NAV_AXIS_SEGMENTS &&
-           fabsf(action_localization_pose.x - segments[segment_index].x) <= ACTION_POSITION_ERR_MM &&
-           fabsf(action_localization_pose.y - segments[segment_index].y) <= ACTION_POSITION_ERR_MM)
+    Action_Pose here = action_localization_pose;
+    /* 先Y后X时，第一段只看Y是否到折点，剩余X由下一段消化。先X后Y同理。
+     * 第二段到达后，切到站姿复核，不能根据几毫米残差重新算车头。 */
+    while (segment_index < NAV_AXIS_SEGMENTS)
     {
-        segment_index++;
-        Action_Localization_ResetArrival();
-    }
-    if (segment_index < NAV_AXIS_SEGMENTS)
-    {
-        nav_axis = segment_index & 1U;
-        nav_phase = nav_axis ? 2U : 1U;
         target = &segments[segment_index];
+        float dx = fabsf(target->x - here.x), dy = fabsf(target->y - here.y);
+        float remaining = straight ? (segment_index == axis_order ? dx : dy) : fmaxf(dx, dy);
+        if (remaining > (segment_index == 0 ? NAV_CORNER_MM : NAV_FINISH_MM))
+            break;
+        segment_index++;
+        turn_ready = nav_turning = 0U;
+        Action_Localization_ResetArrival();
+        if (segment_index == NAV_AXIS_SEGMENTS)
+            verify_start_rx = Loc_Get().t_us;
     }
-    else
-    {
-        /* 第二轴结束后重新以最终目标复核X、Y和yaw，偏离就继续闭环。 */
-        nav_phase = 3U;
-        target = &segments[NAV_AXIS_SEGMENTS - 1U];
-    }
+    uint8_t verify = segment_index == NAV_AXIS_SEGMENTS;
+    nav_axis = verify ? 1U : segment_index;
+    nav_phase = verify ? 3U : segment_index + 1U;
+    target = verify ? &final_target : &segments[segment_index];
     nav_command_x = target->x;
     nav_command_y = target->y;
     nav_command_yaw = target->yaw;
-    /* 新目标航向只先转一次；后续同航向的折点不重复停下来转。
-     * XY目标取当前位置，因此本阶段只输出转速；沿用跑点航向P、转速限幅及到位去抖。 */
-    if ((nav_turn_first || nav_stage) && (!turn_ready || turn_yaw != target->yaw))
+
+    /* 每段只在起步时原地转一次。进段后保持该段航向，边走边修。 */
+    if (!turn_ready && (straight || nav_turn_first || nav_stage))
     {
-        nav_phase = 5U;
-        nav_turning = 1U;
-        if (!Action_Localization_RelativeMoveTo(action_localization_pose.x, action_localization_pose.y,
-                                              target->yaw, speed, turn_speed)) return 0;
-        turn_ready = 1U;
-        turn_yaw = target->yaw;
-        nav_turning = 0U;
-        Action_Localization_ResetArrival();
-        return 0;
+        float error = remainderf(target->yaw - here.yaw, 360.0f);
+        if (nav_turning || fabsf(error) > NAV_TURN_DEG)
+        {
+            nav_phase = 5U;
+            nav_turning = 1U;
+            if (!Action_Localization_NavMoveTo(here.x, here.y, target->yaw, speed, turn_speed, 0U))
+                return 0;
+            nav_turning = 0U;
+            turn_ready = 1U;
+            Action_Localization_ResetArrival();
+            return 0;
+        }
     }
-    nav_turning = 0U;
-    if (!Action_Localization_RelativeMoveTo(nav_command_x,nav_command_y,nav_command_yaw,
-                                          speed,turn_speed)) return 0;
+    turn_ready = 1U;
+    float x = target->x, y = target->y;
+    uint8_t longitudinal = straight && !verify;
+    if (longitudinal)
+    {
+        /* 当前轴决定行驶速度，另一个轴的偏差不能让车停下来转圈。 */
+        if (segment_index == axis_order) y = here.y;
+        else x = here.x;
+    }
+    /* 转到站姿后允许低速XY补偏，消除转向产生的偏移，再确认新定位帧。 */
+    if (verify)
+        speed = fminf(speed, NAV_TRIM_SPEED);
+    if (!Action_Localization_NavMoveTo(x, y, target->yaw, speed, turn_speed, longitudinal))
+        return 0;
+    if (!verify || Loc_Get().t_us == verify_start_rx) return 0;
     Action_Localization_ResetArrival();
-    if (segment_index < NAV_AXIS_SEGMENTS)
-    {
-        segment_index++;
-        if (segment_index == NAV_AXIS_SEGMENTS) verify_start_rx = Loc_Get().t_us;
-        return 0;
-    }
-    if (Loc_Get().t_us == verify_start_rx) return 0; /* 复核至少使用一帧新的全场定位。 */
     nav_phase = 4U;
     return 1;
 }

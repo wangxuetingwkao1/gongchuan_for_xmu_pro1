@@ -45,6 +45,7 @@ motion=(ROOT/'USER/action_localization.c').read_text(encoding='utf-8')
 base=(ROOT/'RCSLIB/RCS_BaseMove.c').read_text(encoding='utf-8')
 parts=''.join(fn(base,n)for n in ('Wheel_Init','BaseMove_Output','BaseMove_P2P','BaseMove_BackRight'))
 parts+=''.join(fn(motion,n)for n in ('Action_Localization_Limit_Angle','Action_Localization_ResetArrival','Action_Localization_FieldVelocityToBody','Action_MoveTo','Action_Localization_RelativeMoveTo'))
+parts+=fn(motion,'Action_Localization_LongitudinalMoveTo')
 main=r'''
 static void near(float a,float b){if(fabsf(a-b)>.08f){printf("expected %.3f got %.3f\n",b,a);fflush(stdout);}assert(fabsf(a-b)<.08f);}
 /* Independent physical inverse of the four wheel projections: right/front.
@@ -80,6 +81,8 @@ int main(void){
    float a=yaw*DEG2RAD,back=cosf(a)*dx+sinf(a)*dy,side=-sinf(a)*dx+cosf(a)*dy;
    float v=.8f*sqrtf(600.f*5.f)/5.f;
    near(right,side*v);near(front,-back*v);
+   for(int n=0;n<100;n++)Action_Localization_LongitudinalMoveTo(loc_x+dx,loc_y+dy,yaw,50,.4f);
+   body(&right,&front);near(right,0);near(front,-back*v);
   }
  }
  Loc_Init();field_rot_deg=45;action(0,0,0);Loc_Zero(1);Loc_Update();field_limit=0;

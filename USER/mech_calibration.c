@@ -47,7 +47,7 @@ static float Position(uint8_t a)
 static uint8_t Fresh(uint8_t a)
 {
     uint8_t id = Id(a);
-    return motor_rx_count[id] >= 3 && (uint32_t)(RTOS_Get_RealTime_Us() - motor_rx_us[id]) <= 100000U;
+    return motor_rx_count[id] >= 3 && MotorFeedback_AgeUs(id) <= 100000U;
 }
 /* 独占底盘测试出口：只更新一次速度环，再发送ID1~4一组。 */
 static uint8_t mech_cal_wheel_mask;
@@ -399,7 +399,7 @@ void MechCal_Snapshot(float out[MECH_CAL_FIELDS])
         out[11]            = n->Out_Current;
         out[12]            = motor_feedback_current[id];
         out[13]            = NAN; /* C610字节6/7保留，不能伪报温度。 */
-        out[14]            = motor_rx_count[id] ? (uint32_t)(now - motor_rx_us[id]) / 1000.0f : -1;
+        out[14]            = motor_rx_count[id] ? MotorFeedback_AgeUs(id) / 1000.0f : -1;
         out[17]            = Fresh(a);
     } else {
         out[5] = a == 4 ? tray_tar : claw_tar;
