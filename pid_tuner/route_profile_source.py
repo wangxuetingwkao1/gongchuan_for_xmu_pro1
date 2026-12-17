@@ -11,6 +11,8 @@ def profile_initializer(config):
         return text+('f' if '.' in text or 'e' in text else '.0f')
     def row(p):
         return '{{%s},{NAV_%s,%dU}}'%(','.join(f(v) for v in p['target']), 'XY' if p['order']==0 else 'YX',p['ready']&1)
+    flags = list(config.get('profile_flags', [0, 0, 1]))
+    flags[1] = 0  # 兼容历史表，写回源码不恢复场地拦截。
     lines=['volatile AgvRouteProfile nav_start_area2 = {','    {']
     for i,p in enumerate(config['points']):
         lines.append('        '+row(p)+(',' if i + 1 < len(config['points']) else '')+' /* %d %s */'%(i+1,p['name']))
@@ -20,7 +22,7 @@ def profile_initializer(config):
     names=['field_body_length_mm','field_body_width_mm','field_margin_mm','field_edge_margin_mm',
            'field_lookahead_s','field_reverse_x','field_reverse_y','field_edge_tolerance_mm']
     lines+=['    },','    {'+','.join(f(config['settings'][n]) for n in names)+'},',
-            '    {'+','.join(str(int(v))+'U' for v in config.get('profile_flags',[0,1,1]))+'}','};']
+            '    {'+','.join(str(int(v))+'U' for v in flags)+'}','};']
     return '\n'.join(lines)
 
 

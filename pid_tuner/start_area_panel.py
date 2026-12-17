@@ -21,7 +21,7 @@ class StartAreaSelector(W.QGroupBox):
         self.status = W.QLabel('板上区域尚未回读')
         row.addWidget(self.status, 1)
         layout.addLayout(row)
-        note = W.QLabel('两区各有11个同序跑点，点3和7是原料过渡，另外有5组边界。切换不清定位、不启动车；先建立本区原点，再逐点试跑。')
+        note = W.QLabel('两区各有9个运行点，点3和7保留不用，点10为返程过渡，另有5组边界。切换不清定位、不启动车；先建立本区原点，再逐点试跑。')
         note.setWordWrap(True)
         layout.addWidget(note)
         self.timer = QtCore.QTimer(self)

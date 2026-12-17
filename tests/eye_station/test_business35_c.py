@@ -40,6 +40,8 @@ uint8_t RouteExec_OnFrame(uint8_t c,const uint8_t*d,uint8_t l){(void)c;(void)d;(
 void AgvMission_OnQr(const void*d,uint8_t l){(void)d;(void)l;}
 void EyeStation_OnQr(const char*d,uint8_t l){(void)d;(void)l;}
 void AgvMission_Stop(void){stops++;}
+static unsigned verifies;
+uint8_t EyeVerify_Frame(const uint8_t*d,uint8_t l,uint32_t n){(void)d;assert(l==6&&n==250);verifies++;return 1;}
 uint8_t EyeLink_Frame(uint8_t c,const uint8_t*d,uint8_t l,uint32_t n){(void)d;(void)n;assert(c==0x35&&l==12);observations++;return 1;}
 uint8_t Vision_Comm_Pop(Vision_Comm_Rx*f,uint32_t*n){(void)f;(void)n;return 0;}
 void Vision_Comm_Send_Response(Vision_Comm_Response r){(void)r;}
@@ -49,6 +51,8 @@ int main(void){
  VisCmd_Process(&f,100);assert(rx==0&&commands==0&&stops==0);
  f.function_code=0x35;f.payload_len=12;VisCmd_Process(&f,200);
  assert(rx==1&&commands==1&&observations==1);
+ f.function_code=0x37;f.payload_len=6;VisCmd_Process(&f,250);
+ assert(verifies==1&&observations==1);
  memset(f.payload,0,12);f.function_code=0x33;f.payload_len=10;
  f.payload[0]=0xfb;f.payload[1]=255;f.payload[2]=10;f.payload[4]=3;
  VisCmd_Process(&f,300);assert(obj_cam.x==-5&&obj_cam.y==10&&obj_target_index==3&&obj_cnt==1);

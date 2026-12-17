@@ -812,11 +812,6 @@ uint8_t AgvAction_Start(uint8_t kind, uint8_t slot)
     {
         return 0U;
     }
-    if (!dbg_skip_align && field_guard_enabled && !field_warn_only &&
-        ((!field_local_debug && !AgvField_Ready()) || field_guard_enabled != 1U))
-    {
-        return 0;
-    }
     back_st = 0U;
     st_st = 0U;
     p_st = 0U;

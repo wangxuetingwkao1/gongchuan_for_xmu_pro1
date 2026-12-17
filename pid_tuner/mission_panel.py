@@ -9,6 +9,7 @@ from PyQt5 import QtCore, QtWidgets as W
 from agv_setup_panel import STATIONS
 from route_checks import check_route
 from grab_diagnostics import ARM_FAULT_FIELDS, arm_fault_row
+from chassis_csv import P3_DRIVE
 from agv_observe_panel import KINDS, STEP_TEXT
 import dbg_panel
 from numeric_inputs import unlimit_numeric_input
@@ -19,12 +20,10 @@ STATION_ZONES = (1, 2, 3, 4, 2, 3, 4, 0)
 POINT_SIGNALS = {
     1: '区域1 → 回0x39 → 0x81任务码 / 0x22搜索（可选）',
     2: '区域2 → 回0x39 → 0x33抓取 ×3',
-    3: '第1轮原料过渡，先转粗加工航向，再先Y后X；到点4才回0x39',
-    4: '区域3 → 回0x39 → 0x31放置 ×3，再发0x33抓回 ×3',
+    4: '区域3 → 在原料先转本站航向（默认180°）→ 到站回0x39 → 放置 ×3、抓回 ×3',
     5: '区域4 → 回0x39 → 0x31平面放置 ×3',
     6: '区域2 → 回0x39 → 0x33抓取 ×3',
-    7: '第2轮原料过渡，先转粗加工航向，再先Y后X；到点8才回0x39',
-    8: '区域3 → 回0x39 → 0x31放置 ×3，再发0x33抓回 ×3',
+    8: '区域3 → 在原料先转本站航向（默认180°）→ 到站回0x39 → 放置 ×3、抓回 ×3',
     9: '区域4 → 回0x39 → 0x33码垛 ×3',
     10: '返程过渡；到点11才回0x39',
     11: '区域0 → 返回当前所选启停区后回0x39',
@@ -46,7 +45,13 @@ LOC_RECOVERY_NAMES = (
     'loc_received_x', 'loc_received_y', 'loc_received_yaw',
     'loc_resumed_x', 'loc_resumed_y', 'loc_resumed_yaw',
 )
+NAV_HEADING = {
+    'nav_turn_dead': (2410, '转向到位 ±°', .2, 5, 1.0, '主表跑点起步和到站时允许的航向误差，默认±1°。'),
+    'nav_turn_ff': (2411, '转向末段 rad/s', 0, .3, .10, '原地转向剩余4°以内且实测角速度低于8°/秒时使用的速度下限，填0关闭。'),
+    'nav_drive_mix': (2412, '直行纠航优先比例', 0, 1, .50, '主表前后直行加减速时优先分给纠航的比例，填0用原分配。'),
+}
 TRACE_NAMES = (
+    *NAV_HEADING,
     'loc_x', 'loc_y', 'loc_yaw', 'gyro_yaw', 'mis_target_x', 'mis_target_y', 'mis_target_yaw',
     'manual_tx39_count','manual_tx43_count','act_tray_next',
     'mis_station', 'mis_nav_point', 'mis_phase', 'mis_wait', 'mis_nav_running', 'nav_phase', 'nav_axis',
@@ -64,7 +69,9 @@ TRACE_NAMES = (
     'eye_block', 'eye_block_actual', 'eye_block_limit',
     'eye_obs_seq', 'eye_obs_job', 'eye_obs_flags', 'eye_obs_u', 'eye_obs_v', 'eye_rx_reason',
     'eye_du', 'eye_dv', 'arm_ext_now', 'arm_lift_now', 'arm_yaw_now', 'eye_ext_error', 'eye_lift_error',
-    *LOC_RECOVERY_NAMES,
+    *LOC_RECOVERY_NAMES, *P3_DRIVE,
+    'eye_back_side_deg', 'eye_back_turn_min_ext_mm', 'eye_back_min_ext_mm',
+    'eye_back_center_min_ext_mm', 'eye_back_open_deg', 'eye_back_open_ms',
 )
 TRACE_NAMES = tuple(dict.fromkeys(list(TRACE_NAMES) + ['eye_place_ref_mask', 'eye_place_ref_x1', 'eye_place_ref_y1', 'eye_place_ref_x2', 'eye_place_ref_y2', 'eye_place_ref_x3', 'eye_place_ref_y3', 'eye_place_align_ring', 'eye_place_align_x', 'eye_place_align_y', 'eye_ring', 'eye_slot', 'eye_target_label', 'eye_item', 'eye_work_yaw', 'eye_place_yaw_mode', 'eye_place_yaw_error', 'eye_align_kp', 'eye_align_kd', 'eye_align_accel', 'eye_align_speed', 'eye_align_min_speed', 'eye_align_d_filter_ms', 'eye_place_kp_v', 'eye_place_kd_v', 'nav_lat_enable', 'nav_lat_active', 'nav_lat_error', 'nav_lat_turn', 'nav_lat_p', 'nav_lat_d', 'nav_lat_low_p', 'nav_lat_low_d', 'nav_lat_share', 'nav_lat_mix', *['nav_lat_'+k+str(i) for i in range(1,5) for k in ('kv','ka')]]))
 
@@ -117,13 +124,9 @@ class MissionWorkspace(W.QWidget):
         self.expected_signal = W.QLabel('连接后显示当前阶段所需的视觉信号')
         self.expected_signal.setWordWrap(True)
         layout.addWidget(self.expected_signal)
-        self.guard = W.QLabel('边界使用车体中心安全线；起点中心(0,0)，不再额外扣车身尺寸。')
-        layout.addWidget(self.guard)
-        self.boundary_mode=W.QComboBox()
-        self.boundary_mode.addItems(['边界：只提示冲突，继续行驶（调试默认）','边界：拦截冲突并减速','边界：关闭几何检查', 'ring_shift_id', 'ring_shift_state', 'ring_shift_reason', 'ring_shift_wait_cause', 'ring_shift_wait_ms'])
-        self.boundary_mode.setToolTip('提示模式不因外框/禁区停止或减速；H、定位过期和非法参数仍停车。')
-        self.boundary_mode.currentIndexChanged.connect(self.apply_boundary_mode)
-        layout.addWidget(self.boundary_mode)
+        self.nav_detail = W.QLabel()
+        self.nav_detail.setWordWrap(True)
+        layout.addWidget(self.nav_detail)
 
         grid = W.QGridLayout()
         self.station = W.QComboBox()
@@ -143,16 +146,18 @@ class MissionWorkspace(W.QWidget):
             manual.addWidget(button)
         layout.addLayout(manual)
         note = W.QLabel('只调点：点①开始第一点，停车后点②。视觉程序就绪后，点屏幕启动或“启动全流程并发0x45”，无需另行开放视觉。\n'
-                        '路线按 1～11 顺序运行。点3、7先转到粗加工航向再走；点3、7、10到下一点才回0x39。')
+                        '跑点顺序 1→2→4→5→6→8→9→10→11。去点4、8前在原料区转到粗加工航向（默认180°）。点10是过渡，到点11才回0x39。')
         note.setWordWrap(True)
         layout.addWidget(note)
-        speed = W.QGroupBox('跑点速度（输入后点应用；右侧是板上实际值）')
-        speed_bar = W.QHBoxLayout(speed)
+        speed = W.QGroupBox('跑点速度与航向（停车后应用，回读显示在右侧）')
+        speed_layout = W.QVBoxLayout(speed)
+        speed_bar = W.QHBoxLayout()
+        speed_layout.addLayout(speed_bar)
         self.speed_fields = {}
         for name, title, minimum, maximum, initial in (
                 ('mis_nav_speed', '平移 mm/s', .1, 3.402823466e38, 500),
                 ('mis_nav_turn_speed', '转向 rad/s（0不限）', 0, 3.402823466e38, 2.0),
-                ('nav_yaw_P', '纠航向P', .1, 30, 6)):
+                ('nav_yaw_P', '纠航向P', .1, 30, 2)):
             field = W.QDoubleSpinBox()
             unlimit_numeric_input(field)
             field.setDecimals(2)
@@ -162,16 +167,31 @@ class MissionWorkspace(W.QWidget):
             speed_bar.addWidget(W.QLabel(title))
             speed_bar.addWidget(field)
         self.turn_first = W.QCheckBox('先转后走')
-        self.turn_first.setToolTip('点5、6、9、10、11固定每段先转一次，行驶中纠航。中间折点20mm，终点XY各5mm、航向2°，到站低速补偏。')
         self.turn_first.setChecked(True)
-        self.turn_first.setToolTip('勾选：每个新目标航向先原地转到位再平移；取消：边走边转。停车后点应用速度。')
+        self.turn_first.setToolTip('只影响点1、2。勾选先原地转到位再平移，取消则边走边转。其余点始终先转。停车后点应用速度。')
         self.turn_first.toggled.connect(lambda checked: self.speed_dirty.add('nav_turn_first'))
         speed_bar.addWidget(self.turn_first)
-        button = W.QPushButton('应用速度')
+        button = W.QPushButton('应用速度和航向')
         button.clicked.connect(self.apply_speed)
         speed_bar.addWidget(button)
         self.speed_actual = W.QLabel('板上：未读取')
         speed_bar.addWidget(self.speed_actual)
+        heading_bar = W.QHBoxLayout()
+        speed_layout.addLayout(heading_bar)
+        for name, (_, title, low, high, default, tip) in NAV_HEADING.items():
+            field = W.QDoubleSpinBox()
+            field.setDecimals(3 if name == 'nav_turn_ff' else 2)
+            field.setRange(low, high)
+            field.setSingleStep(.01 if name == 'nav_turn_ff' else .1)
+            field.setValue(default)
+            field.setToolTip(f'{name}  {tip}')
+            field.valueChanged.connect(lambda value, n=name: self.speed_dirty.add(n))
+            self.speed_fields[name] = field
+            heading_bar.addWidget(W.QLabel(title))
+            heading_bar.addWidget(field)
+        self.heading_actual = W.QLabel('板上：未读取')
+        self.heading_actual.setWordWrap(True)
+        heading_bar.addWidget(self.heading_actual, 1)
         layout.addWidget(speed)
         nav_comp = W.QGroupBox('跑点横移模式3：1000mm/s实测组')
         nav_comp_layout = W.QHBoxLayout(nav_comp)
@@ -233,21 +253,13 @@ class MissionWorkspace(W.QWidget):
         grid.addWidget(button, row, column)
         return button
 
-    def apply_boundary_mode(self):
-        if not self.panel.begin_operation():return
-        try:
-            mode=self.boundary_mode.currentIndex()
-            self.panel.transact(self.panel.commands([('field_guard_enabled',int(mode!=2)),
-                ('field_warn_only',int(mode==0))]),self.panel.end_operation)
-        except ValueError as error:self.panel.fail(str(error))
-
     def start(self, skip, selected):
         # 先让任务复位完成，再逐条确认模式、速度策略及启动入口。
         if getattr(self.host,'simulation_mode',False):
             controls=self.host.simulation_controls
             if controls.link:
                 controls.link.engine.sim_fault(11,self.station.currentIndex()+1 if selected else 1)
-        values = [('field_guard_enabled', int(self.boundary_mode.currentIndex()!=2)), ('field_warn_only',int(self.boundary_mode.currentIndex()==0)), ('mis_skip_vision', int(skip)),
+        values = [('mis_skip_vision', int(skip)),
                   ('mis_auto_nav', 0 if skip else 1), ('dbg_skip_align', 0),
                   ('mis_debug_grabback', 0)]
         if selected:
@@ -270,7 +282,7 @@ class MissionWorkspace(W.QWidget):
 
     def start_batch(self, kind):
         try:
-            self.panel.reset_then([('field_guard_enabled', int(self.boundary_mode.currentIndex()!=2)), ('field_warn_only',int(self.boundary_mode.currentIndex()==0)), ('mis_debug_action', kind),
+            self.panel.reset_then([('mis_debug_action', kind),
                                    ('dbg_skip_align', 0), ('mis_debug_visual_start', 1)])
         except ValueError as error:
             self.panel.fail(str(error))
@@ -286,18 +298,24 @@ class MissionWorkspace(W.QWidget):
         self.panel.station.setCurrentIndex(self.station.currentIndex())
         self.panel.next_point()
 
+    def has_heading_field(self, name):
+        ident = NAV_HEADING[name][0]
+        return self.host.table.get(ident, {}).get('name') == name
+
     def apply_speed(self):
-        if any(int(self.host.mission_values.get(n, 0)) for n in ('act_kind', 'mis_nav_running', 'base_rel_active')):
+        if any(int(self.host.mission_values.get(n, 0)) for n in ('act_kind', 'mis_nav_running', 'base_rel_active', 'route_busy')):
             self.host.log('请等停车后再应用跑点速度')
             return
         if not self.panel.begin_operation(): return
-        values = [(n, field.value()) for n, field in self.speed_fields.items()]
+        # 旧版参数表没有这三个字段，应用原有速度和转向开关仍须成功。
+        values = [(n, field.value()) for n, field in self.speed_fields.items()
+                  if n not in NAV_HEADING or self.has_heading_field(n)]
         values.append(('nav_turn_first', int(self.turn_first.isChecked())))
         def readback():
             def done():
                 self.speed_dirty.clear()
                 self.panel.end_operation()
-            self.panel.transact(self.panel.queries([*self.speed_fields, 'nav_turn_first']), done)
+            self.panel.transact(self.panel.queries([n for n, _ in values]), done)
         try:
             self.panel.transact(self.panel.commands(values), readback)
         except ValueError as error:
@@ -357,7 +375,7 @@ class MissionWorkspace(W.QWidget):
             mode='独立三件调试'
             station_text='原地'+KINDS.get(int(d['mis_allowed']),'作业')
         phase_text = {0:'等待视觉区域请求',1:'跑点',2:'视觉作业',3:'全程结束',4:'已停止'}.get(phase, '未知阶段')
-        self.progress.setText('%s | %s | 点%s/13 | %s | %s' %
+        self.progress.setText('%s | %s | 点号%s | %s | %s' %
                               (mode, station_text, value('mis_nav_point', 0), phase_text,
                                '已返回启停区，流程结束' if phase==3 else WAIT_TEXT.get(wait, '等待原因%d' % wait)))
         status_fresh = self.host.link and time.monotonic() - self.host.value_times.get('mis_phase', 0) <= 1
@@ -374,7 +392,7 @@ class MissionWorkspace(W.QWidget):
         elif phase == 0:
             signal = '启动全流程后，等待 0x21 区域1（扫码区）'
         elif phase == 1:
-            if point in (3, 7, 10):
+            if point == 10:
                 signal = '点%d是过渡，到点%d才回0x39' % (point, point + 1)
             else:
                 signal = '正在导航，等车回0x39后再发本站作业帧'
@@ -392,8 +410,8 @@ class MissionWorkspace(W.QWidget):
             signal = '等待任务分派'
         self.expected_signal.setText('当前所需信号  ' + signal)
         nav = {1:'第一轴：平移并保持航向',2:'第二轴：平移并保持航向',3:'复核：X / Y / 航向',4:'已到位',5:'先原地转向，尚未平移'}
-        self.heading.setText('最终目标 yaw %s° | 定位 yaw %s° | 陀螺仪 Z %s°（独立符号约定）\n%s / %s' % (
-            value('mis_target_yaw'), value('loc_yaw'), value('gyro_yaw'),
+        self.heading.setText('本段目标 yaw %s° | 定位 yaw %s° | 陀螺仪 Z %s°（独立符号约定）\n%s / %s' % (
+            value('nav_command_yaw'), value('loc_yaw'), value('gyro_yaw'),
             nav.get(int(d.get('nav_phase', 0)), '导航空闲'),
             '第一轴' if not d.get('nav_axis') else '第二轴'))
         state = int(d.get('loc_recovery_state', 0))
@@ -435,31 +453,25 @@ class MissionWorkspace(W.QWidget):
             self.visual.setText(self.visual.text() + '\n抓取逼近：' +
                 approach.get(int(d['servo_dbg_state']), str(d['servo_dbg_state'])) +
                 '；稳定门槛%s帧' % value('servo_stable', 0))
-        guard = d.get('field_guard_enabled', self.panel.cache.get('field_guard_enabled'))
-        warning=int(d.get('field_warn_only',self.panel.cache.get('field_warn_only',1)))
-        if guard is not None and not self.panel.operation_busy:
-            blocked=self.boundary_mode.blockSignals(True)
-            self.boundary_mode.setCurrentIndex(2 if not guard else 0 if warning else 1)
-            self.boundary_mode.blockSignals(blocked)
-        fault=int(d.get('nav_fault',0));limit=int(d.get('field_limit',0))
-        conflict=int(d.get('nav_conflict',0));hit=int(d.get('nav_conflict_hit',d.get('field_hit',0)))
-        boundary='外框' if hit==1 else '禁区%d'%(hit-1) if 2<=hit<=5 else '地图/定位'
-        text='边界：关闭' if guard==0 else '边界：仅提示，不拦截' if warning else '边界：拦截并减速'
-        if conflict:text+=' | '+boundary+'与本点路径冲突'+('，继续行驶' if warning else '，已拒绝路线')
-        elif limit:text+=' | '+('仅记录当前位置/前瞻冲突' if limit==3 else '附近减速' if limit==1 else '方向被拦截')
-        elif warning and int(d.get('field_fault',0)) in (3,4):text+=' | 当前位置/最近记录与安全线冲突，允许继续'
-        if fault:text+=' | 导航故障%d'%fault
-        if int(d.get('nav_stage',0)):
-            text+=' | 正在走原料→粗加工过渡点 X%s Y%s yaw%s'%(value('nav_command_x'),value('nav_command_y'),value('nav_command_yaw'))
-        self.guard.setText(text)
+        details = []
+        fault = int(d.get('nav_fault', 0))
+        if fault not in (0, 2, 3):
+            details.append('导航故障%d' % fault)
+        if int(d.get('nav_stage', 0)):
+            details.append('当前过渡点 X%s Y%s yaw%s' % (
+                value('nav_command_x'), value('nav_command_y'), value('nav_command_yaw')))
         search = int(d.get('mis_search_state', 0))
         if search:
-            self.guard.setText(self.guard.text() + ' | 原料搜索：' +
+            details.append('原料搜索：' +
                 {1:'移动中',2:'已到位',3:'超时已停车',4:'位移无效或超过100mm',5:'定位过期已停止'}.get(search, str(search)))
+        self.nav_detail.setText(' | '.join(details))
+        self.nav_detail.setVisible(bool(details))
         session = self.host.handshake_generation
         if session != self.speed_session:
             self.speed_session = session
             self.speed_dirty.clear()
+        for name in NAV_HEADING:
+            self.speed_fields[name].setEnabled(self.has_heading_field(name))
         if not self.panel.operation_busy:
             for name, field in self.speed_fields.items():
                 if name in d and name not in self.speed_dirty:
@@ -470,7 +482,13 @@ class MissionWorkspace(W.QWidget):
             blocked = self.turn_first.blockSignals(True)
             self.turn_first.setChecked(bool(d['nav_turn_first']))
             self.turn_first.blockSignals(blocked)
-        self.speed_actual.setText('板上：%s mm/s / %s rad/s / P=%s / %s' % (value('mis_nav_speed', 2), value('mis_nav_turn_speed', 2), value('nav_yaw_P', 2), '先转后走' if d.get('nav_turn_first', 1) else '边走边转'))
+        self.speed_actual.setText('板上：%s mm/s / %s rad/s / P=%s / %s' % (value('mis_nav_speed', 2), value('mis_nav_turn_speed', 2), value('nav_yaw_P', 2), '先转后走' if d.get('nav_turn_first', 1) else '仅点1、2边走边转'))
+        def heading_value(name):
+            if self.host.parameters_loaded and not self.has_heading_field(name):
+                return '未提供'
+            return short(name)
+        self.heading_actual.setText('板上：容差 %s° / 末段 %s rad/s / 直行优先 %s' %
+                                    tuple(heading_value(name) for name in NAV_HEADING))
         if self.panel.complete_snapshot and self.preflight_session != self.host.handshake_generation:
             self.preflight_session=self.host.handshake_generation
             check_current_route(self.host)
@@ -519,8 +537,9 @@ def check_current_route(host):
     issues=check_route(host.setup_panel.config, RUN_POINT_IDS)
     if issues:
         for item in issues:host.log('路线预检：'+item['text'])
-        host.setup_panel.config_progress.setText('路线预检：%d处几何冲突；提示模式允许继续，详见下方日志。'%len(issues))
-    else:host.setup_panel.config_progress.setText('路线预检通过：按中心安全线检查两轴路径；实车转弯余量仍需核验。')
+        host.setup_panel.config_progress.setText('有%d个运行点未启用或参数无效，详见日志。'%len(issues))
+    else:
+        host.setup_panel.config_progress.setText('运行点均已启用，坐标、航向和轴顺序有效。')
 
 
 def configure_mission_window(host):
@@ -558,7 +577,7 @@ def configure_mission_window(host):
             ('读取板上路线', panel.read_all),
             ('应用本行', editor.apply_selected),
             ('应用改动', editor.apply_changes),
-            ('检查整条路线', lambda:check_current_route(host)),
+            ('检查运行点参数', lambda:check_current_route(host)),
             ('保存路线JSON', panel.save_json), ('加载路线JSON', panel.load_json),
             ('写回源码（需编译烧录）', panel.save_source)]:
         button = W.QPushButton(title)
@@ -567,7 +586,7 @@ def configure_mission_window(host):
     layout.addLayout(bar)
     layout.addWidget(panel.config_progress)
     editor.tabs.setCurrentIndex(0)
-    editor.tabs.tabBar().show()  # 跑点目标、中心安全线、保护参数分开编辑。
+    editor.tabs.tabBar().show()  # 跑点目标、地图记录、场地参数分开编辑。
     layout.addWidget(editor, 1)
     capture = W.QHBoxLayout()
     capture.addWidget(W.QLabel('采集当前定位到选中点：'))

@@ -30,10 +30,11 @@ assert len(rows) == 1 and rows[0]['act_step'] == '5'
 assert '升降' in rows[0]['check_note'] and '3秒' in rows[0]['event']
 assert '升降' in diagnostics.advice.text()
 
-ui.mission_values.update(act_kind=0, mis_phase=1, mis_wait=16, nav_fault=3, field_hit=4)
+ui.mission_values.update(act_kind=0, mis_phase=1, mis_wait=16, nav_fault=1, field_hit=4,
+                         field_limit=3, field_guard_enabled=1, field_warn_only=1, nav_conflict=1)
 observer.latest = dict(reason=0, wait_ms=0)
 diagnostics.tick()
-assert '先X/先Y' in diagnostics.advice.text()
+assert '目标未启用' in diagnostics.advice.text() and '冲突' not in diagnostics.advice.text()
 ui.mission_values.update(mis_wait=3, nav_fault=0)
 diagnostics.tick()
 rows = list(csv.DictReader(log.open(encoding='utf-8-sig')))

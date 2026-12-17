@@ -187,8 +187,8 @@ static void tray_pick_order(uint8_t slot,uint8_t pickup){
 }
 int main(void){
  assert(fabsf(eye_ext_max-139.98f)<.001f&&fabsf(eye_lift_max-168.45f)<.001f);
-  assert(isfinite(eye_open_deg)&&eye_close_deg==10&&eye_release_deg==140&&eye_tray_open_deg==160);
-  assert(eye_tray_pick_open_deg==160&&eye_tray_pick_close_deg==10);
+  assert(isfinite(eye_open_deg)&&eye_close_deg==3&&eye_release_deg==140&&eye_tray_open_deg==160);
+  assert(eye_tray_pick_open_deg==160&&eye_tray_pick_close_deg==3);
   assert(fabsf(eye_tray_pick_pose.yaw+24.44f)<.001f&&fabsf(eye_tray_pick_pose.ext)<.001f&&fabsf(eye_tray_pick_pose.lift-43.58f)<.001f);
  // Coordinate regression uses a known fixture; field-written source calibration remains untouched.
  assert(isfinite(eye_grab.target_u)&&isfinite(eye_grab.target_v)&&isfinite(eye_grab.contact_u)&&isfinite(eye_grab.contact_v));
@@ -272,6 +272,12 @@ int main(void){
   arm_feedback_ok=1;arm_bad_id=0;tick(0);assert(eye_step==251&&eye_block==66&&eye_block_limit==7);
  }
  reset(1);pos.valid=0;tick(0);assert(eye_step==251&&eye_error==2);pos.valid=1;
+ // A reset does not restore a silent CAN motor. Preserve the cause on the rejected start.
+ eye_cmd=3;EyeStation_Update();arm_feedback_ok=0;arm_bad_id=6;arm_bad_reason=1;arm_bad_age_ms=18000;
+ eye_cmd=1;EyeStation_Update();
+ assert(!eye_active&&eye_step==0&&eye_error==20&&eye_block==66&&eye_block_actual==18000&&eye_block_limit==0);
+ arm_feedback_ok=1;arm_bad_id=0;tick(0);assert(!eye_active);
+ reset(2);assert(eye_active&&eye_step==2&&!eye_error&&!eye_block);
  puts("PASS actual C: QR/slot mapping, task latch, 16B35 XY, reject reasons, all five station actions, grab wait, rear place flow, no unilateral missing-job advance, periodic29");
  return 0;
 }

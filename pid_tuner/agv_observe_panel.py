@@ -253,7 +253,8 @@ class ObservePanel(W.QWidget):
                                 '取料槽%d' % label if target_type == 4 else '存料槽%d' % label)
                     if target_type in (1, 3, 4):
                         slot = label
-                    destination = '%s / 第%d件 / %s' % (EYE_STATIONS.get(station, '站号%d' % station), job, identity)
+                    stage = 'B7对中2号物块（job0，不计件）' if (station, target_type, job) == (3, 3, 0) else '第%d件' % job
+                    destination = '%s / %s / %s' % (EYE_STATIONS.get(station, '站号%d' % station), stage, identity)
                     xy = '%d / %d' % (x, y)
                     yaw_text = number(yaw)
                     status = ['可见' if flags & 1 else '不可见']

@@ -22,8 +22,9 @@ panel.transact=capture
 panel.relative_inputs['base_rel_dx'].setValue(6000)
 panel.relative_inputs['base_rel_dy'].setValue(-50)
 panel.relative_inputs['base_rel_speed'].setValue(200)
-panel.relative_unmapped.setChecked(True)
+assert not hasattr(panel,'relative_unmapped')
 panel.start_relative()
+assert 'W 2386 ' not in repr(sent), sent
 assert '6000' in repr(sent) and 'W 2387 1' in repr(sent),sent
 sent.clear();panel.start_relative('base_rel_dy')
 assert any('W 2380 0' in str(command)for command in sent),sent

@@ -90,13 +90,9 @@ class SimLink(QtCore.QObject):
 
 class RouteMap(W.QWidget):
     def __init__(self):
-        super().__init__();self.setMinimumSize(430,260);self.routes=[];self.rects=[];self.pose=[0,0,0];self.conflict=False;self.trail=deque(maxlen=1200)
+        super().__init__();self.setMinimumSize(430,260);self.routes=[];self.rects=[];self.pose=[0,0,0];self.trail=deque(maxlen=1200)
     def update_state(self,engine):
         self.routes=engine.data['routes'];self.rects=engine.data['rects'];self.pose=engine.data['pose']
-        # 示意颜色依据当前位置，不能把保留的历史告警画成当前越界。
-        x,y=self.pose[:2];outer=self.rects[0];tolerance=engine.get('field_edge_tolerance_mm')
-        self.conflict=bool(outer[4]) and not (outer[0]-tolerance<=x<=outer[1]+tolerance and outer[2]-tolerance<=y<=outer[3]+tolerance)
-        self.conflict=self.conflict or any(r[4] and r[0]+.01<x<r[1]-.01 and r[2]+.01<y<r[3]-.01 for r in self.rects[1:])
         self.trail.append(self.pose[:2]);self.update()
     def paintEvent(self,event):
         painter=QtGui.QPainter(self);painter.fillRect(self.rect(),QtGui.QColor('#fafafa'))
@@ -108,7 +104,7 @@ class RouteMap(W.QWidget):
         for n in range(0,2500,500):
             painter.drawLine(point(-n,0),point(-n,2400));painter.drawLine(point(0,n),point(-2400,n))
         painter.setPen(QtGui.QColor('#444444'));painter.drawText(10,22,'场地坐标：XY已反号，扫码点X=-1100（mm）')
-        # 画的就是板上中心安全线，不按车身再次扩边。
+        # 地图按已采集的外框和禁区绘制，不参与路径或车身着色判断。
         for index,rect in enumerate(self.rects):
             if not rect[4]:continue
             shape=QtCore.QRectF(point(rect[0],rect[2]),point(rect[1],rect[3])).normalized()
@@ -117,7 +113,7 @@ class RouteMap(W.QWidget):
             painter.drawRect(shape)
             if index:painter.drawText(shape.center(),'禁区%d'%index)
         painter.setBrush(QtCore.Qt.NoBrush)
-        painter.drawText(10,self.height()-8,'外框/禁区为中心安全线；车身方框仅示意')
+        painter.drawText(10,self.height()-8,'外框、禁区和车身方框仅作示意')
         groups=[]
         for i,route in enumerate(self.routes):
             p=point(route[0],route[1]);painter.drawEllipse(p,3,3)
@@ -128,8 +124,8 @@ class RouteMap(W.QWidget):
         painter.setPen(QtGui.QPen(QtGui.QColor('#198575'),2))
         for a,b in zip(list(self.trail),list(self.trail)[1:]):painter.drawLine(point(*a),point(*b))
         painter.save();painter.translate(point(*self.pose[:2]));painter.rotate(-self.pose[2])
-        painter.setPen(QtGui.QPen(QtGui.QColor('#b62d23' if self.conflict else '#225ca8'),2))
-        painter.setBrush(QtGui.QColor('#f6c9c3' if self.conflict else '#d7e6f8'))
+        painter.setPen(QtGui.QPen(QtGui.QColor('#225ca8'),2))
+        painter.setBrush(QtGui.QColor('#d7e6f8'))
         painter.drawRect(QtCore.QRectF(-150*scale,-150*scale,300*scale,300*scale))
         painter.drawLine(QtCore.QPointF(0,0),QtCore.QPointF(0,-210*scale));painter.restore()
 
@@ -172,7 +168,7 @@ class SimulationControls(W.QWidget):
         self.peer_status=W.QLabel('视觉任务模型：进入仿真后显示站序、任务色、地面环和车载槽。')
         self.peer_status.setWordWrap(True);layout.addWidget(self.peer_status)
         preset_bar=W.QHBoxLayout()
-        self.preset=W.QComboBox();self.preset.addItems(['9月1日历史路线（含待校准冲突）','规则中心线示例（验证完整协议流程）'])
+        self.preset=W.QComboBox();self.preset.addItems(['9月1日历史路线','规则中心线示例（验证完整协议流程）'])
         preset_bar.addWidget(self.preset,1)
         button=W.QPushButton('只载入仿真');button.clicked.connect(self.load_preset);preset_bar.addWidget(button)
         button=W.QPushButton('回放vision.csv');button.clicked.connect(self.load_replay);preset_bar.addWidget(button)

@@ -5,10 +5,10 @@ OLD_FRAME = 'field_x_up_y_left_initial_body_center'
 CURRENT_FRAME = 'field_xy_reversed_initial_body_center'
 
 
-# 点号等于实际行驶顺序。下标2、6的航向跟随下一粗加工点。
+# 主表保留11行；点3、7只兼容旧表，不参与实际运行。
 POINTS = (
-    ('qr_point', '1 扫码区', 0, 0),
-    ('material_1', '2 原料①', 0, 0),
+    ('qr_point', '1 扫码区', -90, 0),
+    ('material_1', '2 原料①', 0, 1),
     ('raw_exit_1', '3 原料→粗加工过渡①', 180, 1),
     ('process_1', '4 粗加工①', 180, 0),
     ('storage_1', '5 暂存①', 90, 1),
@@ -16,7 +16,7 @@ POINTS = (
     ('raw_exit_2', '7 原料→粗加工过渡②', 180, 1),
     ('process_2', '8 粗加工②', 180, 0),
     ('storage_2', '9 码垛', 90, 1),
-    ('to_start', '10 返程过渡', 0, 0),
+    ('to_start', '10 返程过渡', 90, 0),
     ('start_point', '11 返回所选启停区', 0, 1),
 )
 TRANSITION_ROWS = (2, 6)

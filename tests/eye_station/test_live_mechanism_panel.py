@@ -23,11 +23,19 @@ for bt in (False,True):
  host.on_line('V %d 1'%circle_count)
  streamed={host.id2name[i] for i in host.sel}
  assert set(action_tuner.MECHANISM_LIVE)<=streamed,(bt,streamed)
- assert {'eye_disk_u','eye_disk_v'} <= streamed
+ # 蓝牙12路保留机构5项、定位6项和步号，圆心双轴由后台B通道回传。
+ if bt:
+  assert len(host.sel)==12 and {'loc_x','loc_y','loc_yaw','loc_valid','loc_zeroed','loc_age_ms','eye_step'} <= streamed
+  assert {'eye_disk_u','eye_disk_v'} <= {host.id2name[i] for i in host.slow_ids}
+ else:
+  assert {'eye_disk_u','eye_disk_v','base_body_front','base_body_right','base_body_turn','eye_block'} <= streamed
  for offset in (0,20):
   values=dict(arm_ext_now=12.5+offset,arm_lift_now=32.5+offset,arm_yaw_now=-155+offset,
               eye_tray_soft=147+offset,eye_claw_soft=175-offset,eye_disk_u=71+offset,eye_disk_v=-42-offset)
   host.on_frames([values.get(host.id2name[i],0)for i in host.sel])
+  for i in host.slow_ids:
+   if host.id2name[i] in values:
+    host.on_line('V %d %.3f'%(i,values[host.id2name[i]]))
   host.on_line('V %d 1'%circle_count)
   workspace.tick()
   for n,v in values.items():
@@ -53,12 +61,21 @@ assert workspace.case_servos.test_angles['C'].value()==175
 # 常规调参不套旧表范围。横移专项有板端独立校验，单轮页输入整转速。
 from lateral_panel import FIELDS
 bounds = {workspace.lateral.edits['lat_'+key]:(lo,hi) for key,_,_,lo,hi in FIELDS}
+for key,limits in [('lat_yaw_share',(.01,1)),('lat_sway_p',(.01,30)),('lat_sway_d',(0,3)),
+                    ('lat_slew_mix',(0,1)),('lat_low_p',(.01,30)),('lat_low_d',(0,3))]:
+ bounds[workspace.lateral.edits[key]]=limits
+for i in range(1,5):
+ bounds[workspace.lateral.edits['lat_kv%d'%i]]=(0,10)
+ bounds[workspace.lateral.edits['lat_ka%d'%i]]=(0,100)
 bounds[workspace.wheel_speed] = (-500,500)
+for name, limits in {'nav_turn_dead': (.2,5), 'nav_turn_ff': (0,.3), 'nav_drive_mix': (0,1)}.items():
+ bounds[host.mission_workspace.speed_fields[name]]=limits
 for edit in host.findChildren(QtWidgets.QDoubleSpinBox):
  if edit in bounds:
   lo,hi=bounds[edit]
   edit.setValue(-123456.25);assert edit.value()==lo
-  edit.setValue(123456.25);assert edit.value()==hi
+  # 横移速度上限改为float最大值，大于测试输入。
+  edit.setValue(123456.25);assert edit.value()==min(hi,123456.25)
   continue
  edit.setValue(-123456.25);assert edit.value()==-123456.25
  edit.setValue(123456.25);assert edit.value()==123456.25

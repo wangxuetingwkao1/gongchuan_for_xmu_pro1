@@ -41,11 +41,11 @@ HB_MS = 200                      # 界面定时刷新；固件断联看门狗当
 HELP_HTML = """
 <h2>现场实测调试</h2>
 <p>优先使用“现场调试”页中的操作说明。XY按本次实测反号，扫码点X=-1100；显示与跑点使用同一套车体中心坐标。
-规则书只决定轴顺序和通道，运行XY全部现场采集。11个跑点按执行顺序编号，四禁区和场地外边界均须实测确认。</p>
+规则书只决定轴顺序和通道，运行XY全部现场采集。跑点前核对实际运行点坐标和方向。外框、禁区只在地图显示。</p>
 <p>0x31/0x33 ID都代表车载槽1~3。0x42/44不触发动作。四种动作均可独立调三件；
 每件用视觉ID选槽，三槽完成后停止。H停止任务；失联看门狗当前关闭。</p>
 <p>抓取用全场定位锁0度，独立轮速及航向PID仅逼近时生效；其余机械步骤和延时保留。
-地图故障锁存，查明命中边界后明确清除。路线RAM、本地JSON、源码写回分别操作。</p>
+路线RAM、本地JSON、源码写回分别操作。</p>
 <p>详见USER/MISSION_DEBUG.md与USER/ONSITE_POINTS.md。没有提供规则书估算运行坐标。</p>
 """
 
@@ -851,7 +851,7 @@ class Main(QtWidgets.QMainWindow):
         waits = {0:"执行", 1:"等区域导航", 2:"等手动下一跑点", 3:"正在跑点",
                  4:"等新的视觉帧", 5:"视觉帧过期", 6:"机构执行/收尾", 7:"本站完成，等下一站",
                  8:"槽号无效，需1/2/3", 9:"本阶段该槽已完成", 10:"已停止，需重置",
-                 11:"区域与预期站序不符", 12:"全场定位无帧/过期", 13:"停在指定动作步骤", 15:"坐标编辑无效", 16:"跑点/地图未实测或路径越界"}
+                 11:"区域与预期站序不符", 12:"全场定位无帧/过期", 13:"停在指定动作步骤", 15:"坐标编辑无效", 16:"目标未启用或跑点参数无效"}
         self.lbl_mission.setText(
             "收到区域 %d / 功能码 0x%02X / ID %d\n当前 %s，跑点 %d，动作 %s 第%d步\n%s" % (
                 value('mis_rx_zone'), value('mis_rx_code'), value('mis_rx_slot'),
@@ -1762,7 +1762,7 @@ class Main(QtWidgets.QMainWindow):
         byname = {v['name']: v['id'] for v in self.table.values()}
         self.id2name = {v['id']: v['name'] for v in self.table.values()}
         if getattr(self,'task_only',False):
-            # 同样43路，把专用页需要的阶段/冲突/当前小段放进连续遥测，避免逐项Q造成延迟。
+            # 同样43路，把专用页需要的阶段和当前小段放进连续遥测，避免逐项Q造成延迟。
             NAMES = ['loc_x','loc_y','loc_yaw','gyro_yaw',
                      'mis_station','mis_phase','mis_wait','mis_count','mis_nav_point','mis_nav_running',
                      'mis_target_x','mis_target_y','mis_target_yaw',

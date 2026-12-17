@@ -5,10 +5,11 @@
 #include <math.h>
 
 extern volatile uint8_t nav_start_area;
+volatile float nav_turn_dead = 1.0f; /* 主表转完、到站复核使用同一个角度窗口 */
 
 /* ==================== 启停区1跑点 ==================== */
-/* 点号即行驶顺序。X/Y为实测场地坐标，单位mm；yaw单位度。 */
-/* 点3/7默认取原料与粗加工X中值、原料Y，航向用同轮粗加工点。 */
+/* 两区均按1→2→4→5→6→8→9→10→11运行。X/Y单位mm，yaw单位度。 */
+/* 点3/7仅保留旧表项，原料直接去粗加工。 */
 
 /* 点1：扫码区。 */
 volatile Action_Pose qr_point = {-1064.647f, 146.962f, -90.0f};
@@ -47,8 +48,8 @@ volatile AgvNav_Setting process_2_route = {NAV_XY, 1U};
 volatile Action_Pose storage_2 = {-1033.073f, 1788.046f, 90.0f};
 volatile AgvNav_Setting storage_2_route = {NAV_YX, 1U};
 
-/* 点10：返程过渡。 */
-volatile Action_Pose to_start = {-200.0f, 1923.0f, 0.0f};
+/* 点10：返程过渡。保持90°接点11的Y段。 */
+volatile Action_Pose to_start = {-200.0f, 1923.0f, 90.0f};
 volatile AgvNav_Setting to_start_route = {NAV_XY, 1U};
 
 /* 点11：返回所选启停区。 */
@@ -69,12 +70,7 @@ const AgvNav_Point nav_points[AGV_NAV_POINT_COUNT] = {
     {&start_point, &start_point_route}, /* 11 返回所选启停区 */
 };
 
-/* ==================== 中心安全线：运行时不再扣车长/车宽 ==================== */
-/* 规则图初版：场地2400方形、起始中心离两侧地面边约150mm。
- * 外框已经是车体中心可用范围；四禁区也已经换算成中心禁止进入的范围。
- * 此处仅在生成初版时按规则最大300方车各扩150mm，运行时绝不再扩第二遍。
- * 现场采集：车摆到仍安全的位置，直接填当前定位中心XY；替换这些估算线。
- */
+/* 旧地图只随路线保存和回读。两区均按实测点运行，不根据矩形干预底盘。 */
 volatile AgvField_Rect field_outer = {-2100.0f, 0.0f, 0.0f, 2100.0f, 1U};
 volatile AgvField_Rect field_blocks[4] =
 {
@@ -86,15 +82,15 @@ volatile AgvField_Rect field_blocks[4] =
 volatile uint8_t field_reverse_x = 0U;
 volatile uint8_t field_reverse_y = 0U;
 volatile uint8_t field_axes_confirmed = 1U;
-volatile uint8_t field_warn_only = 1U; /* 1只记录几何冲突，继续行驶；0冲突时拦截减速 */
-volatile uint8_t field_guard_enabled = 0U; /* 区1关闭估算地图几何检查。 */
-volatile uint8_t field_center_mode = 1U; /* 只读：此版地图使用中心安全线 */
+volatile uint8_t field_warn_only = 1U; /* 旧面板兼容 */
+volatile uint8_t field_guard_enabled = 0U;
+volatile uint8_t field_center_mode = 1U;
 volatile uint8_t nav_simple_version = 2U; /* 只读：主表点号1～11 */
-volatile float field_lookahead_s = 0.3f; /* 边缘减速前瞻，秒 */
-volatile float field_edge_tolerance_mm = 5.0f; /* 外框定位噪声容差，不作用于禁区 */
-volatile uint8_t field_fault; /* 当前/最近原因：1地图2参数3外框4禁区5定位 */
-volatile uint8_t field_hit; /* 1外框，2~5禁区1~4，6数据/地图 */
-volatile uint8_t field_limit; /* 0未限速，1边缘减速/恢复方向，2本次方向被拦截 */
+volatile float field_lookahead_s = 0.3f;
+volatile float field_edge_tolerance_mm = 5.0f;
+volatile uint8_t field_fault; /* 2数值无效，6轴向改变 */
+volatile uint8_t field_hit; /* 6数值无效 */
+volatile uint8_t field_limit; /* 0正常，2数值无效 */
 volatile uint8_t field_clear_fault;
 volatile uint8_t field_local_debug;
 
@@ -117,14 +113,14 @@ volatile uint32_t field_edit_seq;
 volatile float field_edit_x_min, field_edit_x_max, field_edit_y_min, field_edit_y_max;
 
 /* ==================== 执行状态 ==================== */
-/* 跑点转向模式：1先转后走（默认），0边走边转；运行中建议不切换。
+/* 点1/2转向模式：1先转后走（默认），0边走边转。其余运行点始终先转。
  * 转速由mis_nav_turn_speed控制；转完后平移仍持续纠航向，不因小角差反复原地转。 */
 volatile uint8_t nav_turn_first = 1U;
-volatile float nav_small_lateral_mm = 200.0f; /* 两轮粗加工入口横差约159/180mm，直接横移。 */
+volatile float nav_small_lateral_mm = 200.0f; /* 区2回启停区，末段X差值在此范围内直接低速补齐。 */
 volatile uint8_t nav_turning; /* 只读：1正在起步前原地转向 */
 volatile uint8_t nav_phase; /* 0空闲1第一轴2第二轴3复核XY/yaw4到位5先转向 */
 volatile uint8_t nav_axis; /* 0第一轴，1第二轴 */
-volatile uint8_t nav_fault; /* 1目标未启用2地图未就绪3路线穿界4参数错误 */
+volatile uint8_t nav_fault; /* 1目标未启用，4参数错误 */
 static uint8_t active_point;
 #define NAV_AXIS_SEGMENTS 2U
 static Action_Pose segments[NAV_AXIS_SEGMENTS];
@@ -134,7 +130,7 @@ static uint8_t turn_ready; /* 当前目标航向已经完成起步前转向 */
 static uint8_t axis_order; /* 进段时锁存先X还是先Y */
 static Action_Pose final_target;
 volatile uint8_t nav_stage; /* 1正在走原料过渡点3/7，其余0 */
-volatile uint8_t nav_conflict, nav_conflict_hit; /* 本次规划的首个几何冲突，提醒而非新增启动条件 */
+volatile uint8_t nav_conflict, nav_conflict_hit; /* 保留旧调试编号，恒为0 */
 volatile float nav_command_x, nav_command_y, nav_command_yaw; /* 当前真正执行的小段目标 */
 
 static uint8_t Rect_Valid(const volatile AgvField_Rect *b)
@@ -152,148 +148,29 @@ uint8_t AgvField_Ready(void)
     return 1;
 }
 
-static uint8_t Inside(float x, float y, const volatile AgvField_Rect *b)
-{
-    return x > b->x_min + 0.01f && x < b->x_max - 0.01f &&
-           y > b->y_min + 0.01f && y < b->y_max - 0.01f;
-}
-
-/* 线段穿过禁区内部时，返回首次进入比例；不能只检查终点。 */
-static uint8_t Segment_Entry(float x, float y, float dx, float dy,
-                             const volatile AgvField_Rect *b, float *entry)
-{
-    float low = 0, high = 1;
-    float p[2] = {x, y}, d[2] = {dx, dy};
-    float min[2] = {b->x_min + 0.01f, b->y_min + 0.01f};
-    float max[2] = {b->x_max - 0.01f, b->y_max - 0.01f};
-    for (uint8_t a = 0; a < 2; a++)
-    {
-        if (fabsf(d[a]) < 0.00001f)
-        {
-            if (p[a] < min[a] || p[a] > max[a]) return 0;
-        }
-        else
-        {
-            float first = (min[a] - p[a]) / d[a], last = (max[a] - p[a]) / d[a];
-            if (first > last) { float temp = first; first = last; last = temp; }
-            low = fmaxf(low, first); high = fminf(high, last);
-            if (low > high) return 0;
-        }
-    }
-    *entry = low;
-    return 1;
-}
-
-/* 已因误差进入禁区时，只允许朝最近边退出；不允许穿过整个禁区。 */
-static uint8_t Escape_Direction(float x, float y, float dx, float dy, const volatile AgvField_Rect *b)
-{
-    float dist[4] = {x - b->x_min, b->x_max - x, y - b->y_min, b->y_max - y};
-    uint8_t side = 0;
-    for (uint8_t i = 1; i < 4; i++) if (dist[i] < dist[side]) side = i;
-    return (side == 0 && dx < 0) || (side == 1 && dx > 0) ||
-           (side == 2 && dy < 0) || (side == 3 && dy > 0);
-}
-
+/* 旧接口仅检查输入数值。跑点和相对移动在各自入口检查定位是否在线。 */
 uint8_t AgvField_PathSafe(float x0, float y0, float x1, float y1, float yaw0, float yaw1)
 {
-    float entry, tol = field_edge_tolerance_mm;
-    if (!isfinite(x0) || !isfinite(y0) || !isfinite(x1) || !isfinite(y1) || !isfinite(yaw0) || !isfinite(yaw1))
-    { field_fault = 2; field_hit = 6; return 0; }
-    if (!field_guard_enabled) return 1;
-    if (!AgvField_Ready()) { field_fault = 1; field_hit = 6; return field_warn_only; }
-    if (x1 < field_outer.x_min - tol || x1 > field_outer.x_max + tol ||
-        y1 < field_outer.y_min - tol || y1 > field_outer.y_max + tol)
-    { field_fault = 3; field_hit = 1; return field_warn_only; }
-    float first_entry = 2;
-    uint8_t first_hit = 0;
-    for (uint8_t i = 0; i < 4; i++)
-    {
-        const volatile AgvField_Rect *b = &field_blocks[i];
-        if (Inside(x0, y0, b))
-        {
-            if (!Inside(x1, y1, b) && Escape_Direction(x0, y0, x1-x0, y1-y0, b)) continue;
-            entry = 0;
-        }
-        else if (!Segment_Entry(x0, y0, x1-x0, y1-y0, b, &entry)) continue;
-        if (entry < first_entry) { first_entry = entry; first_hit = i + 2U; }
-    }
-    if (first_hit) { field_fault = 4; field_hit = first_hit; return field_warn_only; }
-    field_fault = 0; field_hit = 0;
-    return 1;
+    if (isfinite(x0) && isfinite(y0) && isfinite(x1) && isfinite(y1) &&
+        isfinite(yaw0) && isfinite(yaw1)) return 1U;
+    field_fault = 2U;
+    field_hit = 6U;
+    return 0U;
 }
 
-/* 保护输出：越靠边越减速；拦截向禁区/场外走的方向，不把整套任务锁死。 */
 uint8_t AgvField_FilterBodyMotion(float *vx, float *vy, float *omega)
 {
-    float original_x = *vx, original_y = *vy;
-    float x = action_localization_pose.x, y = action_localization_pose.y;
-    float r, c, s, fx, fy, before_x, before_y, t, entry, scale = 1;
-    field_limit = 0;
-    if (!isfinite(*vx) || !isfinite(*vy) || !isfinite(*omega))
-    { field_fault = 2; field_hit = 6; return 0; }
-    if (*vx == 0 && *vy == 0 && *omega == 0) return 1;
-    if (!field_guard_enabled) return 1;
-    if (field_local_debug && !AgvField_Ready()) { field_fault = 0; field_hit = 0; return 1; }
-    if (!AgvField_Ready()) { field_fault = 1; field_hit = 6; field_limit = field_warn_only ? 3U : 2U; return field_warn_only; }
-    if (!Action_Localization_Ready())
-    { field_fault = 5; field_hit = 6; field_limit = 2; return 0; }
-    if (!isfinite(x) || !isfinite(y) || !isfinite(action_localization_pose.yaw))
-    { field_fault = 2; field_hit = 6; field_limit = 2; return 0; }
-    field_fault = 0; field_hit = 0;
-    r = action_localization_pose.yaw * 0.01745329252f; c = cosf(r); s = sinf(r) * ACTION_COORD_ROT_DIR;
-    fx = (c * *vx - s * *vy) * ACTION_FIELD_XY_DIR * (field_reverse_x ? -1.0f : 1.0f);
-    fy = (s * *vx + c * *vy) * ACTION_FIELD_XY_DIR * (field_reverse_y ? -1.0f : 1.0f);
-    t = field_lookahead_s;
-    if (field_warn_only)
-    {
-        /* 调试只提示：检查当前中心及前瞻路径，绝不修改本次速度/转速。 */
-        uint8_t current_fault = 0, current_hit = 0;
-        if (x < field_outer.x_min-field_edge_tolerance_mm || x > field_outer.x_max+field_edge_tolerance_mm ||
-            y < field_outer.y_min-field_edge_tolerance_mm || y > field_outer.y_max+field_edge_tolerance_mm)
-        { current_fault = 3; current_hit = 1; }
-        for (uint8_t i=0;i<4;i++)
-            if (Inside(x,y,&field_blocks[i])) { current_fault = 4; current_hit = i+2U; break; }
-        AgvField_PathSafe(x,y,x+fx*t,y+fy*t,action_localization_pose.yaw,action_localization_pose.yaw);
-        if (current_fault) { field_fault = current_fault; field_hit = current_hit; }
-        field_limit = field_fault ? 3U : 0U;
-        return 1;
-    }
-    before_x = fx; before_y = fy;
-    if (x < field_outer.x_min-field_edge_tolerance_mm || x > field_outer.x_max+field_edge_tolerance_mm ||
-        y < field_outer.y_min-field_edge_tolerance_mm || y > field_outer.y_max+field_edge_tolerance_mm)
-    { field_fault = 3; field_hit = 1; }
-    if (fx > 0) fx = fminf(fx, fmaxf(0,(field_outer.x_max+field_edge_tolerance_mm-x)/t));
-    if (fx < 0) fx = fmaxf(fx, fminf(0,(field_outer.x_min-field_edge_tolerance_mm-x)/t));
-    if (fy > 0) fy = fminf(fy, fmaxf(0,(field_outer.y_max+field_edge_tolerance_mm-y)/t));
-    if (fy < 0) fy = fmaxf(fy, fminf(0,(field_outer.y_min-field_edge_tolerance_mm-y)/t));
-    if (fabsf(fx-before_x) > 0.01f || fabsf(fy-before_y) > 0.01f) field_hit = 1;
-    for (uint8_t i = 0; i < 4; i++)
-    {
-        const volatile AgvField_Rect *b = &field_blocks[i];
-        if (Inside(x,y,b))
-        {
-            field_fault = 4; field_hit = i+2U;
-            if (!Escape_Direction(x,y,fx,fy,b)) { fx = 0; fy = 0; }
-            continue;
-        }
-        if (Segment_Entry(x,y,fx*t,fy*t,b,&entry))
-        {
-            float candidate = fmaxf(0,entry-0.001f);
-            if (candidate < scale) { scale = candidate; field_hit = i+2U; }
-        }
-    }
-    fx *= scale; fy *= scale;
-    fx *= ACTION_FIELD_XY_DIR * (field_reverse_x ? -1.0f : 1.0f);
-    fy *= ACTION_FIELD_XY_DIR * (field_reverse_y ? -1.0f : 1.0f);
-    *vx = c * fx + s * fy; *vy = -s * fx + c * fy;
-    if (fabsf(*vx-original_x) > 0.01f || fabsf(*vy-original_y) > 0.01f)
-        field_limit = fabsf(*vx)+fabsf(*vy) < 0.01f ? 2U : 1U;
-    return 1;
+    field_limit = 0U;
+    if (isfinite(*vx) && isfinite(*vy) && isfinite(*omega)) return 1U;
+    field_fault = 2U;
+    field_hit = 6U;
+    field_limit = 2U;
+    return 0U;
 }
 
 uint8_t AgvField_AllowBodyMotion(float vx, float vy, float omega)
 {
-    return AgvField_FilterBodyMotion(&vx,&vy,&omega) && (field_limit == 0 || field_limit == 3);
+    return AgvField_FilterBodyMotion(&vx, &vy, &omega);
 }
 
 void AgvNav_Reset(void)
@@ -320,43 +197,25 @@ Action_Pose AgvNav_Get_Target(uint8_t point)
     return target;
 }
 
-/* 固定段航向表：[启停区1/2][点号][X/Y轴段]。
- * 运行时不再根据当前位姿自动挑转向方向；改点位后如航向也要变，必须同步改表。
- * 区1点2固定为先Y(-90°)再X(0°)，到站不再多转180°。
- * 点4/8原料到粗加工直连：第一段保持原料区0°，两轴拐角再转180°；区2旧点7的90/180不用于直连。
- * 点3/7过渡点退出运行路径，点表和对应旧航向保留兼容。 */
-static const float nav_segment_yaw[2][AGV_NAV_POINT_COUNT][NAV_AXIS_SEGMENTS] =
-{
-    {
-        {0.0f, -90.0f}, {-90.0f, 0.0f}, {0.0f, 0.0f}, {0.0f, 180.0f},
-        {90.0f, 0.0f}, {0.0f, 90.0f}, {0.0f, 0.0f}, {0.0f, 180.0f},
-        {90.0f, 0.0f}, {0.0f, 90.0f}, {90.0f, 0.0f}
-    },
-    {
-        {0.0f, -90.0f}, {-90.0f, 0.0f}, {0.0f, 0.0f}, {0.0f, 180.0f},
-        {90.0f, 0.0f}, {0.0f, 90.0f}, {90.0f, 180.0f}, {0.0f, 180.0f},
-        {90.0f, 0.0f}, {0.0f, 90.0f}, {90.0f, 0.0f}
-    }
-};
-
 /* 运行一个主表目标。目标被拆成两条轴向直线，每条直线单独转向后前进/后退。 */
 uint8_t AgvNav_Run(uint8_t index,float speed,float turn_speed)
 {
     const AgvNav_Point *point;
     const Action_Pose *target;
+    const uint8_t to_process = index == 4U || index == 8U;
     const uint8_t straight = index == 5 || index == 6 || index == 9 || index == 10 || index == 11;
     if (index < 1 || index > AGV_NAV_POINT_COUNT || !isfinite(speed) || speed <= 0 ||
-        !isfinite(turn_speed) || turn_speed < 0) { nav_fault = 4; return 0; }
+        !isfinite(turn_speed) || turn_speed < 0 || !isfinite(nav_turn_dead) || nav_turn_dead <= 0)
+    { nav_fault = 4; return 0; }
     point = &nav_points[index-1U];
     if (!(point->setting->ready & NAV_TARGET_READY)) { nav_fault = 1; return 0; }
-    if (field_guard_enabled && !field_warn_only && !AgvField_Ready()) { nav_fault = 2; return 0; }
     if (active_point != index)
     {
         Action_Pose start = action_localization_pose;
         Action_Pose goal = AgvNav_Get_Target(index);
         uint8_t order = point->setting->order;
         AgvNav_Reset();
-        if (!isfinite(goal.x) || !isfinite(goal.y) || !isfinite(goal.yaw) || order > NAV_YX)
+        if (order > NAV_YX || !AgvField_PathSafe(start.x, start.y, goal.x, goal.y, start.yaw, goal.yaw))
         {
             nav_fault = 4U;
             return 0;
@@ -366,17 +225,13 @@ uint8_t AgvNav_Run(uint8_t index,float speed,float turn_speed)
         segments[0] = (Action_Pose){order == NAV_XY ? goal.x : start.x,
                                     order == NAV_XY ? start.y : goal.y, 0};
         segments[1] = (Action_Pose){goal.x, goal.y, 0};
-        uint8_t zone = nav_start_area == 2U ? 1U : 0U;
-        segments[0].yaw = nav_segment_yaw[zone][index - 1U][0];
-        segments[1].yaw = nav_segment_yaw[zone][index - 1U][1];
+        /* 原料原地转到粗加工表角（默认180°），两轴都保持，转弯处不再掉头。
+         * 其他点按实际轴分配行驶方向，最后按本站表角复核。 */
         nav_stage = Raw_Transition(index);
-        for (uint8_t i = 0; i < NAV_AXIS_SEGMENTS; i++)
-        {
-            uint8_t allowed = AgvField_PathSafe(start.x,start.y,segments[i].x,segments[i].y,start.yaw,segments[i].yaw);
-            if (field_fault && !nav_conflict) { nav_conflict = field_fault; nav_conflict_hit = field_hit; }
-            if (!allowed) { nav_fault = 3; return 0; }
-            start = segments[i];
-        }
+        if (to_process || nav_stage)
+            segments[0].yaw = segments[1].yaw = goal.yaw;
+        else
+            segments[order == NAV_XY ? 1 : 0].yaw = index <= 2U ? -90.0f : 90.0f;
         active_point = index;
     }
     if (nav_phase == 4U) return 1;
@@ -391,6 +246,12 @@ uint8_t AgvNav_Run(uint8_t index,float speed,float turn_speed)
         if (remaining > (segment_index == 0 ? NAV_CORNER_MM : NAV_FINISH_MM))
             break;
         segment_index++;
+        /* 区2点11的末段X仅约28mm。沿Y到位后直接以站姿复核XY，
+         * 避免90°→0°→90°折返。若实车偏差大，仍走独立X段。 */
+        if (nav_start_area == 2U && index == 11U && axis_order == NAV_YX &&
+            segment_index == 1U && fabsf(final_target.x - here.x) <= nav_small_lateral_mm &&
+            fabsf(remainderf(final_target.yaw - target->yaw, 360.0f)) <= nav_turn_dead)
+            segment_index = NAV_AXIS_SEGMENTS;
         turn_ready = nav_turning = 0U;
         Action_Localization_ResetArrival();
         if (segment_index == NAV_AXIS_SEGMENTS)
@@ -405,10 +266,10 @@ uint8_t AgvNav_Run(uint8_t index,float speed,float turn_speed)
     nav_command_yaw = target->yaw;
 
     /* 每段只在起步时原地转一次。进段后保持该段航向，边走边修。 */
-    if (!turn_ready && (straight || nav_turn_first || nav_stage))
+    if (!turn_ready && (straight || to_process || nav_turn_first || nav_stage))
     {
         float error = remainderf(target->yaw - here.yaw, 360.0f);
-        if (nav_turning || fabsf(error) > NAV_TURN_DEG)
+        if (nav_turning || fabsf(error) > nav_turn_dead)
         {
             nav_phase = 5U;
             nav_turning = 1U;
@@ -444,6 +305,9 @@ uint8_t AgvNav_Run(uint8_t index,float speed,float turn_speed)
 void AgvNav_Edit(uint8_t busy)
 {
     uint8_t op = nav_edit_cmd;
+    /* 老面板或旧路线即便写入开关，也不恢复地图拦截。 */
+    field_guard_enabled = 0U;
+    field_warn_only = 1U;
     if (field_clear_fault) { field_clear_fault = 0; field_fault = 0; field_hit = 0; field_limit = 0; }
     if (op)
     {

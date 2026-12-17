@@ -20,11 +20,13 @@ ACTIONS = {
     2: {0: None, 1: None, 2: '后爪回车盘取料，闭爪后保持',
         3: '先抬高并避碰，转正到找环位，底盘不动',
         4: '观察高度先伸至固定放料位置，到位再下降，不松爪'},
-    4: {0: '到本环开始观察姿态，空爪张开140°', 1: None,
-        2: '锁住当前云台/伸缩，下降到抓回高度',
-        3: '只核对三轴到当前目标', 4: '到位闭爪10°并等待，再抬高（先B2）',
-        5: '回所选车盘槽存料：到位张开160°，等待后抬高', 6: None},
-    3: {0: '空爪到中间底块观察位', 1: '前爪车盘取料，闭爪后保持',
+    4: {7: '正对2号物块，只观察。按中环最低伸出摆姿态，开爪默认70°',
+        0: '选地面环号预定位。云台相对作业角达到±20°前先确认实测伸出≥20 mm，再转到位',
+        1: None,
+        2: '按地面环号查实测伸出，1、3号至少84.27 mm，2号至少20 mm，才锁定云台和伸缩下降',
+        3: '只核对三轴到当前目标', 4: '实际到位闭爪，等抓回独立延时后再抬高（先B2）',
+        5: '先抬高，转前实测伸出达标才转车盘角，再收至存料伸出。放料后抬高', 6: None},
+    3: {0: '空爪到当前底块观察位，只检查机构', 1: '前爪车盘取料，闭爪后保持',
         2: None, 3: None, 4: None, 5: None}}
 
 
@@ -135,7 +137,10 @@ class CaseActionTestPanel(W.QGroupBox):
             int(values.get('eye_test_station', 0)), int(values.get('eye_test_case', 0)), names.get(state, str(state)), phase, int(values.get('eye_test_ms', 0)),
             int(values.get('eye_test_mask', 0)))
         if error:
-            text += '｜' + ERRORS.get(error, '错误%d' % error)
+            if error == 10 and int(values.get('eye_test_station',0)) == 3:
+                text += '｜抓回避碰检查未通过。检查8669转角、8675转前伸出，以及地面1、3号环8670或2号环8674最低伸出。'
+            else:
+                text += '｜' + ERRORS.get(error, '错误%d' % error)
         if now - self.workspace.host.value_times.get('eye_test_state', 0) > 2:
             text += '〔旧数据，等待刷新〕'
         self.state.setText(text)
@@ -146,6 +151,8 @@ class CaseActionTestPanel(W.QGroupBox):
 
     def show_calibration(self):
         text = (
-            '单步只测机构。后爪按P2取料、P3观察、P4下降执行。底盘对环和自动松爪请用正式站内流程。'
+            '抓回先测B7中心观察位，再选地面环号测B0预定位、B2下降。开爪默认70°等600 ms。\n'
+            '转角门槛8669默认20°，达到前按8675先伸到20 mm。下降前检查地面环号，1、3号环看8670（84.27 mm），2号环看8674（20 mm）。\n'
+            '后爪按P2取料、P3观察、P4下降执行。底盘对环和自动松爪请用正式站内流程。'
         )
         W.QMessageBox.information(self, '当前标定记录与明确冲突', text)

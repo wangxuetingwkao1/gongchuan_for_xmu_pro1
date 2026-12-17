@@ -46,32 +46,72 @@ uint8_t AgvField_FilterBodyMotion(float*x,float*y,float*z){
 static void BaseMove_Output(float x,float y,float z){vx=x;vy=y;wz=z;}
 ''' + function(base, 'BaseMove_BackRight'))
 code += r'''
+/* Exercise the real stationary observation stage before injecting a target.
+   In particular P2 and B0 do not accept camera frames. */
+static void ready(int station,int heading){
+ pos.x=pos.y=0;pos.yaw=heading;test_nav_targets[9].yaw=heading;
+ vx=vy=wz=0;reset(station);
+ int n=2000;
+ if(station==3){
+  while(eye_step==7 && !eye_substep && --n)tick(0);
+  assert(n>0&&eye_step==7&&eye_substep==1);
+ }else if(station==5){
+  while(eye_step==0 && eye_wait!=4 && --n)tick(0);
+  assert(n>0&&eye_step==0&&eye_wait==4);
+ }else{
+  while(eye_step<250 && (eye_step!=3||eye_substep!=3) && --n)tick(0);
+  assert(n>0&&eye_step==3&&eye_substep==3);
+ }
+ assert(fabsf(arm_yaw_now-arm_work_yaw)<.6f);
+}
 int main(void){
  eye_align_x=eye_align_y=0;eye_align_x_dir=eye_align_y_dir=1;
  eye_align_kp=eye_stack_align_kp=1;eye_base_hold_speed=100;
  eye_stack_align_x=eye_stack_align_y=0;eye_stack_align_x_dir=eye_stack_align_y_dir=1;
- eye_align_accel=eye_stack_align_accel=1000;
- eye_stack_base_gain=1;eye_stack_base_speed=100;
+ eye_align_accel=eye_stack_align_accel=eye_place_accel_ext=1000;
+ eye_place_kp_v=1;eye_stack_base_gain=1;eye_stack_base_speed=100;
+ int accepted=0,blocked=0;
  for(int station=2;station<=5;station++){
-  if(station==3)continue;
   for(int heading=0;heading<4;heading++)for(int g=0;g<3;g++)for(int axis=0;axis<2;axis++)for(int sign=-1;sign<=1;sign+=2){
-   reset(station);Enter(0);home_yaw=pos.yaw=heading*90;
+   ready(station,heading*90);
    float angle=(g-1)*90.f,c=cosf(angle*DEG2RAD),s=sinf(angle*DEG2RAD);
    arm_yaw_now=arm_work_yaw+angle;
+   volatile EyeSetting*p=Setting();
    float ix=axis?0:sign*20,iy=axis?sign*20:0;
-   seq++;frame(eye_target,1,(int)ix,(int)iy,eye_target_label,1,station);
-   eye_object.yaw=0;for(int i=0;i<5;i++){us+=5000;assert(!AlignBase(1));}
-   /* Measured camera installation at work angle: +imageX is body-left,
-      +imageY is body-forward. Gimbal rotates that basis, world yaw does not. */
+   if(station!=5 && angle!=0){
+    /* As soon as P3 or B7 is out of view, even a matching frame is wire-only. */
+    EyeStation_Update();
+    seq++;frame(eye_target,1,lroundf(p->target_v+ix),lroundf(p->target_u+iy),
+               eye_target_label,EyeStation_VisionJob(),station);
+    assert(eye_rx_reason==(station==3?11:10)&&eye_object.count==0);
+    EyeStation_Update();assert(vx==0&&vy==0&&eye_stable==0);blocked++;
+    continue;
+   }
+   float tx=station==5?eye_stack_align_x:p->target_v;
+   float ty=station==5?eye_stack_align_y:p->target_u;
+   seq++;frame(eye_target,1,lroundf(tx+ix),lroundf(ty+iy),eye_target_label,EyeStation_VisionJob(),station);
+   assert(eye_rx_reason==0);
+   for(int i=0;i<5;i++){
+    us+=5000;
+    /* S0 at +/-90 tests the transform in isolation. Actual S0 only
+       calls AlignBase after the gimbal returns to the working angle. */
+    if(station==5&&angle!=0)assert(!AlignBase(0));
+    else EyeStation_Update();
+   }
    float right=-ix*c-iy*s,front=-ix*s+iy*c;
    assert(fabsf(vx-right)<.001f&&fabsf(vy-front)<.001f);
    assert(fabsf(filter_front-front)<.001f&&fabsf(filter_left+right)<.001f);
    /* Independent camera response to actual body displacement: both errors shrink. */
    float local_right=c*vx+s*vy,local_front=-s*vx+c*vy;
    assert(hypotf(ix+.1f*local_right,iy-.1f*local_front)<hypotf(ix,iy));
+   us+=(uint32_t)(eye_frame_ms*1000)+1;
+   if(station==5&&angle!=0)assert(!AlignBase(0));
+   else EyeStation_Update();
+   assert(vx==0&&vy==0&&eye_stable==0);accepted++;
   }
  }
- puts("PASS real camera/station/chassis adapter: 144 axis cases, yaw 0/90/180/270, gimbal +/-90, negative feedback and stale stop");
+ assert(accepted==96&&blocked==96);
+ puts("PASS real camera/station/chassis adapter: 96 negative feedback and stale stops, 96 P3/B7 off-angle rejections, four headings, S0 matrix +/-90");
 }
 '''
 with tempfile.TemporaryDirectory(prefix='camera_chassis_') as folder:

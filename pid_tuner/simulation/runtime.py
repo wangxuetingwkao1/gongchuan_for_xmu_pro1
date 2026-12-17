@@ -60,7 +60,7 @@ class Engine:
                 ('nav_edit_x',point['target'][0]),('nav_edit_y',point['target'][1]),('nav_edit_yaw',point['target'][2]),
                 ('nav_edit_cmd',2),('nav_edit_ready',point['ready']&1),('nav_edit_cmd',5)]:
                 self.set(name,value);self.tick(.005)
-        for row,rect in enumerate(config['rectangles'],1):
+        for row,rect in enumerate(config.get('rectangles', []),1):
             for name,value in [('field_edit_index',row),('field_edit_ready',rect['ready'])]+list(zip(
                 ['field_edit_x_min','field_edit_x_max','field_edit_y_min','field_edit_y_max'],rect['bounds']))+[('field_edit_cmd',2)]:
                 self.set(name,value);self.tick(.005)

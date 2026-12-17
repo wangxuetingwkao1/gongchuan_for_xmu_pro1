@@ -25,6 +25,22 @@ assert fake.writes==[]
 widget.slot.setCurrentIndex(1);widget.ring.setCurrentIndex(2);widget.run.click()
 assert fake.writes[-5:]==[('eye_test_station',1),('eye_test_case',0),('eye_test_slot',2),('eye_test_ring',3),('eye_test_cmd',1)]
 before=list(fake.writes);widget.skip.click();assert fake.writes==before and not widget.run.isEnabled()
+workspace.kind.setCurrentIndex(workspace.kind.findData(4));app.processEvents()
+assert widget.current==(3,7) and widget.run.isEnabled() and '只观察' in widget.detail.text()
+widget.run.click()
+assert fake.writes[-5:]==[('eye_test_station',3),('eye_test_case',7),('eye_test_slot',2),('eye_test_ring',3),('eye_test_cmd',1)]
+widget.skip.click()
+assert widget.current==(3,0) and widget.run.isEnabled() and '±20°' in widget.detail.text()
+assert {'eye_back_side_deg','eye_back_turn_min_ext_mm'}<=set(workspace.case_servos.shown_names)
+widget.skip.click()
+assert widget.current==(3,1) and not widget.run.isEnabled()
+widget.skip.click()
+assert widget.current==(3,2) and widget.run.isEnabled()
+assert {'eye_back_side_deg','eye_back_min_ext_mm','eye_back_center_min_ext_mm','eye_back_turn_min_ext_mm'}<=set(workspace.case_servos.shown_names)
+assert '84.27' in widget.detail.text()
+for station,detail in ((3,'8669'),(2,'请先执行P3')):
+    widget.tick(dict(eye_test_state=5,eye_test_error=10,eye_test_station=station,eye_test_case=2),time.monotonic())
+    assert detail in widget.state.text()
 workspace.kind.setCurrentIndex(workspace.kind.findData(3));workspace.steps.selectRow(3);app.processEvents();assert widget.record.isHidden()
 workspace.send_visual_response(0x43);assert fake.writes[-1]==('test_send_resp',3)
 workspace.send_visual_response(0x39);assert fake.writes[-1]==('test_send_resp',1)

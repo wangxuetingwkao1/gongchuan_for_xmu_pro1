@@ -14,9 +14,9 @@ import dbg_panel
 from numeric_inputs import unlimit_numeric_input
 from agv_observe_panel import KINDS, STEP_TEXT
 from agv_setup_panel import STATIONS
-from mission_panel import WAIT_TEXT, STATION_ZONES
+from mission_panel import WAIT_TEXT, STATION_ZONES, NAV_HEADING
 from grab_diagnostics import grab_condition_text
-from chassis_csv import CORE as CHASSIS_CORE, FAST as CHASSIS_FAST, FIELDS as CHASSIS_FIELDS, HEADER as CHASSIS_HEADER, sample as chassis_csv_sample
+from chassis_csv import CORE as CHASSIS_CORE, FAST as CHASSIS_FAST, FIELDS as CHASSIS_FIELDS, HEADER as CHASSIS_HEADER, P3_DRIVE, sample as chassis_csv_sample
 from back_approach_csv import BackApproachPage, FIELDS as BACK_CSV_FIELDS, PARAMS as BACK_CSV_PARAMS
 from stack_approach_csv import StackApproachPage, PARAMS as STACK_CSV_PARAMS, FIELDS as STACK_CSV_FIELDS, CAL_FIELDS
 from action_tuning_data import (HELP, MECHANICS, APPROACH, COMMON, MOTOR_GROUPS,
@@ -27,7 +27,17 @@ CHASSIS_CSV_DIR = ROOT / 'pid_tuner' / 'logs' / 'chassis'
 # 眼在手上固件(eye_station.c)：站内四动作状态/视觉/定位字段名，全部来自 USER/eye_debug_table.inc。
 MECHANISM_LIVE = [
     'arm_ext_now', 'arm_lift_now', 'arm_yaw_now', 'eye_tray_soft', 'eye_claw_soft']
-FAST = MECHANISM_LIVE + ['loc_x', 'loc_y', 'loc_yaw', 'loc_valid', 'loc_zeroed', 'loc_age_ms', 'eye_hold_case', 'eye_active', 'eye_step', 'eye_substep', 'eye_station', 'eye_error', 'eye_disk_u', 'eye_disk_v', 'eye_back_cmd_yaw', 'eye_back_cmd_ext', 'eye_back_goal_yaw', 'eye_back_goal_ext', 'eye_du', 'eye_dv', 'eye_disk_flags', 'eye_wait', 'eye_home_done', 'eye_front_valid', 'eye_stable', 'eye_block', 'eye_block_actual', 'eye_block_limit', 'eye_obs_u', 'eye_obs_v', 'eye_obs_flags', 'eye_obs_seq', 'eye_rx_reason', 'eye_target_type', 'eye_target_label', 'eye_ext_error', 'eye_lift_error', 'base_body_right', 'base_body_front', 'base_body_turn', 'eye_obs_job', 'eye_state_ms', 'eye_wire_count', 'eye_slot', 'eye_test_active', 'eye_test_state', 'eye_test_error']
+# CH343的43路包含最前限位、目标X和下列前41项，B7两轴速度与卡点必须同帧。
+FAST = MECHANISM_LIVE + [
+    'loc_x', 'loc_y', 'loc_yaw', 'loc_valid', 'loc_zeroed', 'loc_age_ms',
+    'eye_active', 'eye_step', 'eye_substep', 'eye_station', 'eye_error', 'eye_disk_u', 'eye_disk_v',
+    'eye_back_cmd_yaw', 'eye_back_cmd_ext', 'eye_back_goal_yaw', 'eye_back_goal_ext',
+    'eye_du', 'eye_dv', 'eye_disk_flags', 'eye_wait', 'eye_home_done', 'eye_stable',
+    'eye_block', 'eye_block_actual', 'eye_block_limit', 'eye_obs_u', 'eye_obs_v', 'eye_obs_flags',
+    'eye_obs_seq', 'eye_rx_reason', 'eye_ext_error', 'eye_lift_error',
+    'base_body_right', 'base_body_front', 'base_body_turn',
+    'eye_hold_case', 'eye_front_valid', 'eye_target_type', 'eye_target_label',
+    'eye_obs_job', 'eye_state_ms', 'eye_wire_count', 'eye_slot', 'eye_test_active', 'eye_test_state', 'eye_test_error']
 # 机构与圆心优先进入R/B；剩余字段由后台Q持续读回。
 LIVE = FAST + [
     'eye_disk_count', 'arm_feedback_ok', 'eye_ext_error', 'eye_lift_error', 'eye_yaw_target_legacy',
@@ -42,7 +52,12 @@ LIVE = FAST + [
     'eye_wire_color', 'eye_wire_slot', 'eye_wire_ring', 'eye_wire_job', 'eye_wire_station',
     'eye_qr_count', 'eye_qr_bad', 'eye_qr_result', 'arm_work_yaw',
     'eye_setup_ready', 'eye_task_valid', 'eye_min_frames']
-REAR_LIVE = ['eye_place_yaw_mode','eye_place_yaw_error','eye_work_yaw','eye_place_fixed_ext','eye_place_min_ext','eye_align_dead','eye_stack_min_frames'] + [
+BACK_LIVE = ['eye_place_yaw_share','eye_back_observe_ext','eye_back_approach_lift','eye_back_contact_lift','eye_back_center_limit_mm',
+             'eye_back_min_frames','eye_back_target_v','eye_back_target_u','eye_back_window_v','eye_back_window_u',
+             'eye_back_kp_v','eye_back_kp_u','eye_align_kp','eye_ring','eye_back_side_deg','eye_back_min_ext_mm',
+             'eye_back_center_min_ext_mm','eye_back_turn_min_ext_mm','eye_back_open_deg','eye_back_open_ms','eye_ext_max']
+REAR_LIVE = P3_DRIVE + ['eye_place_yaw_mode','eye_place_yaw_error','eye_work_yaw','eye_place_fixed_ext','eye_place_min_ext',
+             'eye_align_dead','eye_stack_min_frames','eye_stack_yaw_dead','eye_align_yaw_dead'] + [
     'eye_'+area+'_'+suffix for area in ('place','temp')
     for suffix in ('target_v','target_u','observe_lift','observe_ext','contact_lift')]
 LIVE += ['eye_verify_state','eye_verify_seq','eye_verify_result','eye_verify_seen','eye_verify_retries']
@@ -115,6 +130,9 @@ def case_comments(kind):
         step, text = int(m[1]), (m[2] or '').strip()
         result.append((step, CASE_HELP.get(kind, {}).get(step) or text or
                        'EyeStation_%s 步骤 %d（见 USER/eye_station.c）' % (name, step)))
+    # B7只在进站时执行一次，单Case按同样顺序走到B0。
+    if kind == 4:
+        return sorted(result, key=lambda item: -1 if item[0] == 7 else item[0])
     return sorted(result)
 
 
@@ -528,7 +546,7 @@ class ActionWorkspace(W.QWidget):
         self.close_diagnosis.setStyleSheet("color:#8a5300;font-size:15px")
         layout.addWidget(self.close_diagnosis)
         self.close_diagnosis.hide()
-        self.visual = W.QLabel('眼在手上：站内四动作 G/P/B/S 用例；参数取自 eye_debug_table.inc（G0~G9 / P2~P4 / B0~B6 / S0~S5）。')
+        self.visual = W.QLabel('眼在手上 · 站内四动作 G/P/B/S。抓回先 B7 对中，再 B0~B6 逐件取物。选中Case查看该步参数。')
         self.visual.setWordWrap(True)
         layout.addWidget(self.visual)
         # 眼在手上入口：站/轮次/命令 + 实时状态 + 收帧摘要（常驻，不随“展开设置”收起）
@@ -644,7 +662,7 @@ class ActionWorkspace(W.QWidget):
         self.approach_area = self.area()
         self.pages.addTab(self.approach_area, '②视觉PD / 目标')
         self.back_csv = BackApproachPage(self)
-        self.pages.addTab(self.back_csv, '抓回 B1 / CSV')
+        self.pages.addTab(self.back_csv, '抓回 B7 / B1 / CSV')
         self.stack_csv = StackApproachPage(self)
         self.pages.addTab(self.stack_csv, '码垛PD / CSV')
         self.build_jog()
@@ -674,8 +692,9 @@ class ActionWorkspace(W.QWidget):
         会写 eye_colors/eye_rings(批1/批2)+eye_task_valid=1；若真实扫码走 0x81，固件会自行填好。</li>
         <li>入口选定“站/轮次”，勾选“已核对零位方向”，点“启动”即可自动写 eye_station/eye_batch/eye_cmd=1，无需逐项手填。</li>
         <li>抓取 G1高位两帧入窗就下降；G3下降继续低位跟随，实际高度和当前图低位XY到位立即闭爪。②视觉PD / 目标里选择行程组采点。</li>
-        <li>放置与暂存已改后爪：P2回车盘取料，P3观察位只对目标环XY并用全场定位yaw纠航，P4先伸出再下降松爪；码垛独立S0。</li>
-        <li>回盘：eye_grab_place/ring 角 + 料盘 tray_id1/2/3_deg + eye_tray_* 示教点；夹爪 eye_open/close/release_deg 与 eye_claw_close_ms。</li></ol>
+        <li>后爪放置和暂存从P2回车盘取料。P3观察位到位后只采纳新图，首件用视觉校正航向，后两件保持。单测取启动航向，自动用路线角。P4先伸出再下降松爪。</li>
+        <li>抓回单Case先测B7中环观察，再选地面环号测B0预定位和B2下降。开爪默认70°等600 ms。云台相对作业角左右达到20°前，先确认实测伸出≥20 mm。下降前按地面环检查，1、3号≥84.27 mm，2号≥20 mm。转角和转前伸出调8669、8675，侧环和中环最低伸出调8670、8674。</li>
+        <li>正式抓回B7用底盘对中间物块，job0确认后发0x43，不计件。随后按任务码抓三件。B1用云台和伸缩对齐，B2下降，B4闭爪，B5/B6回盘存料再避碰。每件完成再发一次0x43。</li></ol>
         <h3>状态与视觉</h3><p>状态看 eye_active/eye_step/eye_substep/eye_wait/eye_error/eye_done/eye_missing；
         收帧看 eye_rx_count/bad/old、eye_obs_seq/job/flags/u/v、eye_disk_u/v（圆心X/Y），rx_count 2 秒不涨显示“停”。</p>
         <h3>全场定位</h3><p>loc_* 实时；field_reverse_x/y 与 field_axes_confirmed 决定车体X/Y翻转与方向确认；
@@ -908,7 +927,7 @@ class ActionWorkspace(W.QWidget):
                    'eye_circle_stop_v', 'eye_circle_stop_u', 'eye_circle_dead', 'eye_min_frames', 'eye_frame_ms',
                    'eye_front_x', 'eye_front_y', 'eye_front_yaw',
                    'base_body_right', 'base_body_front', 'base_body_turn', 'eye_ext_error', 'eye_lift_error']
-        wanted += MECHANISM_LIVE + REAR_LIVE
+        wanted += MECHANISM_LIVE + REAR_LIVE + BACK_LIVE
         present = {item['name'] for item in self.host.table.values()}
         names = [name for name in wanted if name in present]
         try:
@@ -991,13 +1010,37 @@ class ActionWorkspace(W.QWidget):
             self.eye_status.setText(self.eye_status.text() + '\n抓取正在等：' + grab_wait.get(int(d.get('eye_wait', 0)), '本步执行/切换'))
         if int(d.get('eye_station', 0)) in (2,4):
             area = 'eye_temp_' if int(d['eye_station']) == 4 else 'eye_place_'
-            self.eye_status.setText(self.eye_status.text() + '\n后爪 P3 固定伸出 %s mm，观察高 %s mm，底盘对环 XY=(%s, %s)，半径 %s mm，%s 张新图，同时要求路线yaw到位。P4 先伸到 %s mm，再下降到 %s mm。' % (
+            self.eye_status.setText(self.eye_status.text() + '\nP3 伸出 %s mm，观察高度 %s mm，到位后等新图。目标 XY=(%s, %s)，半径 %s mm，%s 张确认。首件视觉纠航，后两件保持。P4 伸到 %s mm，再下降到 %s mm。' % (
                 num(area+'observe_ext',2),num(area+'observe_lift',2),num(area+'target_v',2),num(area+'target_u',2),
-                num('eye_stack_align_dead',2),num('eye_stack_min_frames'),num('eye_place_fixed_ext',2),num(area+'contact_lift',2)))
-        if int(d.get('eye_step', 0)) == 251 or int(d.get('eye_station', 0)) in (1,2,4) or (int(d.get('eye_station', 0)) == 5 and int(d.get('eye_step', 0)) in (0, 250)):
+                num('eye_align_dead',2),num('eye_stack_min_frames'),num('eye_place_fixed_ext',2),num(area+'contact_lift',2)))
+        if int(d.get('eye_station', 0)) == 3:
+            step = int(d.get('eye_step', -1))
+            if step in (7, 0, 1):
+                phase = ('B7 底盘对中2号物块，伸%s mm，最多走%s mm' % (
+                    num('eye_back_observe_ext',2),num('eye_back_center_limit_mm',1)) if step == 7 else
+                    'B0 地面%s号环预定位，开爪%s°等%s ms' % (num('eye_ring'),num('eye_back_open_deg',1),num('eye_back_open_ms')) if step == 0 else
+                    'B1 地面%s号环，X调云台，Y调伸缩，底盘不补' % num('eye_ring'))
+                self.eye_status.setText(self.eye_status.text() + '\n%s。观察高度%s mm，目标 XY=(%s, %s)，窗口±(%s, %s) mm，%s 张确认。' % (
+                    phase, num('eye_back_approach_lift',2), num('eye_back_target_v',2), num('eye_back_target_u',2),
+                    num('eye_back_window_v',2),num('eye_back_window_u',2),num('eye_back_min_frames')))
+            if step in (7, 0, 1, 2, 3, 4, 5, 6):
+                status = '\n实测伸出%s mm。' % num('arm_ext_now',2)
+                if step not in (3,4):
+                    status += '转到相对作业角±%s°或更远前，需伸出≥%s mm。' % (
+                        num('eye_back_side_deg',2), num('eye_back_turn_min_ext_mm',2))
+                if step not in (5,6):
+                    status += '下降最低伸出，地面1、3号环%s mm，2号环%s mm。' % (
+                        num('eye_back_min_ext_mm',2), num('eye_back_center_min_ext_mm',2))
+                if 'eye_back_side_deg' in d and not 0 < d['eye_back_side_deg'] <= 20:
+                    status += ' 请检查8669，转角门槛应大于0且不超过20°。'
+                self.eye_status.setText(self.eye_status.text() + status)
+        if (d.get('eye_error') == 20 or int(d.get('eye_step', 0)) == 251
+                or int(d.get('eye_station', 0)) in (1,2,3,4)
+                or (int(d.get('eye_station', 0)) == 5 and int(d.get('eye_step', 0)) in (0, 250))):
             self.eye_status.setText(self.eye_status.text() + '\n【当前条件】' + grab_condition_text(d))
         if int(d.get('eye_error', 0)) == 31:
-            self.eye_status.setText(self.eye_status.text() + '\n启动条件未齐：机械确认=%s，任务有效=%s，连续帧数=%s；还需有效站号1～5/轮次1～2。' % (num('eye_setup_ready'), num('eye_task_valid'), num('eye_min_frames')))
+            frames = '' if d.get('eye_station') == 3 else '，连续帧数=' + num('eye_min_frames')
+            self.eye_status.setText(self.eye_status.text() + '\n启动条件未齐，机械确认=%s，任务有效=%s%s。还需有效站号1～5、轮次1～2。' % (num('eye_setup_ready'), num('eye_task_valid'), frames))
         rx = d.get('eye_wire_count', d.get('eye_rx_count'))
         state = '--'
         if rx is not None:
@@ -1007,7 +1050,8 @@ class ActionWorkspace(W.QWidget):
             state = '在收' if (now - self._eye_rx_at) <= 2.0 else '停'
         reasons = {0: '已采用', 1: '未启动，仅记录', 2: '字段/范围错误', 3: '还没任务码',
                    4: 'job不符', 5: '站号不符', 6: 'type不符', 7: '槽号/环号不符',
-                   8: '重复或旧帧', 9: '任务码映射失败'}
+                   8: '重复或旧帧', 9: '任务码映射失败', 10: '放置未进入观察窗口，仅记录',
+                   11: '抓回未到观察位，仅记录'}
         reason = reasons.get(int(d.get('eye_rx_reason', -1)), '等待回读')
         self.eye_vision.setText(
             '35原始收帧：%s / %s帧；任务缓存%s帧（不代表目标可见）；%s\n'
@@ -1020,7 +1064,8 @@ class ActionWorkspace(W.QWidget):
         def flag_text(name):
             if name not in d: return '--'
             flags = int(d[name])
-            return '%d（%s）' % (flags, '不可见' if not flags & 1 else '同色多目标' if flags & 4 else '贴边，P3可纠偏并确认下降' if flags & 2 else '标记可见，仍需新帧与任务匹配')
+            edge = '贴边，P3可纠偏并确认下降' if d.get('eye_station') in (2,4) else '贴边，抓回不采用' if d.get('eye_station') == 3 else '画面贴边'
+            return '%d（%s）' % (flags, '不可见' if not flags & 1 else '同色多目标' if flags & 4 else edge if flags & 2 else '标记可见，仍需新帧与任务匹配')
         self.eye_vision.setText(self.eye_vision.text() + '\n圆心原帧标志=%s；本件物块缓存标志=%s。' % (flag_text('eye_disk_flags'), flag_text('eye_obs_flags')))
 
 
@@ -1166,11 +1211,11 @@ class ActionWorkspace(W.QWidget):
         self.gim_field.clear()
         fam = KIND_FAMILY[kind]
         self.gim_field.addItem('选择三环偏移（实测绝对角减作业角）', None)
-        for family in {2: ('place','temp'), 3: ('stack',)}.get(kind, ()):
+        for family in {2: ('place','temp'), 3: ('stack',), 4: ('back',)}.get(kind, ()):
             for i in range(1,4):
                 name = f'eye_{family}_ring_yaw_{i}'
                 self.gim_field.addItem(description(name)[0], name)
-        defaults = {1: 1, 2: 0, 3: 2, 4: 1}
+        defaults = {1: 1, 2: 0, 3: 2, 4: 7}
         row = next((i for i, (step, _) in enumerate(comments) if step == defaults.get(kind)), 0)
         if comments:
             # 重拉表后即使还是同一行，也要把参数卡重新注册到新表。
@@ -1659,7 +1704,7 @@ class ActionWorkspace(W.QWidget):
     def copy_gimbal(self):
         name = self.gim_field.currentData()
         if not name:
-            self.host.log('请先选择放置、暂存或码垛的环号。')
+            self.host.log('请先选择抓回、放置、暂存或码垛的环号。')
             return
         work = self.host.mission_values.get('arm_work_yaw')
         if work is None or time.monotonic() - self.host.value_times.get('arm_work_yaw', 0) > 3:
@@ -1670,6 +1715,13 @@ class ActionWorkspace(W.QWidget):
     def copy_measurement(self):
         name, axis, mode = self.measure_field.currentData()
         now = self.position(axis)
+        if mode == 'work_gap':
+            work = self.host.mission_values.get('arm_work_yaw')
+            if now is None or work is None or time.monotonic() - self.host.value_times.get('arm_work_yaw',0) > 3:
+                self.host.log('请先回读作业角与云台实测角，再记录转云台前的角差门槛。')
+                return
+            self.draft_value(name, abs(math.remainder(now - work, 360.0)))
+            return
         if now is None or (mode != 'absolute' and self.baseline is None):
             self.host.log('请先连接并记录起点，再点动测量')
             return
@@ -1801,39 +1853,62 @@ class ActionWorkspace(W.QWidget):
         def val(name, dec=3):
             return '--' if name not in self.host.value_times or name not in d else ('%.*f' % (dec, d[name]))
         if kind == 3:
-            stack = kind == 3
-            fam = 'stack' if stack else ('temp' if self.eye_station_box.currentData() == 4 else 'place')
-            base = 'eye_stack_align_' if stack else 'eye_align_'
-            key = 'eye_' + fam + '_'
-            text = '%s 空爪对中 XY=(%s, %s) mm，%s' % (
-                'S0' if stack else 'P0', val(base+'x'), val(base+'y'),
-                '路线表作业航向' if stack else '视觉相对yaw纠偏')
-            text += '\n底盘 P=%s D=%s，%s。先抬净，再按固定三环放到%s mm。' % (
-                val(base+'kp'), val(base+'kd'), '倍率='+val('eye_stack_base_gain') if stack else '放置与暂存共用',val(key+'contact_lift'))
+            text = 'S0 空爪对当前底块，相机目标XY=(%s, %s) mm。单测保持启动航向，自动用本站路线角。合距≤%s mm且航向合格，连续%s帧才取料。' % (
+                val('eye_stack_align_x'), val('eye_stack_align_y'), val('eye_stack_align_dead'), val('eye_stack_min_frames', 0))
+            text += '\n平移P=%s×%s，D=%s×%s，窗外最低%s、合速上限%s mm/s，加速度上限%s mm/s²。' % (
+                val('eye_stack_align_kp'), val('eye_stack_base_gain'), val('eye_stack_align_kd'), val('eye_stack_base_gain'),
+                val('eye_stack_align_min_speed'), val('eye_stack_base_speed'), val('eye_stack_align_accel'))
+            text += '\n取料后固定伸出%s mm，下降至%s mm。' % (val('eye_stack_view_ext'), val('eye_stack_contact_lift'))
         elif kind == 2:
             area = 'eye_temp_' if self.eye_station_box.currentData() == 4 else 'eye_place_'
-            text = 'P3 目标 X向右=%s / Y向下=%s mm。底盘调两轴；首件视觉校正yaw，后两件按记录航向；到位才下降松爪。XY 半径 %s mm，确认 %s 张新图。固定伸出 %s mm，升降 %s → %s mm。' % (
-                val(area+'target_v'), val(area+'target_u'), val('eye_align_dead'),val('eye_stack_min_frames',0),
-                val(area+'observe_ext'),val(area+'observe_lift'),val(area+'contact_lift'))
+            text = 'P3 目标 X向右=%s / Y向下=%s mm。观察伸出%s、高度%s mm。到位后按新图调底盘XY，半径%s mm，确认%s张。P4先伸至%s mm，再下降至%s mm。' % (
+                val(area+'target_v'), val(area+'target_u'), val(area+'observe_ext'),val(area+'observe_lift'),
+                val('eye_align_dead'),val('eye_stack_min_frames',0),val('eye_place_fixed_ext'),val(area+'contact_lift'))
+            text += '\nP3横移起步%s mm/s，窗边减速。平移纠航占比%s（与B7共用），慢转补偿%s rad/s。' % (
+                val('eye_place_lat_min',1), val('eye_place_yaw_share'), val('eye_place_yaw_min'))
+            if 'eye_place_turn_first' in d:
+                if d['eye_place_turn_first'] > 0:
+                    text += '\n距目标≤24 mm且角差>%s°时先回正，再按新图补XY。' % val('eye_place_turn_first',2)
+                else:
+                    text += '\n近环提前回正已关闭，最终XY和航向仍须合格。'
+        elif kind == 1:
+            text = '抓取 G1高位目标 X/Y=%s/%s mm，窗口 ±%s/±%s mm。' % (
+                val(ty,1), val(tx,1), val('eye_grab_window_v',1), val('eye_grab_window_u',1))
+            text += '\nG3低位目标 X/Y=%s/%s mm，窗口 ±%s/±%s mm。下降中按实际高度过渡，闭爪不等yaw。' % (
+                val('eye_grab_low_x',1), val('eye_grab_low_y',1), val('eye_grab_close_x',1), val('eye_grab_close_y',1))
         else:
             text = '%s：相机目标 X向右=%s / Y向下=%s mm' % (KINDS[kind], val(ty), val(tx))
         flags = int(d.get('eye_obs_flags', 0))
-        usable = bool(flags & 1) and not bool(flags & (4 if kind == 2 else 6))
+        usable = bool(flags & 1) and not bool(flags & {1:0,2:4}.get(kind,6))
+        if kind == 1 and int(d.get('eye_station',0)) == 1:
+            usable = usable and int(d.get('eye_step',0)) in (1,2,3) and int(d.get('eye_block',0)) not in (11,12,13,16,26,44)
+        if kind in (2,4):
+            usable = usable and d.get('eye_rx_reason') not in (10,11) and (
+                int(d.get('eye_step',-1)) in ((7,1) if kind == 4 else (3,)))
         if kind in (2,3): text += '\n定位保持yaw=%s°，容差=%s°。' % (val('eye_work_yaw'),val('eye_stack_yaw_dead'))
-        if kind == 2: text += '\n航向来源=%s（0路线/1首件视觉/2记录定位），当前误差=%s°。' % (val('eye_place_yaw_mode',0),val('eye_place_yaw_error'))
+        if kind == 2:
+            text += '\n航向来源=%s（0单测启动角或自动路线角 / 1首件视觉 / 2记录定位），误差=%s°，首件视觉容差=%s°。' % (
+                val('eye_place_yaw_mode',0),val('eye_place_yaw_error'),val('eye_align_yaw_dead'))
         if not d.get('eye_active') or int(d.get('eye_step', 0)) >= 250 or not usable:
             text += '\n当前没有有效逼近，以下为最后控制误差。'
         text += '\n控制误差 Y=%s / X=%s mm' % (val('eye_du'), val('eye_dv'))
-        if kind in (1, 4):
-            text += '\nX/Y窗口=%s/%s mm，Y修伸缩P=%s，X横向修正P=%s。' % (
-                val('eye_%s_window_v' % fam), val('eye_%s_window_u' % fam),
-                val('eye_grab_kp_u' if kind == 1 else 'eye_back_kp_v'), val('eye_grab_kp_v' if kind == 1 else 'eye_back_kp_u'))
-            if kind == 4:
-                text += '\nB1在升降%s mm对齐，B2锁定后下降到%s mm。抓回PD独立。' % (
-                    val('eye_back_approach_lift'), val('eye_back_contact_lift'))
-            if kind == 1:
-                text += '\nG1最小伸出=%s mm，旧帧差参数（已停用）=%s mm，G3下降跟随，低位XY单独标定。前后补偿=%s，前/后行程=%s/%s mm。打开后重启本站。' % (
-                    val('eye_grab_min_ext'), val('eye_grab_pair_mm'), val('eye_grab_feed_enable', 0), val('eye_grab_forward_max'), val('eye_grab_back_max'))
+        if kind == 4:
+            text += '\nB7 伸%s mm，升降%s mm。底盘对中 P=%s，最多走%s mm。对中与回找纠航占比%s（与P3共用）。' % (
+                val('eye_back_observe_ext'), val('eye_back_approach_lift'), val('eye_align_kp'),
+                val('eye_back_center_limit_mm'), val('eye_place_yaw_share'))
+            text += '\nB1 X修云台P=%s，Y修伸缩P=%s。B7/B1窗口±(%s, %s) mm，确认%s张。B2锁定后下降至%s mm。' % (
+                val('eye_back_kp_u'),val('eye_back_kp_v'),val('eye_back_window_v'),val('eye_back_window_u'),
+                val('eye_back_min_frames',0), val('eye_back_contact_lift'))
+            text += '\n转至±%s°前伸出≥%s mm。1、3号环下降≥%s mm，2号环下降≥%s mm。开爪%s°等%s ms。' % (
+                val('eye_back_side_deg',2), val('eye_back_turn_min_ext_mm',2), val('eye_back_min_ext_mm',2),
+                val('eye_back_center_min_ext_mm',2), val('eye_back_open_deg',1), val('eye_back_open_ms',0))
+        if kind == 1:
+            text += '\n横移P=%s，伸缩P=%s，纠航占比=%s。' % (
+                val('eye_grab_kp_v',2), val('eye_grab_kp_u',2), val('eye_grab_yaw_share',2))
+            if 'eye_grab_yaw_ff' in d:
+                text += '横移纠航前馈=%s，纠航开关=%s。' % (val('eye_grab_yaw_ff',2), val('eye_grab_yaw_enable',0))
+            text += '\nG1最小伸出=%s mm，前后补偿=%s，前/后行程=%s/%s mm。打开后重启本站。' % (
+                val('eye_grab_min_ext'), val('eye_grab_feed_enable',0), val('eye_grab_forward_max'), val('eye_grab_back_max'))
         if 'arm_ext_now' in self.host.value_times:
             text += '\n机构：伸缩相对原点 %s mm，升降相对原点 %s mm，云台 %s°' % (
                 val('arm_ext_now', 2), val('arm_lift_now', 2), val('arm_yaw_now', 2))
@@ -1973,8 +2048,12 @@ def configure_action_window(host):
         targets = set(TARGETS[workspace.selected_kind()]) | set(FLOW_FIELDS) | {'loc_x', 'loc_y', 'mis_loc_age_ms', 'dbg_err', 'ring_shift_id', 'ring_shift_state', 'ring_shift_reason', 'ring_shift_wait_cause', 'ring_shift_wait_ms'}
         if workspace.selected_kind() == 2:
             targets.update(REAR_LIVE)
+        if workspace.selected_kind() == 4:
+            targets.update(BACK_LIVE)
         if workspace.selected_kind() == 3:
-            targets.update(['eye_work_yaw','eye_stack_align_x','eye_stack_align_y','eye_stack_contact_lift','eye_stack_view_ext'])
+            targets.update(['eye_work_yaw','eye_stack_align_x','eye_stack_align_y','eye_stack_contact_lift','eye_stack_view_ext',
+                            'eye_stack_base_gain','eye_stack_base_speed','eye_stack_align_kp','eye_stack_align_kd','eye_stack_align_dead',
+                            'eye_stack_align_accel','eye_stack_align_min_speed','eye_stack_yaw_dead','eye_stack_min_frames'])
         if workspace.pages.currentWidget() is workspace.back_csv:
             targets.update(BACK_CSV_FIELDS)
         if workspace.pages.currentWidget() is workspace.stack_csv:
@@ -1995,7 +2074,7 @@ def configure_action_window(host):
                 'mis_target_x', 'mis_target_y', 'mis_target_yaw', 'nav_command_x', 'nav_command_y', 'nav_command_yaw',
                 'nav_fault', 'nav_stage', 'nav_conflict', 'nav_conflict_hit', 'field_fault', 'field_hit', 'field_limit',
                 'field_guard_enabled', 'field_warn_only', 'mis_loc_age_ms', 'mis_skip_vision', 'mis_auto_nav',
-                'mis_nav_speed', 'mis_nav_turn_speed', 'nav_yaw_P', 'nav_yaw_error', 'nav_turn_first', 'nav_start_area',
+                'mis_nav_speed', 'mis_nav_turn_speed', 'nav_yaw_P', 'nav_yaw_error', 'nav_turn_first', 'nav_start_area', *NAV_HEADING,
                 'mis_rx_zone', 'mis_rx_code', 'mis_rx_slot', 'mis_rx_x', 'mis_rx_y', 'mis_rx_yaw', 'mis_vision_age_ms',
                 'mis_tx39_count', 'act_tx43_count', 'mis_stop', 'mis_allowed', 'base_rel_state', 'base_rel_axes_version', 'base_rel_block', 'base_rel_active', 'cal_enabled', 'loc_valid', 'loc_zeroed', 'loc_age_ms', 'motor_can_bus', 'base_rx_1', 'base_rx_2', 'base_rx_3', 'base_rx_4', 'hold_case']
     host.navigation_fast_names = nav_fast

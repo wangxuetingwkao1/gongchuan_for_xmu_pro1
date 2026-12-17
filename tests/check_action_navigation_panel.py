@@ -11,12 +11,11 @@ import action_tuner
 ws=action_tuner.configure_action_window(ui)
 nav=ui.mission_workspace
 original_link=ui.link
-assert ui.tabs.currentWidget() is ws
+assert ui.tabs.currentWidget() is ui.action_scroll and ui.action_scroll.widget() is ws
 assert {'跑点与全流程','路线改表','相对移动','离线仿真'} <= {ui.tabs.tabText(i) for i in range(ui.tabs.count())}
-assert len(set(ui.navigation_live_names)-set(ui.navigation_fast_names))<=44
-assert len(ui.navigation_fast_names)<=12
+assert set(action_tuner.NAV_HEADING) <= set(ui.navigation_live_names)
 panel.read_all();until(lambda:panel.complete_snapshot and idle())
-card=ws.cards['grab_ext_mm'][0];card.ed.setText('123.5');card.dirty=True
+card=ws.cards['eye_grab_kp_v'][0];card.ed.setText('1.25');card.dirty=True
 ws.steps.selectRow(2)
 chosen_step=ws.steps.item(ws.steps.currentRow(),0).text()
 
@@ -25,9 +24,10 @@ ui.tabs.setCurrentWidget(nav);app.processEvents()
 assert ui.link is original_link
 assert ui.action_navigation_profile
 assert ui.fast_telemetry_names==ui.navigation_fast_names
+assert len(ui.sel)<=43 and len(ui.slow_ids)<=44
 assert {'nav_command_x','nav_command_y','nav_command_yaw','mis_nav_speed','nav_phase','mis_rx_x'} <= {ui.table[i]['name'] for i in ui.visible_parameters()}
 assert not any(s.startswith(('W ','J','A','H')) for s in sent[before:]),'Changing page must not operate the car.'
-assert ws.cards['grab_ext_mm'][0].ed.text()=='123.5'
+assert ws.cards['eye_grab_kp_v'][0].ed.text()=='1.25'
 assert ws.steps.item(ws.steps.currentRow(),0).text()==chosen_step
 
 def writes(before):
@@ -41,16 +41,17 @@ nav.speed_fields['mis_nav_speed'].setValue(400)
 nav.speed_fields['mis_nav_turn_speed'].setValue(1.2)
 nav.turn_first.setChecked(True)
 before=len(sent);nav.apply_speed();until(idle)
-assert writes(before)==[('mis_nav_speed',400),('mis_nav_turn_speed',1.2),('nav_yaw_P',6),('nav_turn_first',1)]
+assert writes(before)==[('mis_nav_speed',400),('mis_nav_turn_speed',1.2),('nav_yaw_P',2),
+                        ('nav_turn_dead',1),('nav_turn_ff',.1),('nav_drive_mix',.5),('nav_turn_first',1)]
 assert not nav.speed_dirty
 
 ui.mission_values['mis_nav_running']=1
 before=len(sent);nav.apply_speed();until(idle);assert not writes(before)
 ui.mission_values['mis_nav_running']=0
-before=len(sent);ui.tabs.setCurrentWidget(ws);app.processEvents()
+before=len(sent);ui.tabs.setCurrentWidget(ui.action_scroll);app.processEvents()
 assert ui.link is original_link and not ui.action_navigation_profile
 assert ui.fast_telemetry_names==action_tuner.FAST
-assert ws.cards['grab_ext_mm'][0].ed.text()=='123.5'
+assert ws.cards['eye_grab_kp_v'][0].ed.text()=='1.25'
 assert ws.steps.item(ws.steps.currentRow(),0).text()==chosen_step
 assert not any(s.startswith(('W ','J','A','H')) for s in sent[before:])
 nav.close_trace();ui.link=None;ui.close();app.processEvents()

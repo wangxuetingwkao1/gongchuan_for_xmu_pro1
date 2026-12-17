@@ -97,7 +97,19 @@ int main(void){
  // Entering the window removes translation immediately, regardless of the previous six-mm/s floor.
  seq++;frame(4,1,2,0,eye_target_label,1,5);EyeStation_Stack();assert(vx==0&&vy==0&&!EyeStation_StackDriveActive()&&EyeStation_StackWheelKa(0)==0);
  for(int heading=90;heading<=180;heading+=90){
-  ArmPreset_Cancel();arm_holding=0;test_nav_targets[9].yaw=heading;reset(5);
+  // Replay the 04:59 manual start. The table must not command a turn without a route launch.
+  ArmPreset_Cancel();arm_holding=0;test_nav_targets[9].yaw=heading;
+  pos.yaw=1.166f;reset(5);
+  assert(fabsf(eye_work_yaw-pos.yaw)<.001f && !wz);
+  for(int b=1;b<=2;b++){
+   eye_cmd=3;EyeStation_Update();eye_station=5;eye_batch=b;eye_cmd=1;EyeStation_Update();
+   assert(eye_active && fabsf(eye_work_yaw-pos.yaw)<.001f && !wz);
+  }
+  eye_cmd=3;EyeStation_Update();eye_station=5;eye_batch=2;eye_setup_ready=0;
+  EyeStation_SetRouteYaw(5,2,heading);eye_cmd=1;EyeStation_Update();assert(!eye_active);
+  eye_setup_ready=1;eye_cmd=1;EyeStation_Update();assert(eye_active&&fabsf(eye_work_yaw-pos.yaw)<.001f);
+  eye_cmd=3;EyeStation_Update();ArmPreset_Cancel();arm_holding=0;
+  EyeStation_SetRouteYaw(5,2,heading);eye_cmd=1;EyeStation_Update();
   assert(fabsf(eye_work_yaw-heading)<.001f);
   eye_home_done=1;Enter(0);eye_stack_min_frames=2;
   arm_yaw_now=arm_work_yaw;arm_ext_now=eye_stack.observe_ext;arm_lift_now=eye_stack.observe_lift;
@@ -112,6 +124,25 @@ int main(void){
    EyeStation_Stack();assert(eye_step==(k?1:0));
   }
  }
+ // XY must first enter the real window. At 4..8 mm only a prior stop may prioritize yaw.
+ reset(5);eye_home_done=1;Enter(0);eye_work_yaw=90;eye_stack_align_dead=4;
+ arm_yaw_now=arm_work_yaw;arm_ext_now=eye_stack.observe_ext;arm_lift_now=eye_stack.observe_lift;
+ ArmMotor_Hold();gimbal_motor.Speed=ext_motor.Speed=lift_motor.Speed=0;
+ transit_started=1;transit_step=4;transit_stage=transit_goal=Pose(arm_work_yaw,eye_stack.observe_ext,eye_stack.observe_lift);
+ pos.yaw=92;stack_yaw_ready=0;
+ #define PICTURE(x) do {us+=50000;pos.t_us=us;seq++;frame(4,1,x,0,eye_target_label,1,5);EyeStation_Stack();} while(0)
+ PICTURE(6);assert(eye_block==50&&hypotf(vx,vy)>0&&wz<0);
+ PICTURE(4);assert(eye_block==51&&!vx&&!vy&&wz<0&&!eye_stable);
+ PICTURE(7);assert(eye_block==51&&!vx&&!vy&&wz<0&&!eye_stable);
+ PICTURE(9);assert(eye_block==50&&hypotf(vx,vy)>0&&wz<0);
+ PICTURE(3);PICTURE(8);assert(eye_block==51&&!vx&&!vy&&wz<0);
+ pos.yaw=90;us+=5000;pos.t_us=us;EyeStation_Stack();
+ assert(!vx&&!vy&&!wz&&!eye_stable&&eye_step==0);
+ PICTURE(7);assert(hypotf(vx,vy)>0&&!wz&&eye_step==0);
+ PICTURE(4);assert(!vx&&!vy&&!wz&&eye_stable==1&&eye_step==0);
+ EyeStation_Stack();assert(eye_stable==1&&eye_step==0);
+ PICTURE(4);assert(eye_step==1);
+ #undef PICTURE
  puts("PASS actual stack S0: route headings 0/90/180 held; visual yaw does not turn chassis; loss stops XY while heading holds0, no return to entry; taught poses unaffected");
 }
 '''

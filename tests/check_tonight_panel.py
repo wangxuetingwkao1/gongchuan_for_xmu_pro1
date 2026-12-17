@@ -35,12 +35,26 @@ for prefix,value in [('手动发0x39',1),('手动发0x43',3)]:
 workspace.start_full_flow()
 until(idle)
 assert board.values['test_send_resp']==4
-workspace.boundary_mode.setCurrentIndex(1)
-until(idle)
-assert board.values['field_warn_only']==0
-workspace.boundary_mode.setCurrentIndex(0)
-until(idle)
-assert board.values['field_warn_only']==1
+assert not hasattr(workspace,'boundary_mode')
+assert not any(line.startswith(('W 2223 ', 'W 2403 ')) for line in sent)
+assert '冲突' not in panel.config_progress.text()
+# A points-only file keeps the current area's measured map data. Neither a
+# disabled map nor a point inside a marked rectangle affects the route check.
+from agv_setup_panel import blank_config, validate_config
+from mission_panel import RUN_POINT_IDS, check_route
+measured = blank_config()
+measured['rectangles'][1] = dict(bounds=[-100, 100, -100, 100], ready=1)
+measured['settings']['field_margin_mm'] = 20
+points_only = blank_config()
+for i in RUN_POINT_IDS:
+    points_only['points'][i-1]['ready'] = 1
+assert not check_route(points_only, RUN_POINT_IDS)
+del points_only['rectangles'], points_only['settings']
+loaded = validate_config(points_only, measured)
+assert loaded['rectangles'] == measured['rectangles'] and loaded['settings']['field_margin_mm'] == 20
+assert not check_route(loaded, RUN_POINT_IDS)
+loaded['points'][0]['ready'] = 0
+assert [issue['point'] for issue in check_route(loaded, RUN_POINT_IDS)] == [1]
 
 editor=panel.route_editor
 table=editor.points
@@ -105,7 +119,7 @@ until(lambda:count[0]>=1000,5)
 assert max(b-a for a,b in zip(times,times[1:])) < .25
 assert ui.mission_values['loc_x']==999 and not ui.plotbuf
 assert '999' in ui.live_pose.text() or ui.mission_values['loc_x']==999
-print('PASS: task table setup%.3fs, zero hidden parameter widgets; 1000Hz samples maxQt gap%.3fs; visible39/43, warn mode and atomic transition apply/source persistence' %
+print('PASS: task table setup%.3fs, zero hidden parameter widgets; 1000Hz samples maxQt gap%.3fs; visible39/43, map-independent route and atomic transition apply/source persistence' %
       (elapsed,max(b-a for a,b in zip(times,times[1:]))))
 ui.link=None
 ui.close()

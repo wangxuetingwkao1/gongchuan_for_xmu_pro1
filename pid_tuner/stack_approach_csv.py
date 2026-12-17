@@ -1,4 +1,4 @@
-"""码垛S0 XY、全程0度和固定放料CSV；独立于抓回。"""
+"""码垛S0逐件对准、航向保持和固定放料CSV。"""
 import csv
 import math
 import time
@@ -12,40 +12,35 @@ PARAMS = [
     ('eye_stack_align_y', 'S0 XY目标Y', 'mm', '码垛S0独立目标，不再用放置 eye_align_y'),
     ('eye_stack_align_x_dir', 'S0 X反向', '', '+1/-1'),
     ('eye_stack_align_y_dir', 'S0 Y反向', '', '+1/-1'),
-    ('eye_stack_align_dead', 'S0 XY窗口', 'mm', '码垛S0独立窗口'),
-    ('eye_stack_base_gain', 'S0底盘XY修正力度', '', '码垛S0专用，不影响抓回/放置'),
-    ('eye_stack_align_kp', 'S0底盘P', '1/s', '与XY修正倍率相乘'),
-    ('eye_stack_align_kd', 'S0底盘D', '', '按新图间隔计算'),
-    ('eye_stack_align_accel', 'S0加速度', 'mm/s²', '限制平移速度变化'),
-    ('eye_stack_base_speed', 'S0底盘XY最大速度', 'mm/s', '码垛S0专用，XY入窗停车'),
-    ('eye_stack_min_frames', 'XY/yaw确认新帧数', '', '当前2帧，XY 3mm且yaw≤0.5°'),
-    ('eye_stack_align_min_speed', '窗外最低微移', 'mm/s', '当前12，入窗停'),
-    ('eye_stack_align_filter_ms', 'D项平滑', 'ms', '当前60，仅滤D'),
-    ('eye_stack_yaw_p', '全程0度 P', '', '只用全场定位'),
-    ('eye_stack_yaw_d', '全程0度 D', '', 'yaw角速度阻尼'),
-    ('eye_stack_yaw_max', '全程0度限速', 'rad/s', '不作为到位门槛'),
-    ('eye_stack_yaw_dead', '0度停修死区', 'deg', '不挡取料'),
+    ('eye_stack_align_dead', 'S0 XY合距半径', 'mm', '默认4。入窗后被纠航带出时，仍要回到窗口内才能确认'),
+    ('eye_stack_base_gain', 'S0平移倍率', '', '同时乘S0独立的平移P与D'),
+    ('eye_stack_align_kp', 'S0底盘P', '1/s', '按当前XY误差调整平移速度'),
+    ('eye_stack_align_kd', 'S0底盘D', '', '按新图间隔计算误差变化率'),
+    ('eye_stack_align_accel', 'S0加速度上限', 'mm/s²', '默认180，限制平移速度变化'),
+    ('eye_stack_base_speed', 'S0合速度上限', 'mm/s', '默认300，XY入窗后停止平移'),
+    ('eye_stack_min_frames', 'XY与航向确认帧数', '', '默认2张新图同时入窗，放置P3也用此值'),
+    ('eye_stack_align_min_speed', '窗外最低微移', 'mm/s', '默认12，填0关闭'),
+    ('eye_stack_align_filter_ms', 'D项平滑', 'ms', '默认60，仅滤D'),
+    ('eye_stack_yaw_p', '定位保持航向P', '', '停平移后单测保持启动航向，自动用本站路线角。放置定位保持也用此值'),
+    ('eye_stack_yaw_d', '定位保持航向D', '', '定位角速度阻尼'),
+    ('eye_stack_yaw_max', '定位保持纠航上限', 'rad/s', 'S0平移时另用平移纠航上限'),
+    ('eye_stack_yaw_dead', '航向容差', 'deg', '默认0.5°。航向超差时不进入S1取料'),
     ('eye_stack_view_ext', '固定绝对放料伸出', 'mm', '沿用现场值，不是相对补伸'),
     ('eye_stack_contact_lift', '固定放料下降高度', 'mm', '沿用现场值'),
 ]
 PARAMS += [
-    ('eye_stack_move_yaw_p', 'S0平移纠航P', '', '只用定位0度，参考3.5'),
-    ('eye_stack_move_yaw_d', 'S0平移纠航D', '', '定位角速度阻尼0.18'),
-    ('eye_stack_yaw_share', '转向占轮速余量', '', '默认0.5，避免抵消其余轮平移'),
+    ('eye_stack_move_yaw_p', 'S0平移纠航P', '', '平移时按全场定位纠航，单测保持启动航向，自动用本站路线角'),
+    ('eye_stack_move_yaw_d', 'S0平移纠航D', '', '按定位角速度抑制反摆'),
+    ('eye_stack_yaw_share', '转向占轮速余量', '', '按平移合速度分配纠航额度'),
     ('eye_stack_move_yaw_max', '平移纠航最大', 'rad/s', '默认0.4，受轮速余量限幅'),
     ('eye_stack_slew_mix', '高速纠航斜坡优先', '', '默认0.75，100以下不触发'),
     ('stack_sp_P', 'S0四轮速度环P', '', '默认6，实际生效'),
     ('stack_sp_I', 'S0四轮速度环I', '', '默认0.15'),
     ('stack_sp_D', 'S0四轮速度环D', '', '默认0.20'),
-    ('eye_stack_kv1', '左前速度前馈Kv', '', '默认0'),
-    ('eye_stack_ka1', '左前起步前馈Ka', '', '默认仅左前4，右前0'),
-    ('eye_stack_kv2', '右前速度前馈Kv', '', '默认0'),
-    ('eye_stack_ka2', '右前起步前馈Ka', '', '默认仅左前4，右前0'),
-    ('eye_stack_kv3', '右后速度前馈Kv', '', '默认0'),
-    ('eye_stack_ka3', '右后起步前馈Ka', '', '默认仅左前4，右前0'),
-    ('eye_stack_kv4', '左后速度前馈Kv', '', '默认0'),
-    ('eye_stack_ka4', '左后起步前馈Ka', '', '默认仅左前4，右前0'),
 ]
+for i, wheel in enumerate(('左前', '右前', '右后', '左后'), 1):
+    PARAMS.append((f'eye_stack_kv{i}', f'{wheel}速度前馈Kv', '', 'S0独立设置，默认0'))
+    PARAMS.append((f'eye_stack_ka{i}', f'{wheel}起步前馈Ka', '', 'S0独立设置，默认0。放置P3、抓回B7另用前轮4、后轮0'))
 PID_NAMES = ['gimbal_%s_%s' % (loop, term) for loop in ('ang', 'spd')
              for term in ('P', 'I', 'D', 'Limit_Output')]
 FIELDS = [
@@ -54,7 +49,7 @@ FIELDS = [
     'eye_rx_reason', 'eye_obs_u', 'eye_obs_v', 'eye_du', 'eye_dv',
     'arm_ext_now', 'arm_lift_now', 'arm_yaw_now', 'eye_ext_error', 'eye_lift_error',
     'loc_x', 'loc_y', 'loc_yaw', 'base_body_right', 'base_body_front', 'base_body_turn',
-    'eye_stack_yaw_cap',
+    'eye_stack_yaw_cap', 'eye_work_yaw',
     'eye_stack_goal_yaw', 'eye_stack_goal_ext', 'eye_stack_cmd_yaw', 'eye_stack_cmd_ext',
 ] + [p[0] for p in PARAMS] + PID_NAMES
 
@@ -136,8 +131,8 @@ class StackApproachPage(W.QWidget):
         self.calibration_path = None
         self.profile_owned = False
         layout = W.QVBoxLayout(self)
-        text = W.QLabel('当前码垛按1→2→3逐件对准底块，再回盘取料、固定绝对伸出放料。全程仅用定位锁0度；XY入3mm窗且yaw≤0.5°后确认取料。\n'
-                        '本页直接改当前使用的S0参数、0度保持参数并记录CSV；每列带电脑接收年龄，过期读数不能当同一时刻的数据。')
+        text = W.QLabel('S0逐件对当前底块。单测保持启动航向，自动用本站路线角，平移时同步纠航。XY入窗后如果纠航带出4～8 mm，先纠完航向，等新图再补XY。超过8 mm则同步调整。默认连续2张新图合距≤4 mm且航向误差≤0.5°才取料。\n'
+                        '实际平移P、D都要乘S0平移倍率。CSV每列附接收年龄，过期读数无法代表同一时刻。')
         text.setWordWrap(True)
         layout.addWidget(text)
 

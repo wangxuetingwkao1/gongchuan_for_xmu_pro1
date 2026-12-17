@@ -15,7 +15,7 @@ extern volatile float arm_yaw_now;
 /* 全流程分工：视觉21请求区域；STM32按本站点位导航，到站回39。
  * 到站才开放31/33逼近及四动作；单件回43，本站完整收尾后才接纳下一站。
  * mis_wait=11站序不符、12定位过期、16导航配置/路线拒绝；不是收到坐标就任意跑。
- * 实际顺序使用点1～11。原料过渡和返程过渡都在主表，本站终点才回39。 */
+ * 依次走1→2→4→5→6→8→9→10→11。点10只过渡，点11才回39。 */
 static const uint8_t station_zone[9] = {0, 1, 2, 3, 4, 2, 3, 4, 0};
 static const uint8_t station_point[9] = {0, 1, 2, 4, 5, 6, 8, 9, 11};
 static const uint8_t station_first_point[9] =
@@ -91,16 +91,16 @@ static uint32_t seen_ring; /* 当前允许后续新0x31帧的计数基准 */
 /* ==================== 底盘相对移动单测参数 ==================== */
 /* 场地坐标：零航向时+X向车后、+Y向车右；转角沿定位yaw正方向。每次启动锁定目标。
  * 不改变站序、不发0x39/0x43。正在跑点/作业时拒绝单测，H随时停止。
- * 默认仍检查完整地图；空地模式仅在地图未完成时允许小步测试。 */
+ * 只校验定位和运动参数。 */
 volatile float base_rel_dx; /* 本次场地X位移，mm */
 volatile float base_rel_dy; /* 本次场地Y位移，mm */
 volatile float base_rel_dyaw; /* 本次相对转角，度；范围-180~180 */
 volatile float base_rel_speed = 50.0f; /* 平移限速，mm/s */
 volatile float base_rel_turn_speed = 0.4f; /* 转向限速，rad/s */
 volatile float base_rel_timeout_s = 20.0f; /* 整次单测超时，秒 */
-volatile uint8_t base_rel_unmapped; /* 1允许未完成地图的空地小步单测 */
+volatile uint8_t base_rel_unmapped; /* 旧面板兼容 */
 volatile uint8_t base_rel_cmd; /* 1启动，2只停本单测；自动清0 */
-volatile uint8_t base_rel_state; /* 0待命1运行2完成3取消4任务占用5定位过期6地图7参数8超时9停止 */
+volatile uint8_t base_rel_state; /* 0待命1运行2完成3取消4任务占用5定位过期6目标无效7参数8超时9停止 */
 const uint8_t base_rel_axes_version = 6U; /* 6=保留v5场地换算，按实车修正横向轮速投影；前后/转向/轮号1234不变。 */
 volatile uint8_t base_rel_block; /* 启动拒绝快照：1采集2路线4眼手8旧动作16旧跑点32旧搜索64停止128路线急停。 */
 volatile uint8_t base_rel_active; /* 只读：当前底盘单测占用 */
@@ -133,7 +133,7 @@ static uint8_t lat_return;
 #endif
 
 //@name  Base_Rel_Finish
-//@brief 结束底盘单测并停车；恢复原地图模式，不触碰机构目标。
+//@brief 结束底盘单测并停车；恢复原调试标志，不触碰机构目标。
 static void Base_Rel_Finish(uint8_t state)
 {
 #ifdef AGV_LAT_V1
@@ -233,19 +233,6 @@ static uint8_t Base_Rel_Update(uint32_t now)
             return 0U;
         }
         base_rel_saved_local = field_local_debug;
-        if (field_guard_enabled && !field_warn_only && !AgvField_Ready())
-        {
-            if (!base_rel_unmapped)
-            {
-                base_rel_state = 6U;
-                return 0U;
-            }
-            field_local_debug = 1U;
-        }
-        else
-        {
-            field_local_debug = 0U;
-        }
         base_rel_target_x = action_localization_pose.x + base_rel_dx;
         base_rel_target_y = action_localization_pose.y + base_rel_dy;
         base_rel_target_yaw = remainderf(action_localization_pose.yaw + base_rel_dyaw, 360.0f);
@@ -261,10 +248,9 @@ static uint8_t Base_Rel_Update(uint32_t now)
         }
 #endif
         if (base_rel_target_yaw <= -180.0f) base_rel_target_yaw += 360.0f;
-        if (field_guard_enabled &&
-            (AgvField_Ready() && !AgvField_PathSafe(action_localization_pose.x,
+        if (!AgvField_PathSafe(action_localization_pose.x,
                 action_localization_pose.y, base_rel_target_x, base_rel_target_y,
-                action_localization_pose.yaw, base_rel_target_yaw)))
+                action_localization_pose.yaw, base_rel_target_yaw))
         {
             field_local_debug = base_rel_saved_local;
             base_rel_state = 6U;
@@ -312,8 +298,7 @@ static uint8_t Base_Rel_Update(uint32_t now)
 #ifdef AGV_LAT_V1
         if (lat_phase == 1 && lat_return)
         {
-            if (field_guard_enabled && AgvField_Ready() &&
-                !AgvField_PathSafe(action_localization_pose.x, action_localization_pose.y,
+            if (!AgvField_PathSafe(action_localization_pose.x, action_localization_pose.y,
                     lat_home.x, lat_home.y, action_localization_pose.yaw, lat_home.yaw))
             {
                 Base_Rel_Finish(6U);
@@ -342,7 +327,7 @@ uint8_t AgvMission_RelativeUpdate(void)
 /* mis_wait等待原因，供Watch/面板定位卡在哪：
  * 0运行，1等区域指令，2等手动下一点，3跑点中，4等视觉新帧，5视觉帧过期，
  * 6动作/收尾中，7本站结束，8槽号无效，9槽号已使用，10停止，11区域号不符，
- * 12定位断流，13停在指定机械步，14保留，15跑点参数编辑被拒绝，16跑点/地图未就绪；17粗移等收尾、18粗移运行、19粗移失败。 */
+ * 12定位断流，13停在指定机械步，14保留，15跑点参数编辑被拒绝，16跑点未就绪；17粗移等收尾、18粗移运行、19粗移失败。 */
 //@name  Clear_Vision_Gate
 //@brief 记录启动时的视觉计数；下一件必须使用此后收到的新帧。
 static void Clear_Vision_Gate(void)
@@ -561,10 +546,10 @@ static uint8_t Ring_Shift_Update(uint32_t now)
         ring_shift_target_x = action_localization_pose.x + dx;
         ring_shift_target_y = action_localization_pose.y + dy;
         ring_shift_target_yaw = action_localization_pose.yaw;
-        /* 与跑点共用地图策略：关闭/只提示模式不额外拦截；强制模式按整段路径检查。 */
+        /* 只校验起点和目标数值。 */
         uint8_t path_safe = AgvField_PathSafe(action_localization_pose.x, action_localization_pose.y,
                 ring_shift_target_x, ring_shift_target_y, ring_shift_target_yaw, ring_shift_target_yaw);
-        if (field_guard_enabled && !field_warn_only && !path_safe)
+        if (!path_safe)
         { Ring_Shift_Finish(5U, 5U); return 1U; }
         float distance = hypotf((float)dx, (float)dy);
         shift_run_speed = shift_payload[4] ? distance * 10.0f / shift_payload[4] : ring_shift_speed;
@@ -583,7 +568,7 @@ static uint8_t Ring_Shift_Update(uint32_t now)
     { Ring_Shift_Finish(5U, 6U); return 1U; }
     uint8_t path_safe = AgvField_PathSafe(action_localization_pose.x, action_localization_pose.y,
             ring_shift_target_x, ring_shift_target_y, action_localization_pose.yaw, ring_shift_target_yaw);
-    if (field_guard_enabled && !field_warn_only && !path_safe)
+    if (!path_safe)
     { Ring_Shift_Finish(5U, 5U); return 1U; }
     float yaw_error = remainderf(ring_shift_target_yaw - action_localization_pose.yaw, 360.0f);
     if (hypotf(ring_shift_target_x - action_localization_pose.x,

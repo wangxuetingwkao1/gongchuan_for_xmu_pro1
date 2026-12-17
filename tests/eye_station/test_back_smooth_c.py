@@ -40,6 +40,15 @@ int main(void){
  eye_object.flags=0;assert(!TrackArm(p));assert(!back_track_ready);ArmMotor_Hold();
  us+=5000;observe(-20,-20);TrackArm(p);assert(gimbal_tar==arm_yaw_now&&ext_motor.Out_Angle==arm_ext_now);
  us+=5000;TrackArm(p);assert(gimbal_tar>arm_yaw_now&&ext_motor.Out_Angle>arm_ext_now);
+ /* B1: commanded angle must wait for actual 20 mm, on both sides of work yaw. */
+ for(int side=-1;side<=1;side+=2){
+  back_track_ready=0;arm_yaw_now=arm_work_yaw+side*20;arm_ext_now=19.99f;ArmMotor_Hold();
+  us+=5000;observe(-side*20,20);assert(TrackArm(p));
+  us+=5000;assert(TrackArm(p));
+  assert(eye_block==130&&gimbal_tar==arm_yaw_now&&ext_motor.Out_Angle>=20);
+  arm_ext_now=20;us+=5000;observe(-side*20,20);assert(TrackArm(p));
+  assert((gimbal_tar-arm_yaw_now)*side>0 && ext_motor.Out_Angle>=20);
+ }
  EyeStation_Pause();assert(!back_track_ready);EyeStation_Resume();
  /* Stack uses exactly the same smooth controller, without target accumulation. */
  reset(5);p=&eye_stack;arm_yaw_now=arm_work_yaw;arm_ext_now=70;ArmMotor_Hold();

@@ -27,9 +27,9 @@ static Action_Pose recovery_first_pose;
 static uint32_t recovery_first_rx_us;
 static uint8_t recovery_kind, recovery_frames;
 
-/* 跑点纠航向：沿用原全场定位反馈、最短角差和P=6；两轴全程纠偏。
- * nav_yaw_P可独立调，mis_nav_turn_speed=0时直接用航向P输出。 */
-volatile float nav_yaw_P = 6.0f;
+/* 主表转向和行驶都用P=2。只有原地慢转末段补静摩擦，走直线时不补。 */
+volatile float nav_yaw_P = 2.0f;
+volatile float nav_turn_ff = 0.10f; /* rad/s，下限方式，不叠加；0关闭 */
 volatile float nav_yaw_error;
 
 /* ===== 底盘视觉精定位参数(Keil Watch可调) ===== */
@@ -62,8 +62,19 @@ volatile uint8_t vis_manual_en = 0;
 
 static float Action_Localization_Limit_Angle(float angle);
 static uint8_t move_to_arrive_count;
+
+/* 用定位帧的时间算转速，重复读同一帧不能提前放行。 */
+typedef struct
+{
+    uint32_t sample_us, stable_us;
+    float error;
+    uint8_t active, slow, settling;
+} NavTurn;
+static NavTurn nav_spin;
+
 void Action_Localization_ResetArrival(void)
 {
+    nav_spin = (NavTurn){0};
     move_to_arrive_count = 0;
 }
 
@@ -308,7 +319,7 @@ void Action_Localization_FieldVelocityToBody(float vx, float vy, float *body_x, 
 }
 static uint8_t Action_MoveTo(float target_x, float target_y, float target_yaw, float move_speed_max,
                                    float rotate_speed_max, uint8_t back_right_axes,
-                                   float position_dead, float yaw_dead, uint8_t confirm_cycles)
+                                   float position_dead, float yaw_dead, uint8_t confirm_cycles, float turn_floor)
 {
     float error_x;
     float error_y;
@@ -369,6 +380,8 @@ static uint8_t Action_MoveTo(float target_x, float target_y, float target_yaw, f
         /* 旋转速度(rad/s)，度→弧度 */
         nav_yaw_error = error_yaw;
         spd_z = fabsf(error_yaw) < 0.1f ? 0.0f : nav_yaw_P * error_yaw * DEG2RAD;
+        if (!moving && turn_floor > fabsf(spd_z))
+            spd_z = copysignf(turn_floor, error_yaw);
         if (rotate_speed_max > 0.0f)
         {
             spd_z = fmaxf(-rotate_speed_max, fminf(spd_z, rotate_speed_max));
@@ -400,31 +413,66 @@ static uint8_t Action_MoveTo(float target_x, float target_y, float target_yaw, f
 uint8_t Action_Localization_MoveTo(float x, float y, float yaw, float speed, float turn_speed)
 {
     return Action_MoveTo(x, y, yaw, speed, turn_speed, 0U,
-                         ACTION_POSITION_ERR_MM, ACTION_YAW_ERR_DEG, ACTION_ARRIVE_CNT);
+                         ACTION_POSITION_ERR_MM, ACTION_YAW_ERR_DEG, ACTION_ARRIVE_CNT, 0.0f);
 }
 
 /* 相对单测使用新作业轴：零航向时+X向车后、+Y向车右；航向始终单独闭环。 */
 uint8_t Action_Localization_RelativeMoveTo(float x, float y, float yaw, float speed, float turn_speed)
 {
     return Action_MoveTo(x, y, yaw, speed, turn_speed, 1U,
-                         ACTION_POSITION_ERR_MM, ACTION_YAW_ERR_DEG, ACTION_ARRIVE_CNT);
+                         ACTION_POSITION_ERR_MM, ACTION_YAW_ERR_DEG, ACTION_ARRIVE_CNT, 0.0f);
 }
 
-/* 仅主表跑点使用。起转、分段和最终复核统一门限，连续3个控制周期确认。 */
+/* 至少隔40ms估一次角速度。高速掠过目标时不给前馈，定位间断后重新量。 */
+static float Nav_TurnFloor(float error, uint32_t now)
+{
+    uint32_t dt = now - nav_spin.sample_us;
+    if (!nav_spin.active || dt > 150000U)
+    {
+        nav_spin = (NavTurn){.sample_us = now, .error = error, .active = 1U};
+    }
+    else if (dt >= 40000U)
+    {
+        float delta = remainderf(error - nav_spin.error, 360.0f);
+        nav_spin.slow = fabsf(delta) * 1000000.0f < 8.0f * dt;
+        nav_spin.error = error;
+        nav_spin.sample_us = now;
+    }
+    nav_spin.settling = 0U;
+    return nav_spin.slow && fabsf(error) <= 4.0f ? nav_turn_ff : 0.0f;
+}
+
+/* 主表原地转完，先停转并用新定位确认80ms，再起步。正常直行不加等待。 */
 uint8_t Action_Localization_NavMoveTo(float x, float y, float yaw, float speed, float turn_speed, uint8_t longitudinal)
 {
-    /* 范围只包住本次主表跑点，返回即撤销，不串入相对点动或四状态机。 */
-    BaseMove_NavBegin(yaw, speed, turn_speed);
+    float error = remainderf(yaw - action_localization_pose.yaw, 360.0f);
+    uint32_t now = Loc_Get().t_us;
+    float floor_w = 0.0f;
+    if (fabsf(x - action_localization_pose.x) > NAV_FINISH_MM ||
+        fabsf(y - action_localization_pose.y) > NAV_FINISH_MM)
+        nav_spin = (NavTurn){0};
+    else if (fabsf(error) > nav_turn_dead)
+        floor_w = Nav_TurnFloor(error, now);
+    else if (nav_spin.active && !nav_spin.settling)
+    {
+        nav_spin.stable_us = now;
+        nav_spin.settling = 1U;
+    }
+
+    BaseMove_NavDriveBegin(yaw, speed, turn_speed);
     uint8_t arrived = Action_MoveTo(x, y, yaw, speed, turn_speed, longitudinal ? 2U : 1U,
-                                  NAV_FINISH_MM, NAV_TURN_DEG, 3U);
+                                   NAV_FINISH_MM, nav_turn_dead, 3U, floor_w);
     BaseMove_NavEnd();
-    return arrived;
+    if (!arrived) return 0U;
+    if (nav_spin.active && (uint32_t)(now - nav_spin.stable_us) < 80000U) return 0U;
+    nav_spin = (NavTurn){0};
+    return 1U;
 }
 
 uint8_t Action_Localization_LongitudinalMoveTo(float x, float y, float yaw, float speed, float turn_speed)
 {
     return Action_MoveTo(x, y, yaw, speed, turn_speed, 2U,
-                         ACTION_POSITION_ERR_MM, ACTION_YAW_ERR_DEG, ACTION_ARRIVE_CNT);
+                         ACTION_POSITION_ERR_MM, ACTION_YAW_ERR_DEG, ACTION_ARRIVE_CNT, 0.0f);
 }
 
 //@name: Action_Localization_Turn

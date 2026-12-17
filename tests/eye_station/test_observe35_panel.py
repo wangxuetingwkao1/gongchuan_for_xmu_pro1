@@ -44,6 +44,12 @@ class Observe35Test(unittest.TestCase):
         self.panel.on_wire('EV 1 123000 %d %d %s 0 0' %
                            (code, len(payload) if length is None else length, payload.hex()))
 
+    def test_back_center_does_not_count_as_first_pick(self):
+        self.feed(0x35, struct.pack('<BBBBhhhBB', 6, 0, 0x31, 1, 3, -8, 32767, 3, 0))
+        self.assertIn('B7对中2号物块', self.panel.data.text())
+        self.assertIn('存料槽1', self.panel.data.text())
+        self.assertNotIn('第0件', self.panel.data.text())
+
     def test_actual_user_packet_and_csv(self):
         frame = bytes.fromhex('39 35 01 01 11 01 64 00 32 00 00 00 01 00 72 FF')
         with tempfile.TemporaryDirectory() as directory:

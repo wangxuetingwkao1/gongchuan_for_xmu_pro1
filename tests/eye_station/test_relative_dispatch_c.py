@@ -77,11 +77,13 @@ int main(void){
  // Unmapped mode no longer has an extra 200mm/50mm/s startup restriction.
  map_ready=0;field_guard_enabled=1;field_warn_only=0;base_rel_unmapped=1;
  base_rel_dx=6000;base_rel_dy=0;base_rel_dyaw=0;base_rel_speed=200;base_rel_turn_speed=2;base_rel_timeout_s=.5f;
- start();Dispatch();assert(base_rel_active&&field_local_debug==1);
+ start();Dispatch();assert(base_rel_active&&field_local_debug==7);
  now+=500001;Dispatch();assert(!base_rel_active&&base_rel_state==8&&field_local_debug==7);
  start();Dispatch();assert(base_rel_active);arrived=1;Dispatch();assert(!base_rel_active&&base_rel_state==2);arrived=0;
  start();Dispatch();mis_stop=1;Dispatch();assert(!base_rel_active&&base_rel_state==9);mis_stop=0;
- base_rel_unmapped=0;start();Dispatch();assert(!base_rel_active&&base_rel_state==6);
+ base_rel_unmapped=0;start();Dispatch();assert(base_rel_active&&field_local_debug==7);
+ base_rel_cmd=2;Dispatch();assert(!base_rel_active&&base_rel_state==3);
+ path_safe=0;start();Dispatch();assert(!base_rel_active&&base_rel_state==6);path_safe=1;
  field_guard_enabled=0;base_rel_speed=0;start();Dispatch();assert(!base_rel_active&&base_rel_state==7);
  assert(stopped>0);
  int old=old_ticks,eye=eye_calls,r=route_calls;

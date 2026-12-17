@@ -103,6 +103,12 @@ void ArmPreset_Start(ArmPose p, uint8_t close, float safe, uint8_t tray)
         Tray_Move_Abs(preset_rear ? eye_place_pick_tray_deg[pickup_slot - 1] : eye_pick_tray_deg[pickup_slot - 1]);
     }
     step = 0;
+    if (preset_station == 3 && !close && tray)
+    {
+        /* 抓回B5抬高后留出转向净空，转到车盘上方再收至放料伸出。 */
+        ArmBackTransit_Start((ArmPose){p.yaw, p.ext, safe}, safe, 0);
+        step = 3;
+    }
     arm_preset_busy = 1;
     began = RTOS_Get_RealTime_Us();
 }
@@ -166,16 +172,10 @@ uint8_t ArmPreset_Update(void)
         ArmPose_Move(p);
         step = 4;
         break;
-    case 3: /* 云台到位后再下降，伸缩保持收回位。 */
-        p.ext = preset_rear ? eye_place_retract_ext : 0;
-        p.yaw = goal.yaw;
-        p.lift = goal.lift;
-        ArmPose_Move(p);
-        if (!PresetAt(p))
+    case 3: /* 仅抓回。高位转完、收至盘位并等料盘到位后，才允许下降。 */
+        if (!ArmTransit_Update() || fabsf(tray_servo.Servo_angle - tray_tar) > 1)
             break;
-
-        p.ext = goal.ext;
-        ArmPose_Move(p);
+        ArmPose_Move(goal);
         step = 4;
         break;
     case 4: /* 下降+伸出都到位后，立刻给夹爪目标角，再等软延时。 */
@@ -216,15 +216,49 @@ uint8_t ArmPreset_Update(void)
 }
 
 static ArmPose transit_goal, transit_stage;
-static uint8_t transit_step;
+static uint8_t transit_step, transit_ring, transit_wide;
+static float transit_turn_ext;
 void ArmTransit_Start(ArmPose target, float safe)
 {
     transit_goal = target;
-    transit_step = 0;
+    transit_step = transit_ring = transit_wide = 0;
+    transit_turn_ext = 0;
     transit_stage = (ArmPose){arm_yaw_now, arm_ext_now, safe};
+}
+/* 仅抓回。ring=0 为高位转运，1~3 为即将下降到观察高度的地面环。
+ * 旋转时留2mm行程，避免1.5mm到位容差使实测值停在20mm以下。 */
+void ArmBackTransit_Start(ArmPose target, float safe, uint8_t ring)
+{
+    ArmTransit_Start(target, safe);
+    transit_ring = ring;
+    transit_wide = EyeBack_WideTurn(target.yaw) || EyeBack_WideTurn(arm_yaw_now);
+    if (transit_wide)
+        transit_turn_ext = fminf(eye_ext_max, eye_back_turn_min_ext_mm + 2.0f);
+    if (ring)
+    {
+        /* B7转B0已有伸出时不用再收到底。 */
+        transit_turn_ext = fmaxf(transit_turn_ext, fminf(arm_ext_now, target.ext));
+    }
 }
 uint8_t ArmTransit_Update(void)
 {
+    if (transit_wide && (transit_step == 1 || transit_step == 2) && !EyeBack_TurnReady())
+    {
+        /* 到位容差不能替代转向门槛。转动中掉到门槛以下也立即停转。 */
+        transit_stage.ext = fminf(eye_ext_max, eye_back_turn_min_ext_mm + 2.0f);
+        transit_stage.yaw = arm_yaw_now;
+        transit_step = 1;
+        ArmPose_Move(transit_stage);
+        return 0;
+    }
+    if (transit_ring && transit_step >= 3 && !EyeBack_LowerReady(transit_ring, transit_goal))
+    {
+        /* B0/B7预伸未够，继续伸出，保持最高位。 */
+        transit_stage.lift = eye_back.safe_lift;
+        transit_step = 3;
+        ArmPose_Move(transit_stage);
+        return 0;
+    }
     ArmPose_Move(transit_stage);
     if (!PresetAt(transit_stage))
         return 0;
@@ -233,7 +267,7 @@ uint8_t ArmTransit_Update(void)
     switch (transit_step++)
     {
     case 0:
-        transit_stage.ext = 0;
+        transit_stage.ext = transit_turn_ext;
         break;
     case 1:
         transit_stage.yaw = transit_goal.yaw;
@@ -283,7 +317,7 @@ uint8_t ArmBackTail_Update(void)
         eye_substep = 1;
         if (fabsf(tray_servo.Servo_angle - tray_tar) > 1)
             return 0;
-        ArmTransit_Start((ArmPose){arm_work_yaw, 0, back_tail_safe}, back_tail_safe);
+        ArmBackTransit_Start((ArmPose){arm_work_yaw, 0, back_tail_safe}, back_tail_safe, 0);
         back_tail_step = 2;
     }
     eye_substep = back_tail_step;

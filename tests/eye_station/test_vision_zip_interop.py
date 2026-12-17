@@ -116,6 +116,7 @@ with tempfile.TemporaryDirectory(prefix='vision_wire_interop_') as folder:
         vals=list(map(float,out[1:]))
         return dict(zip('active step job label type done sent43 ring x y reason'.split(),vals))
     total=0
+    skipped=set()
     try:
         for batch in (1,2):
             flow=new_flow(batch)
@@ -145,7 +146,12 @@ with tempfile.TemporaryDirectory(prefix='vision_wire_interop_') as folder:
                         assert protocol.observe(station,job,int(state['type']),label,xy=(state['x'],state['y']))
                         if station in (2,3):flow._waiting_done=True
                         state=exchange('F '+frames[-1].hex())
-                        assert state['reason']==0,(batch,station,state)
+                        # Motion frames are logged but deliberately not used. Job/label/seq errors fail.
+                        if state['reason'] in (10,11):
+                            assert station in (2,3,4) and state['reason']==(11 if station==3 else 10)
+                            skipped.add(station)
+                        else:
+                            assert state['reason']==0,(batch,station,state)
                     else:
                         state=exchange('T')
                     count=int(state['sent43'])-before
@@ -167,6 +173,7 @@ with tempfile.TemporaryDirectory(prefix='vision_wire_interop_') as folder:
     finally:
         board.stdin.close()
         assert board.wait(timeout=5)==0
+    assert skipped=={2,3,4},skipped
     assert total==26,total
     print(f'PASS actual vision 16B encoder + MCU station C: {len(frames)} frames, 26 completions; navigation/camera/real PID excluded')
 

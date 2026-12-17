@@ -76,6 +76,8 @@ extern volatile float eye_back_accel_yaw, eye_back_accel_ext;
 extern volatile float eye_align_kp, eye_align_kd, eye_align_accel;
 extern volatile float eye_align_speed, eye_align_yaw_max, eye_align_d_filter_ms;
 extern volatile float eye_align_min_speed, eye_align_yaw_kd;
+extern volatile float eye_place_yaw_share, eye_place_lat_min, eye_place_yaw_min;
+extern volatile float eye_place_turn_first;
 extern volatile float eye_stack_align_kp, eye_stack_align_kd, eye_stack_align_accel;
 extern volatile float eye_stack_goal_yaw, eye_stack_goal_ext, eye_stack_cmd_yaw, eye_stack_cmd_ext;
 extern volatile float eye_stack_teach_drift;
@@ -126,7 +128,7 @@ uint8_t EyeStation_ResolveObservation(uint8_t type, uint8_t label, volatile uint
 
 extern volatile float eye_grab_low_x, eye_grab_low_y, eye_grab_drop_speed, eye_grab_lift_dead;
 extern volatile float eye_grab_drop_p, eye_grab_drop_i, eye_grab_drop_d;
-extern volatile float eye_grab_yaw_p, eye_grab_yaw_d, eye_grab_yaw_share;
+extern volatile float eye_grab_yaw_p, eye_grab_yaw_d, eye_grab_yaw_share, eye_grab_yaw_ff;
 extern volatile float eye_grab_yaw_p_high, eye_grab_yaw_d_high, eye_grab_slew_mix;
 extern volatile float eye_grab_wheel_kv[4];
 extern volatile float eye_grab_wheel_ka[4];
@@ -163,12 +165,13 @@ extern volatile float eye_grab_yaw_max;
 extern volatile uint8_t eye_stack_min_frames;
 extern volatile float eye_stack_align_min_speed, eye_stack_align_filter_ms, eye_stack_yaw_p, eye_stack_yaw_d, eye_stack_yaw_max, eye_stack_yaw_dead;
 
-extern volatile float eye_grab_yaw_floor; /* 抓取平移中的低速纠航可用额度rad/s。 */
+extern volatile float eye_grab_yaw_floor; /* 抓取前后移动的附加纠航上限，码垛仍按原有逻辑使用。 */
 
 /* 码垛S0独立横移纠航/前馈，其他Case不启用。 */
 extern volatile float eye_stack_move_yaw_p, eye_stack_move_yaw_d, eye_stack_yaw_share, eye_stack_move_yaw_max, eye_stack_slew_mix, eye_stack_yaw_cap;
 extern volatile float eye_stack_wheel_kv[4], eye_stack_wheel_ka[4];
 uint8_t EyeStation_PlaceDriveActive(void);
+uint8_t EyeStation_BackDriveActive(void);
 uint8_t EyeStation_StackDriveActive(void);
 float EyeStation_StackWheelKv(uint8_t index);
 float EyeStation_StackWheelKa(uint8_t index);
@@ -181,6 +184,14 @@ extern volatile float eye_place_lost_back_mm, eye_place_lost_back_speed;
 extern volatile float eye_place_release_ms;
 
 extern volatile float eye_back_assist_step_mm, eye_back_assist_limit_mm;
+extern volatile float eye_back_center_limit_mm, eye_back_close_ms;
+extern volatile uint8_t eye_back_min_frames;
+extern volatile float eye_back_side_deg, eye_back_min_ext_mm;
+extern volatile float eye_back_center_min_ext_mm, eye_back_turn_min_ext_mm;
+uint8_t EyeBack_DescentCheck(uint8_t ring, float yaw, float ext);
+uint8_t EyeBack_LowerReady(uint8_t ring, ArmPose target);
+uint8_t EyeBack_WideTurn(float yaw);
+uint8_t EyeBack_TurnReady(void);
 
 extern volatile float eye_work_yaw;
 void EyeStation_SetRouteYaw(uint8_t station, uint8_t batch, float yaw);

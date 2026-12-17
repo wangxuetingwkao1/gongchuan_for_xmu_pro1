@@ -6,14 +6,14 @@ from PyQt5 import QtCore, QtGui, QtWidgets as W
 from route_frame import TRANSITION_ROWS, point_yaw
 
 SETTINGS = [
-    ('field_body_length_mm', '整车长', 'mm', '旧文件兼容字段，新保护不读取'),
+    ('field_body_length_mm', '整车长', 'mm', '保留车身尺寸记录'),
     ('field_body_width_mm', '整车宽', 'mm', '收拢后的最大外廓'),
-    ('field_margin_mm', '禁区余量', 'mm', '当前禁区限制关闭'),
-    ('field_edge_margin_mm', '外边界余量', 'mm', '当前外边界限制关闭'),
-    ('field_lookahead_s', '运动前瞻', 's', '靠近中心安全线时提前减速；默认0.3秒'),
+    ('field_margin_mm', '禁区余量', 'mm', '保留历史地图参数'),
+    ('field_edge_margin_mm', '外边界余量', 'mm', '保留历史地图参数'),
+    ('field_lookahead_s', '运动前瞻', 's', '保留历史地图参数，不参与跑点'),
     ('field_reverse_x', 'X反向', '0/1', '改动会停车，并使旧采点失效，必须重新采集'),
     ('field_reverse_y', 'Y反向', '0/1', '改动会停车，并使旧采点失效，必须重新采集'),
-    ('field_edge_tolerance_mm', '外边界容差', 'mm', '范围0~10mm，仅吸收外框定位噪声，不放宽禁区'),
+    ('field_edge_tolerance_mm', '外边界容差', 'mm', '保留历史地图参数，不参与跑点'),
 ]
 
 
@@ -33,9 +33,9 @@ class RouteTableEditor(W.QWidget):
         layout.addWidget(self.tabs)
         self.points = self.make_table(len(point_labels), ['跑点', 'X mm', 'Y mm', 'yaw°', '轴顺序',
             '转向起X', '转向起Y', '转向完X', '转向完Y', '目标启用', '转向起启用', '转向完启用', '应用状态'])
-        self.rects = self.make_table(5, ['中心安全线（已含车体安全余量）', 'X最小', 'X最大', 'Y最小', 'Y最大', '启用记录', '应用状态'])
+        self.rects = self.make_table(5, ['地图记录（仅显示）', 'X最小', 'X最大', 'Y最小', 'Y最大', '地图显示', '应用状态'])
         self.settings = self.make_table(len(SETTINGS), ['参数', '数值', '单位', '说明', '应用状态'])
-        for table, title in [(self.points, '11个跑点（按执行顺序）'), (self.rects, '外框 / 四禁区'), (self.settings, '保护参数')]:
+        for table, title in [(self.points, '11个跑点（按执行顺序）'), (self.rects, '外框 / 四禁区'), (self.settings, '场地与轴向')]:
             self.tabs.addTab(table, title)
         # 仅显示每点XY/yaw、轴顺序和启用。旧协议占位列不再供用户配置。
         for column in (5,6,7,8,10,11):self.points.hideColumn(column)
@@ -221,7 +221,7 @@ class RouteTableEditor(W.QWidget):
         if kind == 'rect':
             b = self.panel.config['rectangles'][row]
             a = b['bounds']
-            if b['ready'] and not (a[0] < a[1] and a[2] < a[3]): raise ValueError('启用的边界要求最小值小于最大值')
+            if b['ready'] and not (a[0] < a[1] and a[2] < a[3]): raise ValueError('已选地图记录的最小值应小于最大值')
 
     def board_snapshot(self):
         self.invalid.clear()

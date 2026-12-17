@@ -53,7 +53,20 @@ static void Move(ArmPose p, uint8_t transit, uint8_t open)
     mode = 1;
     if (transit)
     {
-        ArmTransit_Start(goal, setting->safe_lift);
+        if (setting == &eye_back)
+        {
+            uint8_t ring = eye_test_case == 7 ? 2 : eye_test_ring;
+            if (EyeBack_DescentCheck(ring, goal.yaw, goal.ext))
+            {
+                Finish(5, 10);
+                return;
+            }
+            ArmBackTransit_Start(goal, setting->safe_lift, ring);
+            Claw_Move_Abs(eye_back_open_deg);
+            claw_started = RTOS_Get_RealTime_Us();
+        }
+        else
+            ArmTransit_Start(goal, setting->safe_lift);
         eye_test_phase = 1;
     }
     else
@@ -155,8 +168,12 @@ static void Start(void)
     {
         switch (step)
         {
+        case 7: /* 只验证对中观察姿态，不动底盘。 */
+            Move((ArmPose){arm_work_yaw, setting->observe_ext, setting->approach_lift}, 1, 1);
+            break;
         case 0:
-            Move((ArmPose){arm_work_yaw, setting->ring_ext[eye_test_ring - 1], setting->approach_lift}, 1, 1);
+            Move((ArmPose){arm_work_yaw + setting->ring_yaw[eye_test_ring - 1],
+                           setting->ring_ext[eye_test_ring - 1], setting->approach_lift}, 1, 1);
             break;
         case 2: goal.lift = setting->contact_lift; Move(goal, 0, 0); break;
         case 3: goal = Targets(); mode = 1; eye_test_phase = 2; break;
@@ -286,6 +303,13 @@ uint8_t EyeCaseTest_Update(void)
             Finish(5, 9);
             return 1;
         }
+        /* B7只看中环。B0~B4按所选地面环，等开爪期间也复查。闭爪后的抬升不拦截。 */
+        if (setting == &eye_back && (mode == 3 || (mode == 1 && !lift_after)) &&
+            !EyeBack_LowerReady(eye_test_case == 7 ? 2 : eye_test_ring, goal))
+        {
+            Finish(5, 10);
+            return 1;
+        }
         ArmPose_Move(goal);
         if (!CasePoseAt(goal)) return 1;
         if (mode == 2 || mode == 3)
@@ -297,13 +321,20 @@ uint8_t EyeCaseTest_Update(void)
         }
         else
         {
-            if (open_ready) Claw_Move_Abs(eye_open_deg); /* 空爪不等软件角、不计时。 */
+            if (open_ready && setting == &eye_back)
+            {
+                if (fabsf(claw_servo.Servo_angle - claw_tar) > 1 ||
+                    (uint32_t)(RTOS_Get_RealTime_Us() - claw_started) < eye_back_open_ms * 1000.0f)
+                    return 1;
+            }
+            else if (open_ready)
+                Claw_Move_Abs(eye_open_deg);
             Finish(2, 0);
         }
     }
     if (eye_test_active && eye_test_phase == 3 && CasePoseAt(goal) &&
         fabsf(claw_servo.Servo_angle - claw_tar) <= 1 &&
-        (uint32_t)(RTOS_Get_RealTime_Us() - claw_started) >= eye_claw_close_ms * 1000U)
+        (uint32_t)(RTOS_Get_RealTime_Us() - claw_started) >= (setting == &eye_back ? eye_back_close_ms : eye_claw_close_ms) * 1000U)
     {
         if (lift_after)
         {

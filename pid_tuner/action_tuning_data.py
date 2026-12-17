@@ -112,8 +112,9 @@ TEMP_TARGET = ['eye_temp_target_u', 'eye_temp_target_v', 'eye_temp_contact_u', '
 TEMP_RING = ['eye_temp_ring_yaw_1', 'eye_temp_ring_ext_1', 'eye_temp_ring_yaw_2',
              'eye_temp_ring_ext_2', 'eye_temp_ring_yaw_3', 'eye_temp_ring_ext_3']
 
-BACK_POSE = ['eye_back_observe_lift', 'eye_back_approach_lift', 'eye_back_contact_lift',
-             'eye_back_safe_lift', 'eye_back_observe_ext']
+BACK_TURN = ('转云台前先确认实测伸出', ['eye_back_side_deg', 'eye_back_turn_min_ext_mm'])
+BACK_LOWER = ('按地面环复查下降最低伸出', ['eye_back_min_ext_mm', 'eye_back_center_min_ext_mm'])
+BACK_SIDE = ('先查转角，再按地面环号查下降伸出', BACK_TURN[1] + BACK_LOWER[1])
 BACK_TRACK = ['eye_back_window_u', 'eye_back_window_v', 
               'eye_back_max_step_mm', 'eye_back_max_step_deg',
               'eye_back_yaw_speed', 'eye_back_ext_speed', 'eye_back_smooth_ms',
@@ -122,6 +123,13 @@ BACK_TRACK = ['eye_back_window_u', 'eye_back_window_v',
 BACK_TARGET = ['eye_back_target_v', 'eye_back_target_u']
 BACK_RING = ['eye_back_ring_yaw_1', 'eye_back_ring_ext_1', 'eye_back_ring_yaw_2',
              'eye_back_ring_ext_2', 'eye_back_ring_yaw_3', 'eye_back_ring_ext_3']
+BACK_CENTER = ['arm_work_yaw', 'eye_back_observe_ext', 'eye_back_approach_lift',
+               'eye_back_center_limit_mm']
+BACK_CONFIRM = ['eye_back_window_v', 'eye_back_window_u', 'eye_back_min_frames', 'eye_frame_ms']
+BACK_CLAW = ['eye_back_open_deg', 'eye_back_open_ms', 'eye_close_deg', 'eye_back_close_ms']
+# 放置横向与抓回B7双轴共用平移PD。前后、横移及B7回找记录点都按同一占比限制纠航。
+CENTER_PD = ['eye_align_kp', 'eye_align_kd', 'eye_align_accel', 'eye_align_speed',
+             'eye_align_min_speed', 'eye_align_d_filter_ms', 'eye_place_yaw_share']
 
 STACK_POSE = ['eye_stack_observe_lift', 'eye_stack_approach_lift', 'eye_stack_contact_lift',
               'eye_stack_safe_lift', 'eye_stack_observe_ext']
@@ -177,14 +185,11 @@ MECHANICS = {
         ('S1 反夹取料', TRAY_PICK_POSE + TRAY_PICK_CLAW + TRAY + ['eye_claw_close_ms']),
         ('S2 带料对底块', carry_fields('stack')),
         ('S3 / S4 放料', ['eye_release_deg', 'eye_claw_open_ms', 'eye_stack_safe_lift'])],
-    4: [('夹爪角 / 计时', CLAW),
-        ('抓回高度 B0~B6', [n for n in BACK_POSE if 'observe' not in n]),
-        ('视觉窗口 / 增益', BACK_TRACK),
-        ('B1 抓回精对齐 XY', BACK_TARGET),
-        ('B0：去看地面各环物块时先伸出多少', [n for n in BACK_RING if 'ring_ext' in n]),
-        ('料盘槽位（四动作共用）', TRAY),
-        ('料盘姿态（示教点）', TRAY_POSE),
-        ('放置/码垛空爪回车盘取料（姿态/张闭爪）', TRAY_PICK_POSE + TRAY_PICK_CLAW)],
+    4: [('B7 中心观察位 / 底盘行程', BACK_CENTER),
+        ('B0 分环预定位 · 云台填相对偏移，伸缩填绝对长度', BACK_RING),
+        BACK_SIDE,
+        ('B0~B4 开爪、取物高度、闭爪', BACK_CLAW + ['eye_back_contact_lift','eye_back_safe_lift']),
+        ('B5 回车盘存料姿态', TRAY_POSE + ['eye_tray_open_deg','eye_claw_open_ms'])],
 }
 
 APPROACH = {
@@ -198,13 +203,13 @@ APPROACH = {
         ('④ 暂存 P3 带料XY与补伸', carry_fields('temp')),
         ('⑤ 放置PD、速度和粗加工窗口', carry_track('place')),
         ('⑥ 暂存窗口和单帧步长（PD沿用放置）', carry_track('temp')[:4])],
-    3: [('S0 底盘对中间底块', STACK_ALIGN),
+    3: [('S0 底盘对当前底块', STACK_ALIGN),
         ('S2 带料XY与补伸', carry_fields('stack')),
         ('S2 机构独立PD与速度', STACK_TRACK)],
-    4: [('① B1 抓回目标XY和高度 · B2直接下降', BACK_TARGET + ['eye_back_approach_lift', 'eye_back_contact_lift',
-         'eye_back_window_v', 'eye_back_window_u', 'eye_min_frames','eye_frame_ms']),
-        ('② B0 各环起始伸出 · 云台固定作业角', ['arm_work_yaw'] + BACK_RING[1::2]),
-        ('③ B1 跟随速度和PD · PD和加速度与码垛共用', BACK_TRACK[2:])],
+    4: [('B7 正对中间物块 · 底盘前后和左右调', BACK_CENTER),
+        ('B7 底盘平移 · 与放置P3共用', CENTER_PD + ['eye_align_yaw_dead']),
+        ('B7 / B1 共用相机目标和分轴窗口', BACK_TARGET + BACK_CONFIRM),
+        ('B0 三环预定位 · 云台填相对偏移，伸缩填绝对长度', BACK_RING), BACK_SIDE],
 }
 
 COMMON = [
@@ -257,8 +262,11 @@ MEASURE_FIELDS = {
         ('eye_stack_safe_lift', 'lift', 'absolute'),
         ('eye_tray_pick_yaw', 'yaw', 'absolute'), ('eye_tray_pick_ext', 'ext', 'absolute'),
         ('eye_tray_pick_lift', 'lift', 'absolute')],
-    4: [('eye_back_ring_ext_1', 'ext', 'absolute'), ('eye_back_ring_ext_2', 'ext', 'absolute'),
+    4: [('eye_back_observe_ext', 'ext', 'absolute'),
+        ('eye_back_ring_ext_1', 'ext', 'absolute'), ('eye_back_ring_ext_2', 'ext', 'absolute'),
         ('eye_back_ring_ext_3', 'ext', 'absolute'),
+        ('eye_back_side_deg', 'yaw', 'work_gap'), ('eye_back_turn_min_ext_mm', 'ext', 'absolute'),
+        ('eye_back_min_ext_mm', 'ext', 'absolute'), ('eye_back_center_min_ext_mm', 'ext', 'absolute'),
         ('eye_back_approach_lift', 'lift', 'absolute'), ('eye_back_contact_lift', 'lift', 'absolute'),
         ('eye_back_safe_lift', 'lift', 'absolute')],
 }
@@ -301,12 +309,9 @@ HELP.update({
     'eye_align_y': ('2号参考目标：相机Y向下', '与上项是一组相机坐标，不是全场定位XY；P0/P1用同一组，不区分粗精两套。'),
     'eye_align_x_dir': ('快捷X方向', '+1保持；-1翻转相机X误差，测试方向用，立即写RAM。'),
     'eye_align_y_dir': ('快捷Y方向', '+1保持；-1翻转相机Y误差，测试方向用，立即写RAM。'),
-    'eye_align_dead': ('参考目标离这个XY多近算到位', '相机平面距离容差mm；P0/P1/S0连续新帧满足才通过。'),
-    'eye_align_yaw_dead': ('参考目标相对yaw允许差几度', '视觉相对偏角容差，度；不是全场绝对航向180/90。没有yaw测量而填0时，不能证明测准了航向。'),
-    'eye_align_gain': ('空爪对参考目标时底盘修正力度', 'P0/P1/S0相机位置误差乘这个值控制底盘，受eye_base_hold_speed限速。不是机构PID。'),
-    'eye_align_yaw_gain': ('空爪视觉纠航向力度', '放置/暂存用-yaw×此增益；正增益默认2。只改视觉逼近方向，全场定位锁航向/跑点不变；码垛S0同样使用负yaw反馈。'),
-    'eye_base_dead': ('底盘回到记录位置允许差几mm', '放置、暂存、码垛和抓回回位用。默认距离≤3mm，航向用对中角度允许差（默认1°），两项独立停修。'),
-    'eye_base_hold_speed': ('站内底盘微调最大速度', 'mm/s。对环、对中间底块、回记录位置共用；不是全场跑点速度。'),
+    'eye_align_gain': ('旧版空爪逼近倍率', '码垛S0请调eye_stack_base_gain，放置P3横向和抓回B7双轴调eye_align_kp。'),
+    'eye_base_dead': ('底盘返回记录点窗口半径 mm', '默认3。抓回B7找回2号记录点时使用。有图对中调eye_back_window_v/u，码垛S0用eye_stack_align_dead。'),
+    'eye_base_hold_speed': ('返回记录点限速 mm/s', 'S0对底块调eye_stack_base_speed，B7有图对中调eye_align_speed。'),
     'eye_circle_stop_v': ('圆心目标X：相机向右', 'G1底盘同时按圆心X/Y逼近；当前默认39mm。对准后记录实际全场位姿为最前限位。'),
     'eye_circle_stop_u': ('圆心目标Y：相机向下', 'G1的Y目标，默认-1mm；与目标X一起参与底盘闭环。'),
     'eye_circle_dead': ('圆心XY到位允许误差', '圆心当前XY到目标XY的距离，默认3mm；连续eye_min_frames个新圆心帧达标才记录前限。'),
@@ -331,8 +336,8 @@ HELP.update({
     'eye_claw_close_ms': ('闭爪后等多久再抬起', '当前150ms，从闭爪命令发出计时；夹爪无物理反馈，软件角到位不代表已经夹牢。'),
     'eye_claw_open_ms': ('张爪后等多久再撤机构', '当前250ms，从张爪命令发出计时，并检查软件角；云台RM2006走真实角度反馈。'),
     'eye_tray_ms': ('旧料盘延时（停用）', '只读兼容项；料盘提前转，不再计时等待。仍检查软件角到位。'),
-    'eye_rx_reason': ('35为什么没有被本动作采用', '0采用；1未启动仅记录；2字段错；3缺任务；4件号不符；5站号不符；6类型不符；7槽/环不符；8重复旧帧；9任务映射失败。'),
-    'eye_timeout_ms': ('其他状态机单Case超时（抓取停用）', '原料抓取G0～G9不使用此超时，有效视觉可持续跟随；丢帧原位保持，等有效新帧恢复，不再抬高或回观察。其他状态机仍默认12000ms；抓回缺件停在原job报错。'),
+    'eye_rx_reason': ('35为什么没有被本动作采用', '0采用，1未启动仅记录，2字段错，3缺任务，4件号不符，5站号不符，6类型不符，7槽/环不符，8重复旧帧，9任务映射失败，10放置未进入观察窗口，11抓回未到观察位。'),
+    'eye_timeout_ms': ('仅无视觉单Case测试超时 ms', '默认12000。仅控制单Case动作测试，超时后测试报错7。正式四状态机不按这个时间退出，Case251错误20请查机构反馈。'),
     'eye_lost_ms': ('旧丢帧抬高时间（抓取停用）', '保留兼容字段。抓取丢帧只保持当前位置，不再等500ms后抬升；有效新帧恢复后从当前位置继续跟随。'),
     'eye_frame_ms': ('一张视觉坐标最多用多久', '默认150ms；超过即不参与跟随，必须继续收到新的35。心跳或旧33不能代替新观测。'),
     'eye_teach_drift': ('码垛示教后底盘允许偏多少', 'mm，默认3；超过要重新空爪示教，不能拿车已偏移后的机构姿态去放料。'),
@@ -393,15 +398,16 @@ CASE_HELP = {
         3: 'P3 按任务地面环选ring_yaw/ext，到contact_lift才放料；底盘未回记录位就不推进。ring_yaw是相对作业角偏移。',
         4: 'P4 完成本件发43；下一件直接回P2，仍检查底盘位置。粗加工三件结束可自动抓回。'},
     4: {
-        0: 'B0 每件先作业角、伸缩0、最高位，再伸到本环ring_ext和approach_lift；粗起点云台固定arm_work_yaw。',
-        1: 'B1 在逼近高度对齐物块，记录实际云台和伸缩。',
-        2: 'B2 锁定两轴下降至取物高度。',
+        7: 'B7 正对2号物块，job0用底盘XY对中。有本轮放2号的记录就保持该航向，否则保持进站航向。首图前可回记录点，见过目标再丢图就停。对中和回找时的平移纠航占比与放置P3共用。确认发一次0x43，不计件。单Case只摆姿态。',
+        0: 'B0 按任务码选地面环。转到相对作业角±20°或更远前，先确认实测伸出至少20 mm，再转到分环预定位角。开爪70°等600 ms，只等一次。',
+        1: 'B1 相机X调云台，Y调伸缩，底盘不补。丢图停。入窗后查实际伸出，1/3号地面环至少84.27 mm，2号至少20 mm。未达标保持观察高度。',
+        2: 'B2 按地面环号核对最低伸出，合格才锁定云台和伸缩下降至取物高度。取料槽号不参与此判断。',
         3: 'B3 确认机构到位，无低位视觉修正。',
-        4: 'B4 实际姿态到位才闭爪，等待eye_claw_close_ms后抬最高；闭爪后不强求仍能看见物块。',
-        5: 'B5料盘提前转抓取存料角，回原车盘姿态，实际到位放料；前两件160度，第三件20度。不在下降前转避碰角。',
-        6: 'B6先抬最高，第三件此时开140度，料盘转本槽避碰角，再回工作角和伸缩0；全部回位后才发一次43，第三件也收尾。'},
+        4: 'B4 机构实际到位才闭爪。从下发闭爪起等够抓回独立延时，软件角到位后再抬高。',
+        5: 'B5 料盘提前转到存料角。抬高后先保证转前伸出，转到车盘角再收回存料伸出。实际到位后放料，前两件160°，第三件20°。',
+        6: 'B6 抬最高后料盘转避碰角，第三件空爪开140°。保证转前伸出，转回工作角再收回。实际回位后才发一次0x43。'},
     3: {
-        0: 'S0 空爪先对2号底块；颜色查首批任务码，线上label发当前批对应取料槽。调observe_lift/ext、eye_align_x/y。',
+        0: 'S0 空爪对当前底块。单测保持启动航向，自动用本站路线角。',
         1: 'S1 依次示教地面1/2/3：开始位→边下降边视觉修正→实际到contact_lift、窗口稳定后记录三轴反馈。此步不发43。',
         2: 'S2 本环示教完成后取车盘物料；同放置P2：云台-15.84°、伸出132.25同时下降46.84；空爪先开到165°，到位后反向闭合到175°；1槽下降后30→0，2槽下降前147→117，3槽保持268。',
         3: 'S3 回放对应环eye_taught的真实云台/伸缩/升降姿态，到位才放爪，等待后抬最高。',
@@ -421,8 +427,6 @@ def _legacy_case_groups(kind, step, station=2):
         tracking += GRAB_TRACK
     elif kind == 3:
         tracking += STACK_TRACK
-    elif kind == 4:
-        tracking += BACK_TRACK
     relay = GRAB_FEED + ['eye_base_dead']
     limits = ['eye_ext_min', 'eye_ext_max', 'eye_ext_margin', 'eye_lift_min', 'eye_lift_max']
     frames = ['eye_min_frames', 'eye_frame_ms']
@@ -467,24 +471,27 @@ def _legacy_case_groups(kind, step, station=2):
         }.get(step, [])
     elif kind == 4:
         groups = {
-            0: [('B0：先作业角、收回0、最高位', ['arm_work_yaw'] + heights),
-                ('去看各环物块的伸出和开始高度', fields('ring_ext_1', 'ring_ext_2', 'ring_ext_3', 'approach_lift')),
-                ('实际准备位置到位后张爪', ['eye_open_deg'])],
-            1: [('B1：在逼近高度完成一次精对齐', fields('approach_lift')),
-                ('对齐时：Y修伸缩，X修云台', tracking + limits), ('有效帧龄和连续到位帧数', frames)],
-            2: [('B2：锁定云台和伸缩下降，不再看低位视觉', fields('contact_lift') + limits)],
-            3: [('B3：只检查三轴实际到位，不重查视觉', fields('contact_lift')),
+            7: [('B7 正对2号物块 · 单Case只摆姿态', BACK_CENTER + heights + BACK_CLAW[:2]),
+                ('底盘XY对中 · 确认后发0x43，不计件', BACK_TARGET + BACK_CONFIRM),
+                ('B7 平移PD和纠航占比 · 与放置P3共用', CENTER_PD + ['eye_align_yaw_dead']),
+                ('转云台与2号环最低伸出', BACK_TURN[1] + ['eye_back_center_min_ext_mm'])],
+            0: [('B0 分环预定位 · 云台偏移加作业角', ['arm_work_yaw'] + BACK_RING),
+                BACK_SIDE, ('观察高度与开爪', fields('approach_lift') + heights + BACK_CLAW[:2])],
+            1: [BACK_SIDE, ('B1 相机X调云台，Y调伸缩 · 底盘不补', BACK_TARGET + BACK_CONFIRM),
+                ('机构速度、步长与限位', fields('approach_lift') + BACK_TRACK[2:] + limits)],
+            2: [BACK_SIDE, ('B2 实测伸出符合本环要求才下降', fields('contact_lift') + limits)],
+            3: [('B3 确认三轴到位，不重查视觉', fields('contact_lift')), BACK_LOWER,
                 ('当前机构实际位置（只读）', ['arm_yaw_now', 'arm_ext_now', 'arm_lift_now'])],
-            4: [('B4：实际到位才闭爪，等够再抬高', ['eye_close_deg', 'eye_claw_close_ms'] + heights),
+            4: [('B4 实际到位才闭爪，等够再抬高', BACK_CLAW[2:] + heights), BACK_LOWER,
                 ('实际反馈到位才闭爪', ['arm_yaw_now', 'arm_ext_now', 'arm_lift_now'])],
             5: release_tray,
             6: [('B6：本件完成，下一槽先转过去', TRAY)],
         }.get(step, [])
     else:
         groups = {
-            0: [('S0：先在这里看2号底块', fields('observe_lift', 'observe_ext', 'safe_lift') + ['arm_work_yaw']),
+            0: [('S0 当前底块观察位', fields('observe_lift', 'observe_ext', 'safe_lift') + ['arm_work_yaw']),
                 ('空爪准备角', ['eye_open_deg']),
-                ('把中间底块对到相机这个XY，入窗先停车', STACK_ALIGN), ('确认新图像', frames)],
+                ('当前底块XY入窗后停平移', STACK_ALIGN), ('确认新图像', frames)],
             1: [('S1：回到记录位，确认码垛标定', base + fields('calibrated'))] + pick_tray,
             2: [('S2 带料对同色底块', carry_fields(family) + ['arm_work_yaw']),
                 ('相机X调云台、Y调伸缩', STACK_TRACK), ('连续有效新帧', frames)],
@@ -535,11 +542,11 @@ COMMON += [("电机实际总线与七电机反馈计数", ["motor_can_bus"] + ["
 HELP.update({
     'eye_second_align': ('已取消低位二次精定位（兼容只读）', '放置仅在观察高度对齐2号环；写此旧字段不会恢复二次精定位。'),
     'eye_open_deg': ('空爪作业准备张开角', '140°，空爪准备只下发角度，不等待软件角或软延时。'),
-    'eye_close_deg': ('夹物闭爪角', '10°，三轴实际到取料位置才闭爪；夹物等待用eye_claw_close_ms。'),
+    'eye_close_deg': ('夹物闭爪角', '抓回B4与抓取共用闭爪角，等待时间分别用eye_back_close_ms和eye_claw_close_ms。'),
     'eye_release_deg': ('作业区放料张开角', '140°，实际放料位置到位才开，放物等待用eye_claw_open_ms。'),
     'eye_tray_open_deg': ('车盘张开角（存料/空爪取料）', '160°。抓取/抓回放到车盘时，到位张开并等放物延时；放置/码垛空爪回盘时提前张开，不等开爪延时。'),
     'eye_claw_open_ms': ('放开物块后等待', '仅真正放物后使用，默认250ms；空爪准备不使用。仍检查舵机软件角，但软件角不是物理反馈。'),
-    'eye_claw_close_ms': ('夹住物块后等待', '实际机构到取料位置后才闭爪，默认150ms；等待完才抬高。'),
+    'eye_claw_close_ms': ('抓取等动作闭爪等待 ms', '抓回独立调eye_back_close_ms。'),
     'eye_tray_yaw': ('固定车盘口云台角', '实测-14.43°，相对电机上电零位。'),
     'eye_tray_ext': ('固定车盘口伸缩', '实测0mm。'),
     'eye_tray_lift': ('固定车盘口升降', '实测43.66mm，下降为正。'),
@@ -562,9 +569,7 @@ for _family in ('grab', 'place', 'temp', 'back', 'stack'):
 COMMON.append(('实测伸缩/升降行程（状态机与采集共用）', ['eye_ext_min', 'eye_ext_max', 'eye_lift_min', 'eye_lift_max']))
 MOTOR_GROUPS.append(('实测升降行程', ['eye_lift_min', 'eye_lift_max']))
 CASE_HELP[2][1] = 'P1兼容旧步号，按P0观察高度对齐；不会再下降做第二次精定位。P0对齐后直接进P2。'
-CASE_HELP[4][1] = 'B1在approach_lift用新35完成一次XY精对齐，连续新帧稳定且机构到位后锁定实际云台/伸缩。'
-CASE_HELP[4][2] = 'B2保持锁定的云台/伸缩，下降到contact_lift，只等实际三轴到位，不再等低位视觉。'
-CASE_HELP[4][3] = 'B3只确认实际三轴到位，直接进闭爪步，不再复核低位视觉窗口。'
+CASE_HELP[4][3] = 'B3 确认实际三轴到位，闭爪前继续核对本环最低伸出。伸出不足先抬回观察高度再对准，不做低位视觉修正。'
 CASE_HELP[3][1] = 'S1每环先在approach_lift精对齐，再锁定云台/伸缩下降至contact_lift；实际到位记录三轴反馈，低位不再精定位。'
 
 HELP['eye_place_contact_lift'] = ('三环共同放料高度', '实测166.33mm；三轴实际到位才张开140°放料。不是二次精定位高度。')
@@ -582,13 +587,10 @@ for _name in STACK_RING:
 CASE_HELP[3][1] = 'S1沿当前实际云台/伸缩，只抬回approach_lift；用视觉相对XY修正两轴完成精对齐，锁定两轴下降至contact_lift，实际到位记录eye_taught。下一环沿当前姿态开始，不走固定三环表。'
 
 # 码垛逐件与视觉43同步：当前环示教 -> 取料 -> 放料 -> 真实43 -> 下一环。
-CASE_HELP[3][0] = 'S0进站只做一次2号底块基准定位，随后进入当前件S1。'
 CASE_HELP[3][1] = 'S1按当前件(1/2/3环)用视觉相对XY精对齐，锁住两轴下降并记录本环实际姿态；马上进S2取料，不等三环全示教。此时不发43。'
 CASE_HELP[3][2] = 'S2当前环已记录，从对应车盘槽取本件物料，到实际姿态闭爪并等待后抬高。'
 CASE_HELP[3][3] = 'S3回放本件环的实际示教姿态，到位放料、等待并抬高。'
 CASE_HELP[3][5] = 'S5物料已放好且机构抬高，发一次43；视觉切下一底块，MCU回S1示教下一环。三件完成停止。'
-HELP['eye_back_target_v'] = ('已标定抓回目标X向右', '用户已从面板写回源码：-0.8mm，保留，不要求重复标定。')
-HELP['eye_back_target_u'] = ('已标定抓回目标Y向下', '用户已从面板写回源码：6.6mm，保留。')
 HELP['eye_stack_target_v'] = ('已标定码垛目标X向右', '用户已从面板写回源码：-2.7mm，保留。')
 HELP['eye_stack_target_u'] = ('已标定码垛目标Y向下', '用户已从面板写回源码：8.2mm，保留。')
 
@@ -658,15 +660,9 @@ HELP.update({
 })
 
 HELP.update({
- 'eye_align_yaw_gain': ('放置视觉纠航向力度', 'P0使用相机相对yaw；码垛S0改为锁进站定位yaw，不使用此视觉增益。'),
- 'eye_stack_base_gain': ('S0底盘XY修正力度', '码垛底盘对中间底块专用，默认0.6；误差mm乘此值得到mm/s。XY入窗立即停止平移，再确认三张新图，不影响S1云台/伸缩。'),
-  'eye_stack_base_speed': ('S0底盘XY合速度上限', '码垛S0专用，当前上限100mm/s；限制平移合速度。原eye_base_hold_speed仍管其他动作和底盘回位。'),
   'eye_align_kp': ('放置底盘P项', '放置观察位相机误差转车体速度的P项。'),
   'eye_align_kd': ('放置底盘D项', '放置观察位误差变化抑制底盘漂移。'),
   'eye_align_accel': ('放置底盘加速度上限', '限制放置精定位车体速度变化。'),
-  'eye_stack_align_kp': ('码垛S0底盘P项', '中间底块误差转车体速度的P项。'),
-  'eye_stack_align_kd': ('码垛S0底盘D项', '中间底块误差变化抑制漂移。'),
-  'eye_stack_align_accel': ('码垛S0底盘加速度上限', '限制S0车体速度变化。'),
  'eye_align_yaw_dead': ('S0/P0航向到位容差', '放置看视觉相对角；码垛看进站航向与定位航向的差，度。'),
  'eye_stack_gain_u': ('码垛旧X增益入口（共用抓回）', 'S1实际每周期使用eye_back_gain_u，请在抓回/码垛XY页修改共用值。'),
  'eye_stack_gain_v': ('码垛旧Y增益入口（共用抓回）', 'S1实际每周期使用eye_back_gain_v。码垛自己的目标XY和高度不变。'),
@@ -687,9 +683,6 @@ HELP.update({
     'eye_ext_margin': ('伸缩端点余量 mm', '实测距端点小于此值，开启补偿后可由底盘接力。'),
     'eye_base_feed_speed': ('前后补偿限速 mm/s', '零航向向前对应场地X负。'),
     'eye_stack_teach_drift': ('示教后允许的底盘偏移', '超出后回到底盘基准重做本件示教，mm。'),
-    'eye_align_yaw_dead': ('S0/P0航向容差', 'P0看视觉相对角，S0看全场定位距0°还差多少。'),
-    'eye_align_yaw_gain': ('放置视觉纠偏力度', '只用于P0相对角纠偏。'),
-    'eye_stack_base_gain': ('S0位置误差倍率', '和S0的P、D相乘，合速度再受上限约束。'),
 })
 
 for suffix, axis in [('v', 'X 底盘左右'), ('u', 'Y 伸缩前后')]:
@@ -708,15 +701,30 @@ HELP.update({
     'eye_align_x': ('P0 2号环目标 X 向右', '空爪在观察位，车停在三环放置基准。填相机X毫米。粗加工和暂存共用。'),
     'eye_align_y': ('P0 2号环目标 Y 向下', '与X取自同一张2号环有效图。这里填图像Y，不填全场定位Y。'),
     'eye_align_dead': ('P0 允许偏差半径', '单位mm。XY合成距离、视觉相对航向都要进窗。'),
-    'eye_back_target_v': ('B1 抓回目标 X 向右', '逼近高度下夹爪对好物块时的X，控制云台。'),
-    'eye_back_target_u': ('B1 抓回目标 Y 向下', '同一姿态的Y，控制伸缩。到位后只下降。'),
-    'eye_back_approach_lift': ('B1 看物块的升降高度', 'B0先到这个高度。B1完成唯一一次精对齐。'),
+    'eye_back_target_v': ('B7 / B1 目标 X 向右 mm', 'B7底盘横移对中，B1云台精调。默认3。'),
+    'eye_back_target_u': ('B7 / B1 目标 Y 向下 mm', 'B7底盘前后对中，B1伸缩精调。默认-8。'),
+    'eye_back_observe_ext': ('B7 中心观察伸出 mm', '只用于job0对中，默认70。B0各环起始伸出单独设置。'),
+    'eye_back_approach_lift': ('B7 / B0 / B1 观察高度 mm', '从最高位向下量，默认50。对中和逐件抓回共用。'),
+    'eye_back_window_v': ('B7 / B1 相机X窗口 mm', '相机X与目标X的允许差值。'),
+    'eye_back_window_u': ('B7 / B1 相机Y窗口 mm', '相机Y与目标Y的允许差值。'),
+    'eye_back_center_limit_mm': ('B7 从起点最多走多远 mm', '默认200，限制底盘对中和找回2号记录点的行程。B1不走底盘。'),
+    'eye_back_min_frames': ('B7 / B1 入窗新帧数', '默认2。中心对中与逐件精调分开计数，不影响放置、抓取和码垛。'),
+    'eye_back_open_deg': ('抓回开爪角 °', '默认70°，B7对中和B0准备共用，等待时间看8584。'),
+    'eye_back_open_ms': ('抓回开爪等待 ms', '默认600，开爪时等待一次，已张开不重复等。'),
+    'eye_back_close_ms': ('B4 抓回闭爪等待 ms', '默认800，从闭爪命令发出计时，等够且软件角到位才抬升。'),
+    'eye_back_side_deg': ('8669 转云台前检查角差 °', '相对作业角的绝对角差，取值大于0且不超过20°。向左、向右达到门槛都先检查8675。下降按地面环号单独判断。'),
+    'eye_back_turn_min_ext_mm': ('8675 转云台前最低伸出 mm', '最低20 mm。达到8669角差前，先等实测伸出达标。回车盘和回工作角也保留转前伸出，转到后再收回。'),
+    'eye_back_min_ext_mm': ('8670 地面1、3号环下降最低伸出 mm', '最低84.27 mm。侧环的预定位伸出、下降目标和实测伸出都要达标。看地面环号，与取料槽号无关。'),
+    'eye_back_center_min_ext_mm': ('8674 地面2号环下降最低伸出 mm', '最低20 mm。B7观察和2号环预定位、下降目标及实测伸出都要达标。与转前伸出8675分开调。'),
     'eye_back_contact_lift': ('B2 抓回闭爪高度', '锁定云台、伸缩后下到这里，实际到位再闭爪。'),
     'eye_frame_ms': ('视觉有效帧龄（共用）', '从上一张有效图计时。抓取允许单张不可见，但不能靠重复漏检刷新有效期。'),
     'eye_min_frames': ('到位新帧数（共用）', '原料高位和低位分别计数，取该值与抓取稳定帧数的较大值。'),
 })
 for _ring in (1, 2, 3):
-    HELP['eye_back_ring_ext_%d' % _ring] = ('抓回%d号环起始伸出' % _ring, 'B0先到此处看物块。B1还会继续修伸缩，填绝对伸出量mm。')
+    _offset = (36, 0, -35)[_ring - 1]
+    HELP[f'eye_back_ring_yaw_{_ring}'] = (f'B0 {_ring}号环云台偏移 °',
+        f'填预定位角减作业角。作业角-155°时，填{_offset}°转到{-155 + _offset}°。B1再按图微调。')
+    HELP[f'eye_back_ring_ext_{_ring}'] = (f'B0 {_ring}号环起始伸出 mm', '填从伸缩零位量的绝对长度，B1再按相机Y微调。')
     for _prefix, _area in [('eye_place_', '粗加工'), ('eye_temp_', '暂存')]:
         HELP[_prefix+'ring_yaw_%d' % _ring] = ('%s%d号环云台偏移' % (_area,_ring), '填实测云台角减去arm_work_yaw。③点动页可换算。')
         HELP[_prefix+'ring_ext_%d' % _ring] = ('%s%d号环放料伸出' % (_area,_ring), '填相对上电零点的实际伸出量mm。与抓回起始伸出分开。')
@@ -739,15 +747,13 @@ CASE_HELP[2] = {
     3: 'P3 抬高收回，转作业角，伸到带料观察位。新图X修云台、Y修伸缩。',
     4: 'P4 锁实际云台角，实际伸出加补伸，同时下降。到位放料，抬起后发43。'}
 CASE_HELP[3] = {
-    0: 'S0 空爪对中间底块，全场定位航向目标0°。仅定位，不发43。',
+    0: 'S0 空爪对当前底块。单测保持启动航向，自动用本站路线角。',
     1: 'S1 按地面1→2→3，从第二轮车盘取同色料，闭爪175°。',
     2: 'S2 转作业角到带料观察位。只用当前底块新图，X修云台、Y修伸缩。',
     3: 'S3 当前伸出加补伸，同时下降到码垛高度。锁定后不再看低位图。',
     4: 'S4 三轴实际到位才松爪，等软件角和放料延时，再抬升。',
     5: 'S5 抬升完成发一次43，下一件回S1。'}
 HELP['eye_release_deg'] = ('反夹放料松爪角', '放置和码垛共用，默认165°。回车盘存料另用160°。')
-HELP['eye_align_yaw_dead'] = ('底盘航向容差°', '放置用视觉相对角，码垛用全场定位0°。')
-HELP['eye_align_yaw_gain'] = ('放置视觉纠航向力度', '只影响放置P0。码垛S0用全场定位0°。')
 for _area, _title in [('place','粗加工'), ('temp','暂存'), ('stack','码垛')]:
     _p = 'eye_' + _area + '_'
     for _key, _caption, _tip in [
@@ -779,7 +785,7 @@ PD_GROUP = {}
 for k, title, axes in [
     (1,'G1 高位跟随',[('grab','v','相机X → 底盘左右'),('grab','u','相机Y → 伸缩')]),
     (2,'P0 放置 / 暂存共用',[('align','','空爪对环 → 底盘XY')]),
-    (3,'S0 码垛',[('stack_align','','中间底块 → 底盘XY')]),
+    (3,'S0 码垛',[('stack_align','','当前底块 → 底盘XY')]),
     (4,'B1 抓回',[('back','u','相机X → 云台'),('back','v','相机Y → 伸缩')])]:
     names = []
     for family, suffix, axis in axes:
@@ -806,7 +812,7 @@ PICK = ('前爪车盘取料',TRAY_PICK_POSE + TRAY_PICK_CLAW + TRAY + ['eye_tray
 RELEASE = ('放料后抬升',['eye_release_deg','eye_claw_open_ms','eye_base_hold_speed'])
 HELP.update({'eye_tray_pick_open_deg':('前爪取料张开角','默认160°。'), 'eye_tray_pick_close_deg':('前爪取料闭合角','默认10°，下发后开始计时。'), 'eye_release_deg':('前爪放料松爪角','默认140°。'), 'eye_grab_observe_ext':('观察伸出 mm','高位跟随，G3下降中继续视觉修正。')})
 APPROACH[1] = [PD_GROUP[1]] + APPROACH[1][:2] + [('G1 窗口与速度',[n for n in GRAB_TRACK if n not in PD_GROUP[1][1]+['eye_grab_still_frames']]+['eye_frame_ms'])]
-APPROACH[4] = [PD_GROUP[4]] + APPROACH[4][:2] + [('B1 速度与步长',[n for n in BACK_TRACK if n not in PD_GROUP[4][1]])]
+APPROACH[4] += [PD_GROUP[4], ('B1 机构速度与步长', [n for n in BACK_TRACK[2:] if n not in PD_GROUP[4][1]])]
 MECHANICS[1] = [(t.replace('G1~G3','G1'),[n for n in ns if n!='eye_grab_still_frames']) for t,ns in MECHANICS[1]]
 for k, families, params in [(2,('place','temp'),ALIGN),(3,('stack',),STACK_ALIGN)]:
     observe = [f'eye_{f}_observe_{a}' for f in families for a in ('ext','lift')]
@@ -846,7 +852,7 @@ PD_GROUP[1][1].append('eye_grab_side_boost')
 GRAB_DROP_FIELDS = ['eye_grab_low_x','eye_grab_low_y','eye_grab_drop_speed','eye_grab_lift_dead',
                     'eye_grab_drop_p','eye_grab_drop_i','eye_grab_drop_d']
 GRAB_BASE_FIELDS = ['eye_grab_yaw_p','eye_grab_yaw_d','eye_grab_yaw_p_high','eye_grab_yaw_d_high',
-                    'eye_grab_yaw_share','eye_grab_slew_mix'] + ['eye_grab_kv%d'%i for i in range(1,5)] + ['eye_grab_ka%d'%i for i in range(1,5)]
+                    'eye_grab_yaw_share','eye_grab_yaw_ff','eye_grab_slew_mix'] + ['eye_grab_kv%d'%i for i in range(1,5)] + ['eye_grab_ka%d'%i for i in range(1,5)]
 PD_GROUP[1][1].extend(GRAB_BASE_FIELDS + GRAB_DROP_FIELDS)
 CASE_HELP[1].update({1:'两张有效新图各自进窗就下降，无帧间变化限制。最小伸出仍需满足。',
  2:'兼容G1。',
@@ -861,14 +867,15 @@ HELP['eye_grab_yaw_p'] = ('抓取低速纠航P', '默认3.5，取专项CSV中记
 HELP['eye_grab_yaw_d'] = ('抓取低速纠航D', '默认0.18，取专项CSV中记录的参数；与高速默认一致。')
 HELP['eye_grab_yaw_p_high'] = ('抓取高速纠航P', '设定横移限速≥200mm/s使用，默认3.5；100～200按比例过渡。')
 HELP['eye_grab_yaw_d_high'] = ('抓取高速纠航D', '默认0.18；100～200按比例过渡。')
-HELP['eye_grab_yaw_share'] = ('抓取纠航占比', '默认0.8，按横移速度限制纠航角速度；与横移模式3一致。')
+HELP['eye_grab_yaw_share'] = ('抓取纠航总占比', '默认0.45。横移时前馈和PD一起限幅。轮子转但车挪不动时先看这个值。')
+HELP['eye_grab_yaw_ff'] = ('抓取横移纠航前馈', '默认0.16。右移预先给逆时针纠航，左移反向。填0只关这项，保留PD和前轮起步补偿。')
 HELP['eye_grab_slew_mix'] = ('抓取高速纠航优先权重', '默认0.75；横移>100mm/s时按速度增加纠航优先，0关闭；与横移模式3一致。')
 APPROACH[1].append(('G3 下降跟随和闭爪', GRAB_DROP_FIELDS))
 
 GRAB_DROP_FIELDS.extend(['eye_grab_close_x', 'eye_grab_close_y'])
 PD_GROUP[1][1].extend(['eye_grab_close_x', 'eye_grab_close_y'])
-HELP['eye_grab_close_x'] = ('低位闭爪X容差 mm', '默认8，高位两帧窗口仍单独设置。无需新帧到达与高度到位恰好同周期。')
-HELP['eye_grab_close_y'] = ('低位闭爪Y容差 mm', '默认8，只要求当前帧可见、属于本任务且在有效帧龄内；不可见帧不能闭爪。')
+HELP['eye_grab_close_x'] = ('低位闭爪X容差 mm', '默认7，高位两帧窗口仍单独设置。无需新帧到达与高度到位恰好同周期。')
+HELP['eye_grab_close_y'] = ('低位闭爪Y容差 mm', '默认5，只要求当前帧可见、属于本任务且在有效帧龄内；不可见帧不能闭爪。')
 CASE_HELP[1][3] = '下降中跟随。高度进容差且当前可见有效帧在低位闭爪窗口内就闭爪，不等底盘位置/航向、电机低速或额外新帧。'
 
 GRAB_DROP_FIELDS.extend(['eye_grab_ext_ang_p','eye_grab_lift_ang_p'])
@@ -910,8 +917,8 @@ HELP['eye_verify_lift'] = ('复核升降位置 mm', '默认最高位0；实际�
 TRAY_NEW = ['eye_pick_tray_1','eye_pick_tray_2','eye_pick_tray_3','eye_tray_after_1','eye_tray_after_2','eye_tray_after_3',
             'eye_place_prepare_first','eye_place_prepare_next','eye_pick_prepare_ms']
 PICK[1].extend(TRAY_NEW)
-MECHANICS[4].append(('抓回存料与抬高后避碰',['eye_back_open_deg','eye_back_open_ms']+TRAY+TRAY_NEW[3:6]+['eye_grab_last_clear_deg','eye_grab_last_clear_ms']))
-for name in TRAY_NEW+['eye_back_open_deg','eye_back_open_ms']:
+MECHANICS[4].append(('B5 / B6 提前转盘与抬高后避碰', TRAY + TRAY_NEW[3:6] + ['eye_grab_last_clear_deg','eye_grab_last_clear_ms']))
+for name in TRAY_NEW:
     HELP[name] = (name, '取车盘角与夹起抬高后的避碰角分开；不在取料下降前转到避碰角。')
 CASE_HELP[3] = {0:'旧版主体：每件空爪100度，由底盘视觉对准当前底块，不记录机构姿态做回放。',
  1:'回车盘按放置准备角预合，前两件回盘实际到位后再等准备时间；取料位置到位才闭爪，夹稳抬高后转避碰角。',
@@ -925,8 +932,7 @@ APPROACH[3].append(('码垛空爪底盘定位与固定绝对伸出',['eye_stack_
 for name in ('eye_tray_pick1_deg','eye_tray_pick2_deg','eye_tray_pick_open_deg','tray_id1_deg','tray_id2_deg','tray_id3_deg'):
     if name in PICK[1]: PICK[1].remove(name)
 HELP['eye_pick_prepare_ms'] = ('取盘下降前/夹紧等待 ms','默认100。放置/码垛前两件：回盘机构、料盘和当前准备角到位后重计100ms才下降；取料位置到位才闭10度，再单独等100ms。原料抓取不共用。')
-HELP['eye_align_speed'] = ('放置S0平移限速 mm/s','默认20，仅限空爪对2号环，不改变带料回位速度。')
-HELP['eye_align_yaw_max'] = ('放置S0纠航限速 rad/s','默认0.10，约5.7度/s，叠加实测角速度阻尼，减轻左右摆头。')
+HELP['eye_align_yaw_max'] = ('放置首件P3视觉纠航上限 rad/s','默认0.10，约5.7度/s，限制首件视觉纠航角速度。')
 HELP['eye_align_d_filter_ms'] = ('放置S0 D项平滑 ms','默认80，平滑图像变化项；0关闭，当前XY误差不做延迟滤波。')
 HELP['eye_tray_pick1_deg'] = ('旧槽1修正角（已停用）','改用eye_tray_after_1，夹住并抬高后才旋转。')
 HELP['eye_tray_pick2_deg'] = ('旧槽2修正角（已停用）','改用eye_tray_after_2，不在取料下降前旋转。')
@@ -935,9 +941,9 @@ def case_parameter_groups(kind, step, station=2):
     if kind == 2:
         return rear_groups(station).get(step, [])
     if kind == 4 and step == 5:
-        return [('回盘存料姿态及提前转盘',TRAY_POSE+TRAY+['eye_back_safe_lift','eye_tray_open_deg','eye_claw_open_ms','eye_grab_last_clear_deg','eye_grab_last_clear_ms'])]
+        return [('回盘存料姿态及提前转盘',TRAY_POSE+TRAY+['eye_back_safe_lift','eye_tray_open_deg','eye_claw_open_ms','eye_grab_last_clear_deg','eye_grab_last_clear_ms']),BACK_TURN]
     if kind == 4 and step == 6:
-        return [('先抬高再避碰，回位后发43',['eye_back_safe_lift','eye_release_deg','arm_work_yaw']+TRAY_NEW[3:6])]
+        return [('先抬高再避碰，回位后发43',['eye_back_safe_lift','eye_release_deg','arm_work_yaw']+TRAY_NEW[3:6]),BACK_TURN]
     if kind == 1 and step in (7,10):
         groups = _case_groups_before_stack(kind,step,station) if step == 7 else []
         return [('第三件20度放料与抬升',['eye_grab_last_clear_deg','eye_grab_last_clear_ms','eye_lift_min','eye_release_deg'])]+groups
@@ -949,13 +955,13 @@ def case_parameter_groups(kind, step, station=2):
         return _case_groups_before_stack(kind,step,station)
     if step == 0:
         return [PD_GROUP[3],('空爪逐件底盘对准',['eye_stack_align_x','eye_stack_align_y','eye_stack_align_dead',
-          'eye_stack_base_gain','eye_stack_base_speed','eye_stack_observe_ext','eye_stack_observe_lift','arm_work_yaw'] + STACK_ZERO_FIELDS + STACK_MOVE_FIELDS)]
+          'eye_stack_base_gain','eye_stack_base_speed','eye_stack_align_accel','eye_stack_observe_ext','eye_stack_observe_lift','arm_work_yaw'] + STACK_ZERO_FIELDS + STACK_MOVE_FIELDS)]
     if step == 1: return [PICK]
     if step == 2:
         return [('固定工作角与绝对放料伸出',['arm_work_yaw','eye_stack_view_ext','eye_stack_contact_lift','eye_stack_safe_lift']+TRAY_NEW[3:6])]
     return [('码垛放料与收回',['eye_release_deg','eye_claw_open_ms','eye_stack_safe_lift'])] if step in (3,4,5) else []
 APPROACH[3] = [PD_GROUP[3],('底盘对准目标与固定绝对放料',['eye_stack_align_x','eye_stack_align_y','eye_stack_align_dead',
- 'eye_stack_base_gain','eye_stack_base_speed','eye_stack_observe_ext','eye_stack_observe_lift','eye_stack_view_ext','eye_stack_contact_lift'])]
+ 'eye_stack_base_gain','eye_stack_base_speed','eye_stack_align_accel','eye_stack_observe_ext','eye_stack_observe_lift','eye_stack_view_ext','eye_stack_contact_lift'])]
 MECHANICS[3] = [PICK,('码垛固定绝对伸出与高度',['arm_work_yaw','eye_stack_observe_ext','eye_stack_observe_lift',
  'eye_stack_view_ext','eye_stack_contact_lift','eye_stack_safe_lift']),RELEASE]
 
@@ -967,7 +973,7 @@ HELP['eye_verify_retries'] = ('本次请求重发次数', '每1000ms重发原帧
 
 PD_GROUP[1][1].extend(['eye_grab_yaw_enable','eye_grab_yaw_max'])
 HELP['eye_grab_yaw_enable'] = ('抓取纠航开关（不挡抓取）', '1轻纠向全场0度，0关闭抓取转向输出；两种都不等车体yaw到位。')
-HELP['eye_grab_yaw_max'] = ('抓取纠航限速 rad/s', '默认0.4，与横移模式3一致，仍受横移占比限幅。')
+HELP['eye_grab_yaw_max'] = ('抓取纠航限速 rad/s', '默认0.4。横移另受纠航总占比限制，停车时不原地扭车。')
 HELP['eye_grab_side_boost'] = ('窗口附近增强倍率', '本版默认1不额外增强；进入本步窗口后横移目标为0。')
 CASE_HELP[1][1] = '两张有效新图各自入窗即可下降，不看底盘yaw；横移进窗先制动，不继续追中心。'
 CASE_HELP[1][3] = '下降中继续跟随。高度与低位XY满足立即闭爪，不看底盘yaw。低位横移死区使用独立闭爪X窗口。'
@@ -978,7 +984,6 @@ MECHANICS[1].append(('第三件放料避碰',['eye_grab_last_clear_deg','eye_gra
 HELP['eye_grab_last_clear_deg'] = ('第三件放料角 °','默认20，在车盘高度直接松至20度，抬到最高再开140度。')
 HELP['eye_grab_last_clear_ms'] = ('第三件20度放料后等待 ms','默认100，G7等待后抬升，G10不重复等。其他等待沿用上一版。')
 
-HELP['eye_align_min_speed'] = ('放置S0窗外微移 mm/s','默认3，XY还没入2mm窗但P输出太小挪不动时保留微移；入窗立即停，0关闭。')
 HELP['eye_align_yaw_kd'] = ('放置S0纠航D阻尼','默认0.25，按全场yaw的新定位帧求角速度，抑制来回摆头；只影响放置/暂存S0。')
 
 HELP['eye_place_prepare_first'] = ('放置/码垛首件回盘准备角 °','使用当前写回源码的值。带料时保持闭爪，不用这个空爪准备角。')
@@ -996,7 +1001,6 @@ CASE_HELP[2].update({
     1:'P1每件空爪回同一观察位，底盘把任务环移回该环自己的参考XY，更新本件守点后进P2。',
     3:'P3沿用固定三环云台/伸缩/高度；先抬高和盘避碰，取料后不再用视觉追环。',
     4:'P4三轴及本件守点合格才开爪；抬高收尾后发43，下一件回P1。'})
-CASE_HELP[3][0] = 'S0直接对本件1→2→3底块，不先对2号。35的label是对应第二批车盘槽，可能不按123排列。'
 HELP['eye_place_ref_mask'] = ('本次三环参考齐全位图（只读）','环1=1、环2=2、环3=4；齐全显示7。P0停车后自动采集，不是手填示教。')
 for _ring in (1,2,3):
     for _axis in ('x','y'):
@@ -1010,35 +1014,35 @@ HELP['eye_align_y'] = ('P0初次对2号环Y目标','相机Y向下。每件在同
 APPROACH[2].append(('P0三环参考 / P1本件视觉目标（只读）',PLACE_REFERENCE_FIELDS))
 MECHANICS[2].append(('自动三环图像参考（非示教）',PLACE_REFERENCE_FIELDS))
 
-# 码垛保持本站路线航向，不使用视觉yaw；S0检查航向到位，不追回底盘XY。
+# 码垛单测保持启动航向，自动用本站路线角，不使用视觉yaw；S0检查航向到位，不追回底盘XY。
 STACK_ZERO_FIELDS = ['eye_stack_min_frames', 'eye_stack_align_min_speed', 'eye_stack_align_filter_ms', 'eye_stack_yaw_p', 'eye_stack_yaw_d', 'eye_stack_yaw_max', 'eye_stack_yaw_dead']
-CASE_HELP[3][0] = 'S0按1→2→3对本件底块；XY入3mm窗且路线yaw误差≤0.5°后按新帧确认再取料。全程仅用定位保持本站路线航向，视觉yaw忽略。'
 for _name,_title,_tip in [
- ('eye_stack_min_frames','码垛XY/yaw到位新帧数','当前2帧；XY入3mm窗且车身与路线目标的yaw误差≤eye_stack_yaw_dead才计数。'),
- ('eye_stack_align_min_speed','码垛窗外最低微移 mm/s','恢复原码垛XY，默认0关闭额外最低微移。'),
- ('eye_stack_align_filter_ms','码垛D项平滑 ms','恢复原码垛XY，默认0使用原单帧PD。'),
- ('eye_stack_yaw_p','码垛路线航向P','只用全场定位yaw，不用视觉yaw；只转向，不追回原XY。'),
- ('eye_stack_yaw_d','码垛路线航向角速度阻尼D','由定位新帧计算yaw角速度，抑制回正反摆。'),
- ('eye_stack_yaw_max','码垛路线纠航限速 rad/s','默认0.15，作用S0至S5；S0按eye_stack_yaw_dead检查到位。'),
- ('eye_stack_yaw_dead','码垛路线航向停修/到位死区 °','默认0.5，既决定是否继续转向，也决定S0能否完成取料确认。')]:
+ ('eye_stack_align_x','S0 目标X向右 mm','每件都对当前底块，用相机X调整横移。'),
+ ('eye_stack_align_y','S0 目标Y向下 mm','每件都对当前底块，用相机Y调整前后。'),
+ ('eye_stack_align_accel','S0 底盘加速度上限 mm/s²','默认180。限制平移速度变化。'),
+ ('eye_stack_align_min_speed','S0 窗外最低微移 mm/s','默认12，填0关闭。XY入窗后停平移，若仍需纠航按航向保持处理。'),
+ ('eye_stack_align_filter_ms','S0 XY D项平滑 ms','默认60，只滤误差变化率。'),
+ ('eye_stack_yaw_p','定位保持航向P','码垛停平移后用全场定位纠航，单测保持启动航向，自动用本站路线角。放置定位保持也用此值。'),
+ ('eye_stack_yaw_d','定位保持角速度阻尼D','由定位新帧计算yaw角速度，抑制回正反摆。'),
+ ('eye_stack_yaw_max','定位保持纠航限速 rad/s','S0平移纠航另用eye_stack_move_yaw_max。')]:
  HELP[_name]=(_title,_tip)
-APPROACH[3].append(('码垛独立确认与路线航向保持',STACK_ZERO_FIELDS))
-MECHANICS[3].append(('保持路线航向，不追回XY',STACK_ZERO_FIELDS[3:]))
+APPROACH[3].append(('码垛确认与航向保持',STACK_ZERO_FIELDS))
+MECHANICS[3].append(('保持目标航向，不追回XY',STACK_ZERO_FIELDS[3:]))
 
-HELP['eye_grab_yaw_floor'] = ('抓取低速纠航可用额度 rad/s','默认0.04，仅有效跟随且底盘平移时提高转向限幅，允许输出仍可为0；不挡下降/闭爪，0恢复纯速度比例限幅。')
+HELP['eye_grab_yaw_floor'] = ('抓取低速纠航可用额度 rad/s','默认0.04。抓取只在有前后移动时使用这项额度，纯横移由纠航总占比限制。码垛共用此值。')
 PD_GROUP[1][1].append('eye_grab_yaw_floor')
-HELP['eye_grab_close_x'] = ('低位闭爪X容差 mm','当前5，沿用现场面板已设值。高度到位、当前有效图在X/Y窗口才闭爪，不看yaw。')
+HELP['eye_grab_close_x'] = ('低位闭爪X容差 mm','默认7。高度到位、当前有效图在X/Y窗口才闭爪，不看yaw。')
 HELP['eye_grab_close_y'] = ('低位闭爪Y容差 mm','当前5；与高位目标及窗口独立。不是无效图也能闭爪。')
 
 # 当前抓取：高位确认后下降继续跟随，低位坐标独立标定。
 CASE_HELP[1][1] = '高位三张有效图内两次入窗，当前图入窗即可下降；中间一次漏检保留确认，最多300ms。没图停修，不看yaw或物块速度。'
 CASE_HELP[1][3] = '下降同时跟随，目标按实际高度切到低位XY。实际高度到位且当前有效图进入低位窗口即闭爪，不加确认帧数、yaw、低转速门槛。漏图暂停，不抬回高位。'
 HELP['eye_grab_fixed_mode'] = ('旧模式编号（已停用）','当前统一下降继续低位跟随，不由此编号切换。')
-HELP['eye_grab_drop_speed'] = ('G3跟随下降目标速度 mm/s','当前720；保留已翻倍速度，实际速度受电机上限和机械响应限制。')
-HELP['eye_grab_lift_rpm'] = ('抓取升降转速上限 rpm','当前15000；只影响抓取，PID不翻倍。')
+HELP['eye_grab_drop_speed'] = ('G3跟随下降目标速度 mm/s','默认500。下降时仍跟随，实际速度受电机上限和机械响应限制。')
+HELP['eye_grab_lift_rpm'] = ('抓取升降转速上限 rpm','默认10000。只影响抓取。')
 HELP['eye_grab_low_x'] = ('低位抓取目标X 向右 mm','实际抓取高度处的物块相机X；与高位目标独立，下降按实际高度过渡，到位容差内直接用低位目标。')
 HELP['eye_grab_low_y'] = ('低位抓取目标Y 向下 mm','实际抓取高度处的物块相机Y；伸缩持续跟随该目标，不锁高位伸出。')
-HELP['eye_grab_close_x'] = ('低位闭爪X容差 mm','当前5；低位横移停修和闭爪使用同一窗口，进入即停，不要求额外新帧。')
+HELP['eye_grab_close_x'] = ('低位闭爪X容差 mm','默认7。低位横移停修和闭爪用同一窗口，仍要高度和Y到位、目标可见且未过期，不等yaw。')
 HELP['eye_grab_close_y'] = ('低位闭爪Y容差 mm','当前5；高度到位且当前有效图XY均入窗即可闭爪，不用旧图或不可见帧闭爪。')
 HELP['eye_grab_confirm_ms'] = ('高位一次漏检保留确认 ms','默认300。只保留高位进窗计数，不延长150ms控制图龄；连续两帧漏检清确认。')
 APPROACH[1].append(('低位目标与高位漏帧记忆',['eye_grab_low_x','eye_grab_low_y','eye_grab_close_x','eye_grab_close_y','eye_grab_confirm_ms']))
@@ -1051,46 +1055,34 @@ APPROACH[3].append(('S0横移纠航与四轮实际速度PID',STACK_MOVE_FIELDS))
 HELP['stack_sp_P']=('码垛S0四轮速度环P','当前默认6，S0平移期间直接作用四轮速度环；其他动作恢复原轮环。')
 HELP['stack_sp_I']=('码垛S0四轮速度环I','默认0.15，只作用码垛S0有效目标平移。')
 HELP['stack_sp_D']=('码垛S0四轮速度环D','默认0.20；不要和相机XY外环D混用。')
-HELP['eye_stack_min_frames']=('码垛XY/yaw到位新帧数','当前2帧；XY入3mm窗且路线yaw误差≤eye_stack_yaw_dead才计数。')
-HELP['eye_stack_align_min_speed']=('码垛窗外最低微移 mm/s','当前12，解决近点输出太小；入3mm窗口立即停平移。0关闭。')
-HELP['eye_stack_align_filter_ms']=('码垛XY D项平滑 ms','当前60，仅滤误差变化率；不平滑当前位置误差。')
 for _n,_title,_tip in [
- ('eye_stack_move_yaw_p','S0平移纠航P（复用抓取同款）','P=3.5；S0平移时只用定位yaw纠向本站路线角。'),
- ('eye_stack_move_yaw_d','S0平移纠航D（复用抓取同款）','D=0.18；按定位角速度阻尼。'),
- ('eye_stack_yaw_share','S0转向占轮速余量（0.8）','按平移合速度hypot(back,right)分配；最低0.04沿用eye_grab_yaw_floor。'),
- ('eye_stack_move_yaw_max','S0平移纠航最大（0.4 rad/s）','与抓取同款；实际还受平移速度额度和最低额度限制。'),
- ('eye_stack_slew_mix','S0高速轮组纠航优先','默认0.75，横移命令超过100才开始；当前限速100不触发。'),
+ ('eye_stack_yaw_share','S0转向占轮速余量','按平移合速度分配纠航额度，下限沿用eye_grab_yaw_floor。'),
+ ('eye_stack_move_yaw_max','S0平移纠航上限 rad/s','实际转速还受本周期轮速余量限制。'),
+ ('eye_stack_slew_mix','S0高速轮组纠航优先','横移命令超过100 mm/s才开始。'),
  ('eye_stack_yaw_cap','S0当前转向余量（只读）','本周期实际平移纠航限幅，不代表实际转速。')]:HELP[_n]=(_title,_tip)
 for _i,_wheel in enumerate(('左前','右前','右后','左后'),1):
- HELP[f'eye_stack_kv{_i}']=(f'{_wheel}码垛速度前馈Kv','默认0，不猜未测的持续补偿。')
- HELP[f'eye_stack_ka{_i}']=(f'{_wheel}码垛起步Ka','默认左前4、其他0；右前已独转，不再增加右前启动补偿。')
-CASE_HELP[3][0]='S0对当前1→2→3底块；最高100、窗外最低12；平移纠航复用抓取同款，XY 3mm且路线yaw误差≤0.5°后按新帧确认再取料。'
+ HELP[f'eye_stack_kv{_i}']=(f'{_wheel}码垛速度前馈Kv','仅码垛S0平移使用，默认0。')
+ HELP[f'eye_stack_ka{_i}']=(f'{_wheel}码垛起步Ka','码垛S0独立设置，四轮默认0。放置P3和抓回B7另用前轮4、后轮0。')
+CASE_HELP[3][0]='S0 空爪依次对当前1、2、3号底块，单测保持启动航向，自动用本站路线角。平移中同步纠航。XY入窗后停平移。被纠航带出但距离仍在两倍窗口内就先纠完航向，等新图再补XY。超出两倍窗口恢复同步纠偏。默认连续2张新图同时满足XY合距≤4 mm、航向误差≤0.5°才取料。'
 
 # 后爪放置只走P2~P4，站2和站4各自标定相机目标、高度。
 CASE_HELP[2] = {
     2: 'P2 后爪回车盘取料，闭爪后保持，再进P3。',
-    3: 'P3 抬高、料盘避碰、伸缩收到54，再转正到观察位。伸出52.15、升降0观察，底盘对环，贴边图可纠偏和确认，XY与路线表作业yaw均到位才推进。',
-    4: 'P4 持续保持底盘位置和路线航向PD，边伸至139.71边纠航；航向到位再下降至167.04，松爪前再检查路线航向。松爪后先抬高、收到54、转回车盘，每件发一次43。'}
+    3: 'P3 机构到观察位才用新图，贴边可计数。首件用视觉相对yaw纠航，999或后两件用定位保持。单测保持启动航向，自动用路线角。距目标≤24 mm且偏角超过设定值（8676，默认1.5°，0关闭）时，先停平移回正，再按新图补XY。最终XY和航向都要合格。',
+    4: 'P4 边伸出边保持位置和航向。伸出到位且航向入窗才下降。机构到位并复查航向后松爪，抬高、收回后发一次0x43。此阶段不再用视觉更新角度。'}
 HELP.update({
     'eye_align_x': ('旧P0空爪目标 X（已停用）', '后爪放置观察目标改用eye_place_target_v/u；此参数仅保留旧调试。'),
     'eye_align_y': ('旧P0空爪目标 Y（已停用）', '后爪放置观察目标改用eye_place_target_v/u；此参数仅保留旧调试。'),
-    'eye_align_dead': ('旧放置XY门（已停用）', '后爪放置改用码垛S0当前eye_stack_align_dead，当前3mm。'),
-    'eye_align_yaw_dead': ('旧放置航向窗（停用）', '后爪P3使用eye_stack_yaw_dead检查路线yaw误差。'),
-    'eye_align_kp': ('旧放置横移P（已停用）', '后爪放置改用码垛S0当前eye_stack_align_kp/eye_stack_base_gain。'),
-    'eye_align_kd': ('旧放置横移D（已停用）', '后爪放置改用码垛S0当前eye_stack_align_kd/eye_stack_base_gain。'),
-    'eye_align_accel': ('旧放置横移加速度（已停用）', '后爪放置改用码垛S0当前eye_stack_align_accel。'),
-    'eye_align_speed': ('旧放置横移速度上限（已停用）', '后爪放置改用码垛S0当前eye_stack_base_speed。'),
-    'eye_align_yaw_gain': ('旧放置视觉纠航力度（已停用）', '后爪流程改用全场定位yaw；此视觉增益不再参与。'),
     'eye_align_x_dir': ('旧P0 X反向（已停用）', '后爪放置相机XY目标由eye_place参数直接确定。'),
     'eye_align_y_dir': ('旧P0 Y反向（已停用）', '后爪放置相机XY目标由eye_place参数直接确定。'),
     'eye_place_extra_mm': ('旧补伸量（停用）', 'P4使用固定绝对放料伸出，旧相对补伸停用。'),
     'eye_place_kp_v': ('底盘前后P', '相机Y误差控制底盘前后，伸缩保持。'),
     'eye_place_kd_v': ('底盘前后D', '按新图计算相机Y误差变化率。'),
-    'eye_place_accel_ext': ('底盘前后加速度 mm/s²', '默认500。'),
+    'eye_place_accel_ext': ('P3底盘前后加速度 mm/s²', '只调放置/暂存前后，B7用eye_align_accel。'),
     'eye_place_ext_speed': ('底盘前后限速 mm/s', '旧字段名保留，调底盘前后，默认140。'),
     'eye_place_pick_yaw': ('后爪放置取料云台角', '后爪版实测-20.54°；码垛仍用前爪取料参数。'),
     'eye_place_pick_ext': ('后爪放置取料伸出', '后爪版实测119.87mm。'),
-    'eye_place_pick_lift': ('后爪放置取料下降高度', '后爪版实测44.54mm。'),
+    'eye_place_pick_lift': ('后爪放置取料下降高度', '到车盘夹取物块时的升降绝对值。'),
     'eye_place_pick_open_deg': ('后爪放置取料张爪', '后爪准备角按现场值。'),
     'eye_place_pick_close_deg': ('后爪放置取料闭爪', '后爪版170°，按最新实测。'),
     'eye_place_release_deg': ('后爪放置松爪', '后爪放置/暂存松爪150°。'),
@@ -1098,18 +1090,17 @@ HELP.update({
     'eye_place_pick_tray2': ('后爪放置取2槽料盘角', '后爪版117°。'),
     'eye_place_pick_tray3': ('后爪放置取3槽料盘角', '后爪版236°。'),
     'eye_place_ext_share': ('旧伸缩份额（停用）', 'P3由底盘完成XY对齐。'),
-    'eye_place_fixed_ext': ('P4放料固定伸出 mm', '站2和站4共用139.71。观察位对准后，先伸到此处再下降。'),
-    'eye_place_min_ext': ('取料抬高后避碰伸出 mm', '带料先收到54再转正。此值不能大于观察伸出。'),
+    'eye_place_fixed_ext': ('P4放料固定伸出 mm', '站2和站4共用。观察位对准后，先伸到此绝对长度再下降。'),
+    'eye_place_min_ext': ('取料抬高后避碰伸出 mm', '带料先收到此长度再转正，随后调整到观察伸出。'),
     'eye_place_retract_ext': ('后爪松爪后绝对收回伸出 mm', '当前54；松爪先抬升后缩到这个固定绝对伸出。'),
-    'eye_place_pick_hold_ms': ('后爪取料闭爪后保持 ms', '闭爪到位后等待再上升；当前500ms，码垛不共用。'),
-    'eye_place_observe_lift': ('放置 观察高度 mm', '升降0，保持到对环完成。'),
-    'eye_place_contact_lift': ('放置 放料高度 mm', '默认167.04。'),
-    'eye_place_observe_ext': ('放置 找环观察伸出 mm', 'P3观察伸出52.15，对准时固定。'),
-    'eye_place_target_u': ('放置 目标 Y 向下 mm', '本次标定31。'),
-    'eye_place_target_v': ('放置 目标 X 向右 mm', '本次标定15。'),
-    'eye_stack_align_dead': ('码垛S0/后爪放置XY窗口 mm', '当前3mm；后爪放置的XY到位门直接沿用码垛当前值。'),
-    'eye_stack_yaw_dead': ('放置/码垛路线航向到位容差 °', 'P3与S0均纠到本站路线角，默认0.5°容差。P4下降、松爪前复查。'),
-    'eye_stack_min_frames': ('码垛S0/后爪放置确认新帧数', '当前2帧；后爪放置直接沿用码垛当前值。'),
+    'eye_place_pick_hold_ms': ('后爪取料闭爪后保持 ms', '闭爪到位后等待再上升，码垛不共用。'),
+    'eye_place_observe_lift': ('放置 观察高度 mm', '升降到此高度，云台和伸缩就绪后才采纳对环新图。'),
+    'eye_place_contact_lift': ('放置 放料高度 mm', 'P4固定伸出到位，保持航向再下降至此高度。'),
+    'eye_place_observe_ext': ('放置 找环观察伸出 mm', 'P3保持这个伸出量，底盘对环。'),
+    'eye_place_target_u': ('放置 目标 Y 向下 mm', '在观察位标定，对应底盘前后。'),
+    'eye_place_target_v': ('放置 目标 X 向右 mm', '在观察位标定，对应底盘横移。'),
+    'eye_stack_align_dead': ('码垛S0 XY窗口半径 mm', '默认4。入窗后被纠航带出时，两倍窗口内先纠航，超出则同步移动。最终仍要回到窗口内。'),
+    'eye_stack_min_frames': ('码垛S0/后爪放置确认新帧数', '默认2。S0的XY和航向同时合格才计数。P3共用此帧数。'),
     'eye_tray_pick_yaw': ('码垛前爪取料云台角', '后爪放置改用eye_place_pick_yaw；码垛仍用本前夹爪姿态。'),
     'eye_tray_pick_ext': ('码垛前爪取料伸出', '后爪放置改用eye_place_pick_ext；码垛仍用本前夹爪姿态。'),
     'eye_tray_pick_lift': ('码垛前爪取料下降高度', '后爪放置改用eye_place_pick_lift；码垛仍用本前夹爪姿态。'),
@@ -1119,11 +1110,11 @@ HELP.update({
     'eye_place_ref_mask': ('旧P0三环参考位图（已停用）', '后爪流程不采三环参考，保留字段仅兼容旧面板。'),
     'eye_place_align_ring': ('旧P1当前回准环（已停用）', '后爪流程不再逐件空爪回准。'),
     'eye_second_align': ('旧二次回准（停用）', '后爪对准后先到固定放料伸出再下降。'),
-    'eye_place_pose_mm': ('观察位伸出误差 mm', 'P3伸缩实测进入此范围才开始计图。默认0.5。'),
-    'eye_stack_move_yaw_p': ('P3/S0平移纠航P', '放置与码垛均守本站路线航向。'),
-    'eye_stack_move_yaw_d': ('P3/S0平移纠航D', '按全场定位航向变化率抑制摆动。'),
-    'eye_stack_base_speed': ('P3/S0底盘合速度上限', '与码垛共用。当前300 mm/s。'),
-    'eye_stack_base_gain': ('P3横移 / S0平移倍率', '同时乘横移P和D，默认0.6。'),
+    'eye_place_pose_mm': ('P3 / P4 伸出误差 mm', 'P3伸缩实测进窗才看图，P4伸到固定长度并进窗才下降。默认0.5。'),
+    'eye_stack_move_yaw_p': ('S0平移纠航P', '码垛底盘平移期间的纠航力度。'),
+    'eye_stack_move_yaw_d': ('S0平移纠航D', '按全场定位航向变化率抑制摆动。'),
+    'eye_stack_base_speed': ('S0底盘合速度上限 mm/s', '默认300，限制码垛平移合速度。'),
+    'eye_stack_base_gain': ('S0平移倍率', '同时乘码垛独立的平移P和D。'),
     'eye_place_safe_lift': ('放置 转云台前抬升高度 mm', '0为最高。'),
     'eye_temp_observe_lift': ('暂存 观察高度 mm', '升降0，保持到对环完成。'),
     'eye_temp_observe_ext': ('暂存 找环观察伸出 mm', 'P3观察伸出52.15，对准时固定。'),
@@ -1133,9 +1124,8 @@ HELP.update({
     'eye_temp_safe_lift': ('暂存 转云台前抬升高度 mm', '0为最高。'),
 })
 
-PD_GROUP[2] = ('P3 放置独立底盘PD与首件视觉纠航', [
-    'eye_align_kp','eye_align_kd','eye_align_accel','eye_align_speed',
-    'eye_align_min_speed','eye_align_d_filter_ms',
+PD_GROUP[2] = ('P3 放置与暂存 · 横向PD和纠航占比与B7共用，近环回正单独调', CENTER_PD + [
+    'eye_place_lat_min','eye_place_yaw_min','eye_place_turn_first',
     'eye_place_kp_v','eye_place_kd_v','eye_place_ext_speed','eye_place_accel_ext',
     'eye_align_yaw_gain','eye_align_yaw_kd','eye_align_yaw_max','eye_align_yaw_dead',
     'eye_stack_yaw_p','eye_stack_yaw_d','eye_stack_yaw_max','eye_stack_yaw_dead',
@@ -1153,7 +1143,7 @@ def rear_groups(station):
         3: [(title+' P3 观察位与相机目标', [area+'target_v',area+'target_u',area+'observe_lift',area+'observe_ext',
              'eye_place_fixed_ext','eye_place_min_ext','eye_place_pose_mm','eye_place_lost_back_mm','eye_place_lost_back_speed','arm_work_yaw',
              area+'safe_lift','eye_ext_max']+TRAY_NEW[3:6]), PD_GROUP[2]],
-        4: [(title+' P4 先伸出再下降', [area+'contact_lift','eye_place_fixed_ext',
+        4: [(title+' P4 先伸出再下降', [area+'contact_lift','eye_place_fixed_ext','eye_place_pose_mm',
              'eye_base_dead','eye_base_hold_speed','eye_work_yaw','eye_stack_yaw_dead','eye_place_release_deg','eye_place_release_ms',
              area+'safe_lift','eye_place_retract_ext','eye_place_pick_yaw'])]}
 
@@ -1165,35 +1155,23 @@ HELP['eye_place_lost_back_speed'] = ('P3丢图小退速度 mm/s', '默认10。�
 
 HELP['eye_place_release_ms'] = ('放置松爪后等待 ms', '默认500，从150°松爪命令发出计时，同时检查软件角，到时后才抬升。')
 
-HELP['eye_back_open_deg'] = ('抓回作业开爪角', '默认80°；B7/B1接近物块时张爪，软件角需到位。')
-HELP['eye_back_open_ms'] = ('抓回开爪等待ms', '默认600ms，按抓回开爪角度到位后的等待。')
-
-# 抓回中心确认独立于三件任务，视觉先发job0，中心43不计件。
-CASE_HELP[4][7] = 'B7先对中物理2号环：type3、job0、label按任务码映射槽。先底盘左右粗对中，再用B1相同云台/伸缩PD逼近中间物块；两段都到位才发一次43，随后job1/2/3抓三件，每件各发43。'
-_previous_case_groups_back_job0 = case_parameter_groups
-def case_parameter_groups(kind, step, station=2):
-    if kind == 4 and step == 7:
-        return [('B7中心粗对中 + B1式精逼近',['eye_back_target_v','eye_back_target_u','eye_back_ring_ext_2','eye_back_approach_lift','eye_back_safe_lift','arm_work_yaw','eye_back_window_v','eye_back_window_u','eye_min_frames','eye_frame_ms','eye_grab_kp_v','eye_grab_kd_v','eye_grab_speed_v','eye_grab_accel_v','eye_back_kp_u','eye_back_kp_v','eye_back_kd_u','eye_back_kd_v','eye_back_max_step_deg','eye_back_max_step_mm','eye_back_yaw_speed','eye_back_ext_speed','eye_back_smooth_ms','eye_back_accel_yaw','eye_back_accel_ext','eye_back_assist_limit_mm'])]
-    return _previous_case_groups_back_job0(kind,step,station)
-
-HELP['eye_work_yaw'] = ('本站路线目标yaw（只读）', '自动到站用路线最终作业角；原地单测读点4/8粗加工、点5暂存、点9码垛。启动时锁定，改表后重启本站生效。')
-
-# 当前放置：每站首件观察逼近校正航向，后两件只保持此定位角。
-CASE_HELP[2][3] = 'P3观察位底盘对环：首件用视觉相对yaw归0并更新定位保持角；999无效时保持已记录角，无记录则用路线角。后两件忽略视觉yaw，只按记录角保持。XY仍需两张新图入窗。'
-CASE_HELP[2][4] = 'P4边伸出边保持首件记录的定位航向；伸出到位且航向入窗才下降，机构到位并复查航向后松爪。此阶段不再用视觉更新角度。'
 HELP.update({
- 'eye_align_kp': ('放置横向P', 'P3相机X误差控制底盘横移，当前0.9；不再与码垛共用。'),
- 'eye_align_kd': ('放置横向D', '当前0.04；新图误差变化率，经eye_align_d_filter_ms平滑。'),
- 'eye_align_accel': ('放置横移加速度 mm/s²', '当前180；让旧80的反向斜坡更快跟上新目标。'),
- 'eye_align_speed': ('放置平移合速度上限 mm/s', '当前80；不改变码垛限速。'),
- 'eye_align_min_speed': ('放置窗外最低微移 mm/s', '当前3，代替共用码垛的12；进XY窗口立即停平移。'),
- 'eye_align_d_filter_ms': ('放置横向D平滑 ms', '当前80，只滤误差变化率，位置误差不加平滑。'),
- 'eye_align_dead': ('放置P3 XY半径窗口 mm', '当前3；两轴距离合成后判断，连续两张新图确认。'),
- 'eye_align_yaw_dead': ('首件视觉yaw容差 °', '只在首件P3使用；后两件和P4用定位保持角容差。'),
+ 'eye_align_kp': ('P3横向 / B7双轴 P', '默认1.05。P3调相机X，B7调X和Y。两者横移起步前轮Ka=4，后轮Ka=0，四轮Kv=0。'),
+ 'eye_align_kd': ('P3横向 / B7双轴 D', '新图误差变化率经eye_align_d_filter_ms平滑。'),
+ 'eye_align_accel': ('P3横向 / B7双轴加速度 mm/s²', '限制底盘速度的变化率。P3前后另调eye_place_accel_ext。'),
+ 'eye_align_speed': ('P3 / B7 平移合速度上限 mm/s', '放置与抓回对中共用，不影响码垛。'),
+ 'eye_place_lat_min': ('P3 横移起步速度 mm/s', '默认12，填0关闭。横向误差进入两倍窗口后，起步下限逐步降到原值的2/3（默认8）。XY入窗停平移。B7另调8594。'),
+ 'eye_place_yaw_share': ('P3 / B7 平移纠航占比', '默认0.45，范围0～1，填0不限。P3、B7对中和回找时，取前后与横向速度绝对值中的较大值×占比÷235，作为纠航上限（rad/s）。原地纠航不限。'),
+ 'eye_place_yaw_min': ('P3 原地慢转补偿 rad/s', '默认0.025，填0关闭。停平移且转得慢时才补转速，避免临近回正时来回摆动。P4和B7不用。'),
+ 'eye_place_turn_first': ('P3 近环先回正角度 °', '默认1.5，范围0～15，填0关闭。距目标≤24 mm且偏角超门槛时暂停平移。降到门槛一半（至少为航向容差），或距离超过32 mm，再按新图补XY。放料仍看原XY和航向容差。'),
+ 'eye_align_min_speed': ('P3 纯前后 / B7 最低速度 mm/s', '默认6，填0关闭。用于放置纯前后微移和抓回B7对中。P3横移最低速度单独调8672。'),
+ 'eye_align_d_filter_ms': ('P3横向 / B7双轴 D平滑 ms', '只滤误差变化率，位置误差不加平滑。'),
+ 'eye_align_dead': ('放置P3 XY窗口半径 mm', '默认4。入窗停平移。若纠航时被带出但仍在两倍窗口内，先回正再按新图补XY。近环提前回正另调8676。'),
+ 'eye_align_yaw_dead': ('首件视觉 / B7 航向容差 °', '放置首件P3视觉纠航共用。B7按本轮2号记录或进站航向保持，仅按XY确认。'),
  'eye_align_yaw_gain': ('首件视觉yaw P', '视觉正偏角按旧版负号转车，目标为相对0度；不与路线角争抢。'),
  'eye_align_yaw_kd': ('首件视觉yaw角速度阻尼D', '用定位新帧计算实际角速度，减少反摆。'),
- 'eye_work_yaw': ('当前定位保持航向（只读）', '初值是路线yaw，首件观察逼近按视觉校正；后两件、伸出和下降沿用。不会改Action原始yaw或路线点表。'),
- 'eye_place_yaw_mode': ('放置航向来源（只读）', '0路线兜底，1首件视觉，2视觉校正后的定位保持；999不是对正。'),
+ 'eye_work_yaw': ('当前定位保持航向（只读）', '码垛、放置和暂存单测保持启动航向，自动用本站路线角。放置和暂存首件视觉校正后本站沿用，码垛不用视觉yaw。'),
+ 'eye_place_yaw_mode': ('放置航向来源（只读）', '0单测启动角或自动路线角，1首件视觉，2视觉校正后的定位保持。999表示无效。'),
  'eye_place_yaw_error': ('当前采用的航向误差 °（只读）', '模式1为负的视觉相对角，模式0/2为保持目标减定位角。'),
- 'eye_stack_yaw_dead': ('放置定位保持/码垛yaw容差 °', '放置首件视觉确认用eye_align_yaw_dead；伸出、下降和后两件用此值。'),
+ 'eye_stack_yaw_dead': ('放置定位保持/码垛yaw容差 °', '默认0.5°。码垛S0单测对启动航向，自动对本站路线角。放置首件视觉用eye_align_yaw_dead，伸出、下降和后两件用此值。'),
 })

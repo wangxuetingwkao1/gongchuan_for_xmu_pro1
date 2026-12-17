@@ -37,7 +37,7 @@ finally:e.close()
 e=safe_engine()
 try:
     start_point(e)
-    for point in range(1,12):
+    for point in (1,2,4,5,6,8,9,10,11):
         assert e.get('mis_nav_point')==point
         for _ in range(160):
             e.tick(.25)
@@ -47,7 +47,7 @@ try:
         assert max(abs(a-b) for a,b in zip(old,e.data['pose']))<.5
         if point<11:write(e,'mis_next',1)
     assert e.get('mis_phase')==3 and e.sim_count(0)==0 and e.sim_count(1)==0
-    checks.append('11个运行点逐点停等，不需要视觉，不自动越过下一点')
+    checks.append('9个运行点逐点停等，跳过旧表3和7，不需要视觉，不自动越过下一点')
 finally:e.close()
 
 e=safe_engine()
@@ -187,50 +187,65 @@ try:
     checks.append('相对单测占用可见，H会同时取消单测')
 finally:e.close()
 
-# Boundary scenarios keep the production wheel dispatch in the loop.
+# Geometry is display data. The old switches cannot enable filtering again.
+def old_switches(e):
+    write(e,'field_guard_enabled',1)
+    write(e,'field_warn_only',0)
+    assert e.get('field_guard_enabled')==0 and e.get('field_warn_only')==1
+
+def unfiltered(e):
+    for name in ('nav_fault','field_fault','field_limit','field_hit','nav_conflict','nav_conflict_hit'):
+        assert e.get(name)==0,(name,e.get(name))
+
 e=safe_engine()
 try:
-    assert e.get('field_guard_enabled')==1 and e.get('field_center_mode')==1
+    old_switches(e)
     e.sim_pose(0,0,.3);start_point(e);e.tick(.2)
-    assert max(map(abs,e.data['wheels']))>100 and e.get('nav_fault')==0
-    checks.append('起始中心0/0及小角差不重复扣车身，可正常发轮速')
+    unfiltered(e)
+    assert max(map(abs,e.data['wheels']))>100
+    checks.append('旧面板开关写入后回到停用，正常启动跑点')
 finally:e.close()
 
 e=safe_engine()
 try:
-    # A direct-X first leg crosses the lower-left block; the other axis order is safe.
-    write(e,'field_warn_only',0)
+    # X-first crosses the former block. No axis swap or additional mis_next.
+    old_switches(e)
     e.sim_pose(-100,500,0);write(e,'mis_nav_speed',200)
-    for n,v in [('nav_edit_point',1),('nav_edit_kind',0),('nav_edit_x',-1500),('nav_edit_y',1050),('nav_edit_order',0),('nav_edit_cmd',2)]:write(e,n,v)
-    start_point(e);e.tick(.05)
-    assert e.get('nav_fault')==3 and e.get('field_hit')==4 and max(map(abs,e.data['wheels']))<1
-    for n,v in [('nav_edit_order',1),('nav_edit_cmd',2),('mis_next',1)]:write(e,n,v)
-    e.tick(15)
-    assert e.get('nav_fault')==0 and abs(e.sim_physical(0)+1500)<1 and abs(e.sim_physical(1)-1050)<1
-    checks.append('穿禁区拒绝并显示编号；仅改轴顺序、下一点即可恢复，无故障锁死')
+    for n,v in [('nav_edit_point',1),('nav_edit_kind',0),('nav_edit_x',-1500),('nav_edit_y',1050),
+                ('nav_edit_yaw',0),('nav_edit_order',0),('nav_edit_cmd',2)]:write(e,n,v)
+    start_point(e);e.tick(.25)
+    assert e.get('mis_nav_running') and e.sim_physical(0)<-100
+    for _ in range(160):
+        e.tick(.25)
+        unfiltered(e)
+        if not e.get('mis_nav_running'):break
+    assert not e.get('mis_nav_running')
+    assert abs(e.sim_physical(0)+1500)<=5 and abs(e.sim_physical(1)-1050)<=5
+    checks.append('原路径穿过旧禁区，直接按原顺序到站，全程不报边界冲突')
 finally:e.close()
 
 e=safe_engine()
 try:
-    # An old recorded boundary event cannot block a safe inward relative move.
-    write(e,'field_warn_only',0)
-    write(e,'base_rel_dx',100);write(e,'base_rel_cmd',1);e.tick(.02)
-    assert e.get('field_fault')==3
-    e.sim_pose(15,100,0)
-    write(e,'base_rel_dx',-100);write(e,'base_rel_cmd',1);e.tick(4)
-    assert e.get('base_rel_state')==2 and e.sim_physical(0)<-84
-    checks.append('定位误差在外框外时，允许向内退回，完成后可继续')
-finally:e.close()
-
-e=safe_engine()
-try:
-    write(e,'field_warn_only',0)
+    old_switches(e)
     e.sim_pose(-100,200,0)
+    for dx,expected in ((150,50),(-150,-100)):
+        write(e,'base_rel_dx',dx);write(e,'base_rel_cmd',1);e.tick(.1)
+        assert e.get('base_rel_state')==1 and max(map(abs,e.data['wheels']))>0
+        e.tick(5)
+        unfiltered(e)
+        assert e.get('base_rel_state')==2 and abs(e.sim_physical(0)-expected)<=1
+    checks.append('相对移动可跨过旧外框，也可从外框外移回')
+finally:e.close()
+
+e=safe_engine()
+try:
+    old_switches(e)
     write(e,'base_rel_dx',150);write(e,'base_rel_cmd',1);e.tick(.1)
-    assert e.get('base_rel_state')==6 and abs(e.sim_physical(0)+100)<1
-    write(e,'base_rel_dx',90);write(e,'base_rel_cmd',1);e.tick(5)
-    assert e.get('base_rel_state')==2 and -11<e.sim_physical(0)<-9
-    checks.append('越外框的相对移动拒绝；改成范围内目标即可再跑')
+    assert e.get('base_rel_state')==1
+    e.sim_fault(0,0);e.tick(.8)
+    assert e.get('base_rel_state')==5 and not e.get('base_rel_active')
+    assert max(map(abs,e.data['wheels']))<1
+    checks.append('边界停用后相对移动仍检查定位时效，断流停车')
 finally:e.close()
 
 for check in checks:print('PASS:',check)

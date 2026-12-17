@@ -24,19 +24,14 @@ def diagnose(host):
           ('导航放行','运行%d / 下一点请求%d'%(n('mis_nav_running'),n('mis_next')),'逐点模式每到一点都要点“下一跑点”'),
           ('当前点配置','点%d / 导航故障%d'%(n('mis_nav_point'),n('nav_fault')),'核对目标XYZ、轴顺序和目标启用'),
           ('视觉入口','导航跳过视觉%d / 允许动作%d'%(n('mis_skip_vision'),n('mis_allowed')),'独立三件入口仍可用；放置等31，其余等33'),
-          ('视觉槽号','本件%d / 最新%d'%(n('act_slot'),n('mis_rx_slot')),'槽号是车载槽；本件逼近期间需要相同ID'),
-          ('场地限制','开启%d / 故障%d'%(n('field_guard_enabled'),n('field_fault')),'按中心安全线检查；命中编号1外框、2~5四禁区')]
+          ('视觉槽号','本件%d / 最新%d'%(n('act_slot'),n('mis_rx_slot')),'槽号是车载槽；本件逼近期间需要相同ID')]
     if n('mis_stop') or n('mis_phase')==4:return 'H停车正在生效；点“从所选站…”才能重新启动。',rows
     if n('base_rel_active'):return '底盘相对移动正在占用控制；结束前其他启动入口被拒绝。',rows
     if n('mis_wait')==12:return '定位超过500ms未更新，底盘已停车；先恢复定位数据。',rows
     fault=n('nav_fault')
-    if fault:return {1:'当前目标未启用：到“路线改表”核对勾选并应用本行。',
-        2:'地图未就绪：在路线改表核对外框和四禁区是否启用。',
-        3:'当前路径越过安全线%d；检查目标位置及先X/先Y顺序。'%n('field_hit')+'',4:'跑点参数无效，请检查有限数值、速度和轴顺序。'}.get(fault,'导航故障%d'%fault),rows
-    if n('field_guard_enabled') and n('field_warn_only') and (n('nav_conflict') or n('field_limit')==3):
-        return '路径或当前位置与安全线冲突；当前是仅提示模式，继续执行跑点。',rows
-    if n('field_guard_enabled') and n('field_limit')==2:
-        return '向安全线%d外移动的方向已被拦截；可用相对移动向安全范围内退回。'%n('field_hit'),rows
+    if fault not in (0,2,3):
+        return {1:'当前目标未启用：到“路线改表”核对勾选并应用本行。',
+                4:'跑点参数无效，请检查有限数值、速度和轴顺序。'}.get(fault,'导航故障%d'%fault),rows
     if n('act_kind'):
         if n('act_wait'):
             return '已到取料/回盘步骤，等待料盘到位；初始逼近已不受选槽等待阻挡。',rows

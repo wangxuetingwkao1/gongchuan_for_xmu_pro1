@@ -44,6 +44,7 @@ uint8_t AgvField_FilterBodyMotion(float*x,float*y,float*w){(void)x;(void)y;(void
 motion=(ROOT/'USER/action_localization.c').read_text(encoding='utf-8')
 base=(ROOT/'RCSLIB/RCS_BaseMove.c').read_text(encoding='utf-8')
 parts=''.join(fn(base,n)for n in ('Wheel_Init','BaseMove_Output','BaseMove_P2P','BaseMove_BackRight'))
+parts+=motion[motion.index('typedef struct\n{\n    uint32_t sample_us'):motion.index('void Action_Localization_ResetArrival')]
 parts+=''.join(fn(motion,n)for n in ('Action_Localization_Limit_Angle','Action_Localization_ResetArrival','Action_Localization_FieldVelocityToBody','Action_MoveTo','Action_Localization_RelativeMoveTo'))
 parts+=fn(motion,'Action_Localization_LongitudinalMoveTo')
 main=r'''

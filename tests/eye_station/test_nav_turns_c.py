@@ -44,17 +44,25 @@ uint8_t Action_Localization_NavMoveTo(float x,float y,float yaw,float v,float w,
 }
 int main(void){
     for(int i=1;i<=11;i++){
-        nav_turn_first=!(i==5||i==6||i>=9);
+        if(i==3||i==7)continue;
+        int start_turns=turns;
+        nav_turn_first=(i<=2);
         int n=40; while(!AgvNav_Run(i,300,1) && --n) assert(!nav_fault);
         assert(n); Action_Pose goal=AgvNav_Get_Target(i);
         assert(action_localization_pose.x==goal.x && action_localization_pose.y==goal.y);
         assert(action_localization_pose.yaw==goal.yaw);
+        if(i==4||i==8){
+            assert(goal.yaw==180&&segments[0].yaw==180&&segments[1].yaw==180);
+            assert(turns==start_turns+1);
+        }
+        if(i==10)assert(goal.yaw==90&&turns==start_turns+2);
+        if(i==11)assert(turns==start_turns+(nav_start_area==1));
         if(i==1) assert(turns==1 && goal.yaw==-90 && moves==2 && !field_guard_enabled);
         if(i==2) assert(turns==2 && goal.yaw==0 && segments[0].x==qr_point.x && segments[1].yaw==0);
         assert(!nav_conflict);
         if(nav_conflict) printf("point %d conflict %d hit %d\n",i,nav_conflict,nav_conflict_hit);
     }
-    printf("区1：11点，%d次转向，%d段移动\n",turns,moves);
+    printf("区1：9点，%d次转向，%d段移动\n",turns,moves);
     AgvNav_Reset();
     action_localization_pose=(Action_Pose){0};
     nav_start_area = 2U;
@@ -67,14 +75,32 @@ int main(void){
         *nav_points[i].setting=nav_start_area2.points[i].route;
     }
     for(int i=1;i<=11;i++){
+        if(i==3||i==7)continue;
+        int start_turns=turns;
         int n=40; while(!AgvNav_Run(i,300,1) && --n) assert(!nav_fault);
         Action_Pose goal=AgvNav_Get_Target(i);
         assert(n && action_localization_pose.x==goal.x && action_localization_pose.y==goal.y);
         assert(action_localization_pose.yaw==goal.yaw);
+        if(i==4||i==8){
+            assert(goal.yaw==180&&segments[0].yaw==180&&segments[1].yaw==180);
+            assert(turns==start_turns+1);
+        }
+        if(i==10)assert(goal.yaw==90&&turns==start_turns+2);
+        if(i==11)assert(turns==start_turns+(nav_start_area==1));
         if(i==1) assert(turns==1 && goal.yaw==-90 && segments[0].yaw==0);
         if(i==2) assert(segments[0].x==qr_point.x && goal.yaw==0);
     }
-    printf("区2：11点，%d次转向，%d段移动\n",turns,moves);
+    printf("区2：9点，%d次转向，%d段移动\n",turns,moves);
+    // 区2返程X误差过大时仍需单独转向，不能一律横移。
+    AgvNav_Reset();action_localization_pose=to_start;
+    action_localization_pose.x=start_point.x+250;
+    int start_turns=turns,n=40;while(!AgvNav_Run(11,300,1)&&--n)assert(!nav_fault);
+    assert(n&&turns==start_turns+2&&action_localization_pose.x==start_point.x);
+    // 现场若改粗加工表角，直连两段必须一起跟随。
+    AgvNav_Reset();action_localization_pose=material_1;process_1.yaw=179;
+    assert(!AgvNav_Run(4,300,1));
+    assert(segments[0].yaw==179&&segments[1].yaw==179&&nav_command_yaw==179);
+    assert(action_localization_pose.x==material_1.x&&action_localization_pose.y==material_1.y);
 }
 ''',encoding='utf-8')
     shutil.copy(src/'agv_route_profiles.h',p)

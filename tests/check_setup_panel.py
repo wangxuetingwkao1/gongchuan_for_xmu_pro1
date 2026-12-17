@@ -29,7 +29,7 @@ for i,n in enumerate(['loc_x','loc_y','loc_yaw','gyro_yaw','grab_test','p_st','s
 class Board:
  def __init__(self):
   self.config=blank_config();self.byname={v['name']:i for i,v in ui.table.items()};self.values={v['name']:0 for v in ui.table.values()}
-  self.values.update(loc_x=123.4, loc_y=567.8);self.values.update(self.config['settings']);self.values['field_warn_only']=1;self.values['field_guard_enabled']=1;self.values['nav_yaw_P']=6;self.values['route_snapshot_version']=ROUTE_SNAPSHOT_VERSION
+  self.values.update(loc_x=123.4, loc_y=567.8);self.values.update(self.config['settings']);self.values['field_warn_only']=1;self.values['field_guard_enabled']=0;self.values['nav_yaw_P']=2;self.values['base_rel_axes_version']=6;self.values['route_snapshot_version']=ROUTE_SNAPSHOT_VERSION
  def set_nchan(self,n):self.n=n
  def emit(self,line):QtCore.QTimer.singleShot(0,lambda:ui.on_line(line))
  def send(self,line):
@@ -46,7 +46,7 @@ class Board:
    for i,b in enumerate(self.config['rectangles']):
     self.emit('NF %d %s %d'%(i+1,' '.join(str(x) for x in b['bounds']),b['ready']))
    keys=['field_body_length_mm','field_body_width_mm','field_margin_mm','field_edge_margin_mm','field_lookahead_s','field_reverse_x','field_reverse_y','field_edge_tolerance_mm']
-   self.emit('NS '+' '.join(str(self.values[k]) for k in keys)+' 0 1 0 0 0 0 1')
+   self.emit('NS '+' '.join(str(self.values[k]) for k in keys)+' 0 0 0 0 0 0 1')
    self.emit('OK N 42')
   elif part[0]=='Q' and len(part)==2:
    n=ui.table[int(part[1])]['name'];self.emit('V %s %.9f'%(part[1],self.values[n]))
@@ -88,7 +88,7 @@ assert panel.config['points'][2]['ready']==0
 panel.apply_all();until(lambda:idle() and all(p['ready']==(1 if i==5 else 0) for i,p in enumerate(board.config['points'])))
 assert board.config['points']==panel.config['points']
 assert board.values['field_axes_confirmed']==0 and board.values['mis_stop']==0  # Configuration does not reset/stop an idle task.
-assert board.values['field_guard_enabled']==1  # Applying a route preserves the user's guard choice.
+assert board.values['field_guard_enabled']==0  # Editing routes must not enable map checks.
 assert all(b['ready']==0 for b in board.config['rectangles'])
 for kind in range(1,5):
  board.values['mis_debug_visual_start']=0
@@ -148,6 +148,16 @@ assert not any(s.startswith('W %d '%board.byname['back_xy_I']) for s in sent[bef
 before=len(sent);card.ed.setText('nan');card.do_write();assert len(sent)==before
 card.ed.setText('0.5')
 # Relative motion panel: writes are acknowledged in order, command last; no reset/navigation or visual reply.
+# The axes-version guard and several status fields are declared in eye_debug_table.inc.
+from agv_setup_panel import RELATIVE_DIAGNOSTICS
+from action_tuner import local_catalog
+catalog = local_catalog()
+for name in RELATIVE_DIAGNOSTICS:
+ if name not in board.byname:
+  entry = catalog[name]
+  ui.table[entry['id']] = entry
+  board.byname[name] = entry['id']
+  board.values.setdefault(name, 0)
 panel.relative_inputs['base_rel_speed'].setValue(500)
 panel.relative_inputs['base_rel_dx'].setValue(100)
 panel.relative_inputs['base_rel_dy'].setValue(-25)
@@ -158,9 +168,11 @@ writes=[ui.table[int(s.split()[1])]['name'] for s in sent[before:] if s.startswi
 assert writes[-1]=='base_rel_cmd' and not set(writes)&{'mis_reset','mis_next','test_send_resp'}
 assert board.values['base_rel_cmd']==1 and board.values['base_rel_speed']==500
 panel.cache['field_guard_enabled']=1
-panel.relative_unmapped.setChecked(True);panel.relative_inputs['base_rel_dx'].setValue(201)
-before=len(sent);panel.start_relative();assert len(sent)==before
-panel.relative_unmapped.setChecked(False)
+assert not hasattr(panel, 'relative_unmapped')
+panel.relative_inputs['base_rel_dx'].setValue(201)
+before=len(sent);panel.start_relative();until(idle)
+assert board.values['base_rel_dx']==201 and board.values['base_rel_cmd']==1
+assert not any(s.startswith(('W 2223 ', 'W 2403 ', 'W 2386 ')) for s in sent[before:])
 # Connection loss cancels an outstanding snapshot immediately and clears operation state.
 old_link=ui.link;panel.operation_busy=True;panel.config_operation=True;panel.pending='Q 2216';panel.queue.append('Q 2215')
 ui.link=None;panel.tick();assert idle() and not panel.complete_snapshot

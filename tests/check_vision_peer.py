@@ -1,4 +1,4 @@
-"""独立视觉协议伙伴：只按响应推进，暴露双方等待与旧路线冲突。"""
+"""独立视觉协议伙伴：只按响应推进，暴露双方等待，保留旧路线坐标。"""
 import csv
 import json
 from pathlib import Path
@@ -36,14 +36,14 @@ def until(e, condition, seconds=60):
 
 
 old = json.loads((ROOT/'pid_tuner/september_route.json').read_text(encoding='utf-8'))
-assert [p['point'] for p in check_route(old)] == [5, 10, 13]
+assert not check_route(old), 'Saved map geometry must not reject historical routes'
 e = Engine()
 try:
     for i, p in enumerate(old['points']):
         assert max(abs(a-b) for a, b in zip(e.data['routes'][i][:3], p['target'])) < .001
 finally:
     e.close()
-print('PASS: September1 original coordinates are defaults; 5/10/13 conflicts are explicit, never clipped')
+print('PASS: September1 original coordinates are defaults; map markers are display-only, never clip targets')
 
 e = Engine()
 try:

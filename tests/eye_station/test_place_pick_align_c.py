@@ -79,8 +79,12 @@ int main(void){
   if(hypotf(ex,ey)<eye_align_dead){reached=1;break;}
  }
  assert(reached);
- /* Full entry still requires actual fresh images and keeps the original window. */
- reset(2);Enter(0);eye_align_x=10;eye_align_y=8;eye_min_frames=2;
+ /* Exercise the alignment helper only after the real rear-arm observation gate opens. */
+ reset(2);eye_align_x=10;eye_align_y=8;eye_min_frames=2;
+ int n=3000;
+ while((eye_step!=3||eye_substep!=3)&&--n)tick(0);
+ assert(n&&arm_holding);
+ tick(0);assert(!eye_stable);
  us+=5000;seq++;frame(2,1,10,8,eye_target_label,EyeStation_VisionJob(),2);eye_object.yaw=20;
  assert(!AlignBase(2)&&fabsf(wz)<=eye_align_yaw_max+.0001f);
  us+=60000;seq++;frame(2,1,10,8,eye_target_label,EyeStation_VisionJob(),2);eye_object.yaw=0;
@@ -98,7 +102,7 @@ int main(void){
  float damped=AlignPlaceYaw(4);assert(damped<plain);
  float previous_rate=align_yaw_rate;AlignPlaceYaw(4);assert(align_yaw_rate==previous_rate);
  /* Placement cannot release 0.6mm or 0.21deg early under the new tolerances. */
- reset(2);Enter(4);home_x=home_y=home_yaw=0;pos.x=pos.y=pos.yaw=0;
+ pos.x=pos.y=pos.yaw=0;reset(2);Enter(4);
  drop_pose=Pose(arm_work_yaw+eye_place.ring_yaw[1],eye_place.ring_ext[1],eye_place_ring_lift[1]);
  ArmPose_Move(drop_pose);arm_yaw_now=drop_pose.yaw;arm_ext_now=drop_pose.ext+.6f;arm_lift_now=drop_pose.lift;
  arm_holding=1;arm_release_started=0;claw_tar=eye_close_deg;

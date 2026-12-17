@@ -119,13 +119,13 @@ extern volatile float field_edit_y_max;
 void AgvNav_Edit(uint8_t busy);
 void AgvNav_Reset(void);
 uint8_t AgvNav_Run(uint8_t index, float speed, float turn_speed);
-uint8_t AgvField_Ready(void);
+uint8_t AgvField_Ready(void); /* 仅查询存档，不参与启动或停车 */
 uint8_t AgvField_PathSafe(float x0, float y0, float x1, float y1, float yaw0, float yaw1);
 uint8_t AgvField_AllowBodyMotion(float vx, float vy, float omega);
 uint8_t AgvField_FilterBodyMotion(float *vx, float *vy, float *omega);
 extern volatile uint8_t field_limit, field_center_mode, nav_simple_version;
-extern volatile float field_edge_tolerance_mm; /* 仅外边界判定容差，mm */
-extern volatile uint8_t field_local_debug; /* 原地视觉调试可不采地图，跑点入口始终检查地图 */
+extern volatile float field_edge_tolerance_mm; /* 旧地图存档值，mm */
+extern volatile uint8_t field_local_debug; /* 旧面板兼容，地图不参与运动判断 */
 extern volatile uint8_t field_reverse_x;
 extern volatile uint8_t field_reverse_y;
 uint8_t AgvNav_CheckAxes(void);
@@ -133,6 +133,7 @@ void AgvNav_AxesRebase(void); /* 整套区域切换后重建轴向检查基准�
 #endif
 
 /* 普通跑点横移补偿；不改变lat专项或站内参数。 */
+extern volatile float nav_drive_mix; /* 主表纵向起步时给纠航预留的比例 */
 extern volatile uint8_t nav_lat_enable, nav_lat_active;
 extern volatile float nav_lat_error, nav_lat_turn;
 extern volatile LatProfile nav_lat_cfg;

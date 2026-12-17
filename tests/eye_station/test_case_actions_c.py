@@ -29,7 +29,7 @@ int main(void){
  assert(eye_test_state==5&&eye_test_error==9);eye_grab_min_ext=0;
  request(1,1,1,1);assert(eye_test_state==4&&!eye_test_active);
  request(1,2,1,1);assert(eye_test_state==4);
- request(1,3,1,1);complete();assert(claw_tar==10&&arm_holding);
+ request(1,3,1,1);complete();assert(claw_tar==eye_close_deg&&arm_holding);
  request(1,5,1,1);complete();
  request(1,6,1,1);complete();request(1,7,1,1);complete();assert(claw_tar==160&&!arm_holding);
  request(1,5,1,1);assert(eye_test_state==5&&eye_test_error==8);
@@ -42,13 +42,29 @@ int main(void){
  }
  request(4,0,1,1);complete(); // Real temporary-placement defaults now match process placement.
  request(4,3,1,1);complete();assert(fabsf(arm_ext_now-eye_temp.observe_ext)<1.5f);
+ request(3,7,2,2);complete();assert(claw_tar==70&&eye_test_ms>=600&&fabsf(arm_ext_now-70)<1.5f);
  request(3,0,2,2);complete();request(3,1,2,2);assert(eye_test_state==4);
  request(3,2,2,2);complete();request(3,3,2,2);complete();
  request(3,4,2,2);complete();assert(arm_holding);request(3,5,2,2);complete();assert(claw_tar==160);
  request(3,6,2,2);complete();
  assert(fabsf(arm_lift_now-eye_back.safe_lift)<1.5f&&fabsf(arm_yaw_now-arm_work_yaw)<.6f);
  assert(fabsf(arm_ext_now)<1.5f&&fabsf(tray_servo.Servo_angle-eye_tray_after_deg[1])<=1);
- request(3,2,3,3);complete();request(3,4,3,3);complete();
+ // B0 must not lower to the observation height on an unsafe edited preset.
+ eye_back.ring_ext[2]=84.26f;request(3,0,3,3);assert(eye_test_error==10&&!eye_test_active);
+ eye_back.ring_ext[2]=100;request(3,0,3,3);complete();
+ assert(fabsf(arm_yaw_now-(arm_work_yaw-35))<.6f&&fabsf(arm_ext_now-100)<1.5f);
+ arm_ext_now=ext_motor.Out_Angle=84.26f;
+ for(int step=2;step<=4;step++){
+   request(3,step,3,3);assert(eye_test_state==5&&eye_test_error==(step==4?8:10)); /* B4 also requires low lift */
+   assert(!arm_holding&&fabsf(arm_lift_now-eye_back.approach_lift)<1.5f);
+ }
+ arm_ext_now=ext_motor.Out_Angle=100;
+ eye_back_min_ext_mm=110;
+ request(3,2,3,3);assert(eye_test_error==10);
+ eye_back_min_ext_mm=84.27f;
+ request(3,2,3,3);complete();
+ eye_back_min_ext_mm=110;request(3,4,3,3);assert(eye_test_error==10&&!arm_holding);
+ eye_back_min_ext_mm=84.27f;request(3,4,3,3);complete();
  request(3,5,3,3);complete();assert(claw_tar==eye_grab_last_clear_deg);
  request(3,6,3,3);complete();assert(claw_tar==eye_release_deg);
  request(5,1,2,2);complete();assert(arm_holding&&claw_tar==eye_tray_pick_close_deg);

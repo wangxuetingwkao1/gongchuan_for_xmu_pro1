@@ -25,6 +25,7 @@
 extern volatile float base_body_vx, base_body_vy, base_body_w; /* right/front mm/s, CCW rad/s */
 void BaseMove_BeginCycle(void);
 void BaseMove_NavBegin(float target_yaw, float speed, float turn_limit);
+void BaseMove_NavDriveBegin(float target_yaw, float speed, float turn_limit);
 void BaseMove_NavEnd(void);
 void BaseMove_KeepIdle(void);
 void M_BaseMove_Init(void);			//���̳�ʼ��

@@ -35,7 +35,7 @@ volatile AgvRouteProfile nav_start_area2 = {
         {0.0f,0.0f,0.0f,0.0f,0U}
     },
     {300.0f,300.0f,0.0f,0.0f,0.3f,0.0f,0.0f,5.0f},
-    {0U,1U,1U}
+    {0U,0U,1U}
 };
 
 static AgvRouteProfile area1;
@@ -55,7 +55,7 @@ static void Profile_Save(volatile AgvRouteProfile *p)
     p->settings[2]=field_margin_mm; p->settings[3]=field_edge_margin_mm;
     p->settings[4]=field_lookahead_s; p->settings[5]=field_reverse_x;
     p->settings[6]=field_reverse_y; p->settings[7]=field_edge_tolerance_mm;
-    p->flags[0]=field_axes_confirmed; p->flags[1]=field_guard_enabled; p->flags[2]=field_warn_only;
+    p->flags[0]=field_axes_confirmed; p->flags[1]=0U; p->flags[2]=1U;
 }
 
 static void Profile_Load(const volatile AgvRouteProfile *p)
@@ -72,7 +72,7 @@ static void Profile_Load(const volatile AgvRouteProfile *p)
     field_margin_mm=p->settings[2]; field_edge_margin_mm=p->settings[3];
     field_lookahead_s=p->settings[4]; field_reverse_x=(uint8_t)p->settings[5];
     field_reverse_y=(uint8_t)p->settings[6]; field_edge_tolerance_mm=p->settings[7];
-    field_axes_confirmed=p->flags[0]; field_guard_enabled=p->flags[1]; field_warn_only=p->flags[2];
+    field_axes_confirmed=p->flags[0]; field_guard_enabled=0U; field_warn_only=1U;
     nav_edit_cmd=field_edit_cmd=0U; /* 旧区域待处理的编辑不能写进新区 */
     field_fault=field_hit=field_limit=0U;
     AgvNav_Reset();

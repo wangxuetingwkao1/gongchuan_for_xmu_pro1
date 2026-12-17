@@ -29,7 +29,7 @@ shutil.copy2(root/'USER/agv_route_profiles.h',temp/'agv_route_profiles.h')
 int main(void){assert(nav_start_area2.points[0].target.x==-1234);
 assert(nav_start_area2.points[0].route.order==1&&nav_start_area2.points[0].route.ready==1);
 assert(nav_start_area2.points[10].route.ready==0&&nav_start_area2.rectangles[0].x_min==-3000);
-assert(nav_start_area2.points[2].target.y==432&&nav_start_area2.points[2].target.yaw==176&&nav_start_area2.flags[0]==1&&nav_start_area2.flags[2]==0);}
+assert(nav_start_area2.points[2].target.y==432&&nav_start_area2.points[2].target.yaw==176&&nav_start_area2.flags[0]==1&&nav_start_area2.flags[1]==0&&nav_start_area2.flags[2]==0);}
 ''')
 build=subprocess.run(['gcc','-std=c99','-Wall','-Wextra','-Werror',str(temp/'verify.c'),'-o',str(temp/'verify.exe')],capture_output=True,text=True)
 assert build.returncode==0,build.stderr;subprocess.run([str(temp/'verify.exe')],check=True)

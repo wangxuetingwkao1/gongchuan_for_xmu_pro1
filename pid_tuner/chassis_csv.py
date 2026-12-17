@@ -5,10 +5,14 @@ WHEELS = ['agv_w%d_%s' % (i, key) for i in range(4) for key in ('t', 'a')]
 CORE = ['base_body_right', 'base_body_front', 'base_body_turn'] + WHEELS
 # 蓝牙仅12通道：底盘指令、八路轮速及Case仍必须在同一帧。
 FAST = CORE + ['eye_step']
+# 放置与暂存P3的低速参数随CSV保存，轮速同步检查仍只针对CORE。
+P3_DRIVE = ['eye_place_yaw_share', 'eye_place_lat_min', 'eye_place_yaw_min', 'eye_place_turn_first']
 FIELDS = ['eye_step', 'eye_paused', 'eye_state_ms',
           'base_body_right', 'base_body_front', 'base_body_turn',
           'loc_x', 'loc_y', 'loc_yaw', 'arm_ext_now', 'arm_lift_now', 'arm_yaw_now',
-          'eye_ext_error', 'eye_lift_error', 'eye_yaw_error'] + WHEELS
+          'eye_ext_error', 'eye_lift_error', 'eye_yaw_error'] + WHEELS + P3_DRIVE + [
+          'eye_station', 'eye_substep', 'eye_block', 'eye_block_actual', 'eye_block_limit',
+          'eye_place_yaw_mode', 'eye_place_yaw_error', 'eye_du', 'eye_dv']
 HEADER = ['t'] + FIELDS + ['sample_valid', 'core_age_ms', 'core_skew_ms', 'telemetry_received_mono'] + [n+'_age_ms' for n in FIELDS]
 
 

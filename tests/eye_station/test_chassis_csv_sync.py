@@ -6,6 +6,9 @@ ROOT=Path(__file__).resolve().parents[2];sys.path.insert(0,str(ROOT/'pid_tuner')
 from PyQt5 import QtWidgets
 import chassis_csv as capture
 import action_tuner,dbg_panel
+from mission_panel import TRACE_NAMES
+assert set(capture.P3_DRIVE) <= set(TRACE_NAMES)
+assert len(capture.HEADER)==len(set(capture.HEADER))
 
 now=time.monotonic();values={n:i+10 for i,n in enumerate(capture.CORE)}
 times={n:now for n in capture.CORE};times['agv_w0_t']=now-2.85
@@ -38,13 +41,16 @@ with tempfile.TemporaryDirectory()as directory:
    assert set(capture.CORE)<={host.id2name[i]for i in host.sel}
    assert len(host.sel)<= (12 if bt else 43)
    expected={n:100+k for k,n in enumerate(capture.CORE)}
+   if not bt:
+    expected.update(eye_place_yaw_share=0.45,eye_place_lat_min=12,eye_place_yaw_min=0.025,eye_place_turn_first=1.5)
+    assert set(capture.P3_DRIVE)<={host.id2name[i]for i in host.sel}
    host.on_frames([expected.get(host.id2name[i],0)for i in host.sel])
    page.csv_sample();n=page.csv_count;page.csv_sample();assert page.csv_count==n
    path=Path(page.csv_file.name);page.csv_button.setChecked(False)
    assert not host.chassis_csv_active
    rows=list(csv.DictReader(path.open(encoding='utf-8-sig')))
    valid=[r for r in rows if r['sample_valid']=='1'];assert valid
-   for key,val in expected.items():assert float(valid[-1][key])==val
+   for key,val in expected.items():assert abs(float(valid[-1][key])-val)<1e-5
    assert not any(command.startswith(('W ','U ','T ','MC '))for command in host.link.sent)
  finally:
   action_tuner.CHASSIS_CSV_DIR=original_root

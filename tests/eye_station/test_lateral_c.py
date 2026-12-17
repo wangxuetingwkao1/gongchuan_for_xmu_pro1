@@ -13,6 +13,8 @@ test=HEAD+lat+decls+''.join(function(n) for n in ('Base_Rel_Finish','Base_Rel_Up
 #include <stdlib.h>
 static uint8_t test_grab_active, test_stack_active, test_place_active;
 uint8_t EyeStation_PlaceDriveActive(void){return test_place_active;}
+static uint8_t test_back_active;
+uint8_t EyeStation_BackDriveActive(void){return test_back_active;}
 static float test_stack_ka[4],test_stack_kv[4];
 volatile float stack_sp_P=6,stack_sp_I=.15f,stack_sp_D=.2f;
 static float used_p[4],used_i[4],used_d[4];
@@ -186,15 +188,26 @@ int main(void){
  }
  test_stack_active=0;BaseMove_Output(0,0,0);
  for(int i=0;i<4;i++)assert(used_p[i]==8&&base_move_node[i].Current==0);
- test_place_active=1;
- for(int sign=-1;sign<=1;sign+=2){
-  BaseMove_Output(sign*100,0,0);
-  for(int i=0;i<4;i++)assert(base_move_node[i].Current==(i<2?-240*sign:0)&&used_p[i]==8);
-  BaseMove_Output(0,0,0);BaseMove_Output(0,100,0);
+ // P3/B7 have the same lateral boost, without replacing station yaw or wheel PID.
+ for(int back=0;back<=1;back++){
+  test_back_active=back;test_place_active=!back;
+  for(field_limit=0;field_limit<=3;field_limit++)for(int sign=-1;sign<=1;sign+=2){
+   BaseMove_Output(0,0,0);
+   BaseMove_Output(sign*60,0,.025f);
+   assert(fabsf(base_body_w-.025f)<.0001f);
+   for(int i=0;i<4;i++){
+    int boost=i<2&&(field_limit==0||field_limit==3);
+    assert(base_move_node[i].Current==(boost?-240*sign:0)&&used_p[i]==8);
+   }
+   BaseMove_Output(0,0,0);BaseMove_Output(0,60,0);
+   for(int i=0;i<4;i++)assert(base_move_node[i].Current==0);
+  }
+  field_limit=0;lat_phase=1;lat_run.mode=0;
+  BaseMove_Output(0,0,0);BaseMove_Output(60,0,0);
   for(int i=0;i<4;i++)assert(base_move_node[i].Current==0);
-  BaseMove_Output(0,0,0);
+  lat_phase=0;
  }
- test_place_active=0;BaseMove_Output(100,0,0);
+ test_back_active=test_place_active=0;BaseMove_Output(0,0,0);BaseMove_Output(100,0,0);
  for(int i=0;i<4;i++)assert(base_move_node[i].Current==0);
 
  // Main-route context uses its independent measured 1000mm/s mode3 profile.
@@ -229,7 +242,80 @@ int main(void){
  assert(!nav_lat_active&&fabsf(base_body_w-.2f)<.0001f);
  BaseMove_NavEnd();nav_lat_enable=1;
 
- puts("PASS lateral: yaw budget, baseline, legacy, four-wheel FF, start, brake, reversal, zero, bounds, stop");
+ // Main table forward/reverse. The observed command (+/-500, +/-0.06)
+ // used to give equal and opposite wheel ramps, cancelling all yaw.
+ assert(nav_drive_mix==.5f);
+ for(int direction=-1;direction<=1;direction+=2)for(int turn=-1;turn<=1;turn+=2){
+  for(int sample=0;sample<3;sample++){
+   float front=direction*(sample==2?1900:500);
+   float right=sample==1?-18:0;
+   nav_lat_enable=sample==1?0:1;
+   field_limit=sample==1?3:0;
+   BaseMove_Output(0,0,0);
+   for(int k=0;k<375;k++){
+    float prev[4],peak=0,mean=0,goal=0;
+    for(int i=0;i<4;i++)prev[i]=last_wheel_speed[i];
+    BaseMove_NavDriveBegin(180,500,.4f);
+    BaseMove_Output(right,front,turn*.06f);
+    BaseMove_NavEnd();
+    assert(!nav_lat_active&&fabsf(base_body_w-turn*.06f)<.0001f);
+    for(int i=0;i<4;i++)peak=fmaxf(peak,fabsf(lat_raw[i]));
+    for(int i=0;i<4;i++){
+     float target=lat_raw[i]*fminf(1,MAX_2006_SPEED/peak);
+     float out=last_wheel_speed[i];
+     assert(fabsf(out-prev[i])<=60.001f&&fabsf(out)<=MAX_2006_SPEED+.002f);
+     assert(out>=fminf(prev[i],target)-.003f&&out<=fmaxf(prev[i],target)+.003f);
+     assert(base_move_node[i].Current==0);
+     if(k==374)assert(fabsf(out-target)<.003f);
+     mean+=out*.25f;goal+=target*.25f;
+    }
+    if(k==0)assert(fabsf(mean+turn*30)<.01f);
+    if(k==15)assert(fabsf(mean-goal)<.1f);
+   }
+   BaseMove_NavDriveBegin(180,500,.4f);
+   BaseMove_Output(0,0,0);
+   for(int i=0;i<4;i++)assert(last_wheel_speed[i]==0&&base_move_node[i].Out_Spd==0);
+   BaseMove_NavEnd();
+  }
+ }
+ nav_lat_enable=1;field_limit=0;
+ // No cross-talk to legacy route nodes, relative motion, in-place turn or lateral mode 3.
+ BaseMove_NavBegin(180,500,.4f);BaseMove_Output(0,500,.06f);
+ for(int i=0;i<4;i++)assert(last_wheel_speed[i]==(i==0||i==3?60:-60));
+ BaseMove_NavEnd();BaseMove_Output(0,0,0);
+ BaseMove_NavDriveBegin(180,500,.4f);BaseMove_Output(0,0,.3f);
+ for(int i=0;i<4;i++)assert(last_wheel_speed[i]==-60);
+ BaseMove_Output(0,0,0);BaseMove_Output(0,500,0);
+ for(int i=0;i<4;i++)assert(last_wheel_speed[i]==(i==0||i==3?60:-60));
+ BaseMove_Output(0,0,0);BaseMove_Output(1000,0,.1f);
+ assert(nav_lat_active&&base_move_node[0].Current!=0);
+ BaseMove_NavEnd();BaseMove_Output(0,0,0);BaseMove_Output(0,500,.06f);
+ for(int i=0;i<4;i++)assert(last_wheel_speed[i]==(i==0||i==3?60:-60));
+ BaseMove_Output(0,0,0);
+ // The actual wheel steps must be monotone toward each new target even
+ // on a sign change, clipped command, or extreme panel value.
+ const float drive_mix[]={0,-1,NAN,.5f,1,2};
+ for(int m=0;m<6;m++){
+  nav_drive_mix=drive_mix[m];
+  BaseMove_NavDriveBegin(180,500,.4f);
+  for(int k=0;k<150;k++){
+   float prev[4],mean=0;
+   for(int i=0;i<4;i++)prev[i]=last_wheel_speed[i];
+   BaseMove_Output(10,k<80?500:-500,k<45?.06f:(k<60?0:-.07f));
+   for(int i=0;i<4;i++){
+    float out=last_wheel_speed[i],target=lat_raw[i];
+    assert(fabsf(out-prev[i])<=60.001f);
+    assert(out>=fminf(prev[i],target)-.003f&&out<=fmaxf(prev[i],target)+.003f);
+    mean+=out*.25f;
+   }
+   if(k==0&&m<3)assert(mean==0);
+   if(k==0&&m>=3)assert(mean<0);
+   if(k==59&&m>=3)assert(fabsf(mean)<.1f);
+  }
+  BaseMove_Output(0,0,0);BaseMove_NavEnd();
+ }
+ nav_drive_mix=.5f;
+ puts("PASS lateral: main-table yaw slew, yaw budget, baseline, legacy, four-wheel FF, start, brake, reversal, zero, bounds, stop");
 }
 '''
 with tempfile.TemporaryDirectory() as d:

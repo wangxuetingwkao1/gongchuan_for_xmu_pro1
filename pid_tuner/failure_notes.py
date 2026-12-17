@@ -19,12 +19,6 @@ MECHANICAL = {
 def help_text(host):
     d = host.mission_values
     n = lambda name: int(d.get(name, 0))
-    if n('field_warn_only') and (n('nav_conflict') or n('field_limit')==3):
-        return '仅提示：不因禁区/外框冲突停车。继续观察轨迹，在停车后微调目标、yaw、轴顺序或主表内的原料过渡点。'
-    if n('nav_fault') == 3:
-        return '路线拦截：先核对目标是否在中心安全线内，再检查先X/先Y顺序；改好后点下一跑点。程序当前不会自动绕障。'
-    if n('nav_fault') == 2:
-        return '地图未就绪：核对外框、四禁区的启用及坐标轴确认；无需反复重拉整套参数。'
     if n('nav_fault') == 1:
         return '目标未启用：在路线表勾选目标启用，再应用本行；无需设置旧转向锚点。'
     if n('mis_wait') == 11:

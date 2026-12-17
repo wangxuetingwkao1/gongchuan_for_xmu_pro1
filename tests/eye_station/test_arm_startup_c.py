@@ -16,7 +16,7 @@ typedef struct {float Out_Angle,Out_Spd,Out_Current,Now_Angle;int Now_Speed,Moto
 typedef struct {float P,I,D,Limit_Output;} PID_Struct;
 typedef struct {float Servo_angle,Servo_Max_Angle;} Servo;
 extern Motor_Ctrl_Node ext_motor,lift_motor;
-extern PID_Struct ext_ang_pid,lift_ang_pid;
+extern PID_Struct ext_ang_pid,lift_ang_pid,lift_spd_pid;
 extern Servo gimbal_servo,tray_servo,claw_servo;
 extern float ext_k,lift_k,ext_dir,lift_dir,gimbal_tar,tray_tar,claw_tar,claw_servo_scale;
 extern volatile float eye_ext_min,eye_ext_max,eye_lift_min,eye_lift_max;
@@ -54,8 +54,11 @@ MAIN = r'''
 #include <assert.h>
 #include <stdio.h>
 volatile float eye_ext_min=0,eye_ext_max=139.98f,eye_lift_min=0,eye_lift_max=168.45f;
+volatile uint8_t eye_active,eye_paused,eye_station,eye_step;
+volatile float eye_grab_lift_rpm,eye_grab_ext_ang_p,eye_grab_lift_ang_p;
+volatile float eye_grab_drop_p,eye_grab_drop_i,eye_grab_drop_d;
 Motor_Ctrl_Node ext_motor,lift_motor;
-PID_Struct ext_ang_pid,lift_ang_pid;
+PID_Struct ext_ang_pid,lift_ang_pid,lift_spd_pid;
 Servo gimbal_servo,tray_servo,claw_servo;
 float ext_k=.01f,lift_k=.01f,ext_dir=__EXT_DIR__,lift_dir=__LIFT_DIR__,gimbal_tar,tray_tar,claw_tar,claw_servo_scale=1;
 volatile uint32_t motor_rx_us[9],motor_rx_count[9];
@@ -116,6 +119,13 @@ int main(void){
  lift_motor.Out_Angle=lift_motor.Now_Angle-400;
  float ext_target=ext_motor.Out_Angle,lift_target=lift_motor.Out_Angle;
  Mech_Update();near(ext_motor.Out_Angle,ext_target);near(lift_motor.Out_Angle,lift_target);
+ // Reproduce one silent extension motor while lift and yaw keep reporting.
+ now+=103000;fresh(5);fresh(7);ext_motor.Out_Current=400;
+ Mech_Update();assert(!ArmMotor_Ready()&&arm_bad_id==6&&arm_bad_reason==1);
+ near(arm_bad_age_ms,103);near(ext_motor.Out_Current,0);
+ now+=29000000;fresh(5);fresh(7);Mech_Update();
+ assert(!ArmMotor_Ready()&&arm_bad_id==6&&arm_bad_age_ms>29000);
+ fresh(6);Mech_Update();assert(ArmMotor_Ready());
  // Positive engineering extension must command the negative rotor direction on this car.
  ArmPose_Move((ArmPose){arm_yaw_now,100,43.66f});
  near(ext_motor.Out_Angle,arm_ext_zero-100/ext_k);

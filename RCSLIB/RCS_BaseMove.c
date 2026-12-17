@@ -99,19 +99,58 @@ volatile LatProfile nav_lat_cfg = {
     .low_p = 4.0f,
     .low_d = .25f
 };
+/* 主表前后直行，0关闭。只分配轮速斜坡，不改航向指令或电流前馈。 */
+volatile float nav_drive_mix = .5f;
+static uint8_t nav_drive_request;
 static uint8_t nav_comp_request;
 static float nav_comp_error, nav_comp_speed, nav_comp_turn_limit;
 void BaseMove_NavBegin(float target_yaw, float speed, float turn_limit)
 {
+    nav_drive_request = 0;
     nav_comp_request = nav_lat_enable;
     nav_comp_error = remainderf(target_yaw - action_localization_pose.yaw, 360.0f);
     nav_comp_speed = fabsf(speed);
     nav_comp_turn_limit = fabsf(turn_limit);
 }
+void BaseMove_NavDriveBegin(float target_yaw, float speed, float turn_limit)
+{
+    BaseMove_NavBegin(target_yaw, speed, turn_limit);
+    nav_drive_request = 1;
+}
 void BaseMove_NavEnd(void)
 {
+    nav_drive_request = 0;
     nav_comp_request = 0;
 }
+
+#ifdef AGV_LAT_V1
+/* 四轮转速均值对应转向。先算普通斜坡吃掉的转向量，再减小与纠航相抵的轮速增量。
+ * 每轮只在上次输出和普通斜坡之间取值，不能为了纠航让静止轮反转。 */
+static void NavDrive_Slew(float target[4])
+{
+    float mix = nav_drive_mix;
+    if (!(mix > 0)) return;
+
+    float delta[4], missing = 0, available = 0;
+    for (int i = 0; i < 4; i++)
+    {
+        float d = target[i] - last_wheel_speed[i];
+        delta[i] = fmaxf(-BASEMOVE_SLEW_RATE, fminf(BASEMOVE_SLEW_RATE, d));
+        missing += (d - delta[i]) * .25f;
+    }
+    if (fabsf(missing) < .01f) return;
+    for (int i = 0; i < 4; i++)
+        if (delta[i] * missing < 0)
+            available += fabsf(delta[i]) * .25f;
+    if (available <= 0) return;
+
+    float reserve = fminf(mix, 1.0f) * fminf(fabsf(missing), BASEMOVE_SLEW_RATE);
+    float scale = 1.0f - fminf(1.0f, reserve / available);
+    for (int i = 0; i < 4; i++)
+        if (delta[i] * missing < 0)
+            target[i] = last_wheel_speed[i] + delta[i] * scale;
+}
+#endif
 
 static void BaseMove_Output(float move_speed_x,float move_speed_y,float rotate_speed)
 {
@@ -121,6 +160,7 @@ static void BaseMove_Output(float move_speed_x,float move_speed_y,float rotate_s
     extern float EyeStation_GrabSlewMix(void);
     extern uint8_t EyeStation_GrabDriveActive(void);
     extern uint8_t EyeStation_PlaceDriveActive(void);
+    extern uint8_t EyeStation_BackDriveActive(void);
     extern uint8_t EyeStation_StackDriveActive(void);
     extern float EyeStation_StackWheelKa(uint8_t index);
     extern float EyeStation_StackWheelKv(uint8_t index);
@@ -130,7 +170,7 @@ static void BaseMove_Output(float move_speed_x,float move_speed_y,float rotate_s
     static float previous[4];
     static uint8_t tuned;
     uint8_t use = lat_phase && lat_run.mode == 1;
-    /* 只在本次跑点调用且横移为主时接入；纯纵向和原地转向保持原输出。 */
+    /* 只在本次跑点调用且横移为主时接入模式3。 */
     uint8_t nav_ff = nav_comp_request && !lat_phase && field_limit == 0 &&
                      fabsf(move_speed_x) > .1f && fabsf(move_speed_x) >= fabsf(move_speed_y);
     LatProfile nav_profile;
@@ -145,8 +185,10 @@ static void BaseMove_Output(float move_speed_x,float move_speed_y,float rotate_s
     nav_lat_error = nav_ff ? nav_comp_error : 0;
     nav_lat_turn = 0;
     uint8_t wheel_ff = nav_ff || (lat_phase && (lat_run.mode == 2 || lat_run.mode == 3) && move_speed_x != 0 && field_limit == 0);
-    uint8_t place_ff = !lat_phase && field_limit == 0 && fabsf(move_speed_x) > .1f &&
-                       EyeStation_PlaceDriveActive();
+    /* P3/B7共用横移起步前馈。场地3仅提示，减速1或拦停2时不加。 */
+    uint8_t align_ff = !lat_phase && !nav_comp_request && !nav_drive_request && (field_limit == 0 || field_limit == 3) &&
+                       fabsf(move_speed_x) > .1f &&
+                       (EyeStation_PlaceDriveActive() || EyeStation_BackDriveActive());
     uint8_t moving = use && move_speed_x != 0 && field_limit == 0;
     lat_request = rotate_speed;
     /* 模式3仅用于横移专项。定位yaw逆时针增加，回正时用角速度提前减力。
@@ -253,7 +295,7 @@ static void BaseMove_Output(float move_speed_x,float move_speed_y,float rotate_s
         mix = EyeStation_GrabSlewMix() * fminf(1.0f, (fabsf(move_speed_x) - 100.0f) / 100.0f);
     if (EyeStation_StackDriveActive() && field_limit == 0 && fabsf(move_speed_x) > 100.0f)
         mix = EyeStation_StackSlewMix() * fminf(1.0f, (fabsf(move_speed_x) - 100.0f) / 100.0f);
-    if (place_ff && fabsf(move_speed_x) > 100.0f)
+    if (align_ff && fabsf(move_speed_x) > 100.0f)
         mix = .75f * fminf(1.0f, (fabsf(move_speed_x) - 100.0f) / 100.0f);
     if (wheel_ff && ff->mode == 3 && fabsf(move_speed_x) > 100.0f)
         mix = ff->slew_mix * fminf(1.0f, (fabsf(move_speed_x) - 100.0f) / 100.0f);
@@ -291,6 +333,13 @@ static void BaseMove_Output(float move_speed_x,float move_speed_y,float rotate_s
 			target_speed[i] = target_speed[i] * MAX_2006_SPEED / max_speed;
 	}
 	
+#ifdef AGV_LAT_V1
+    /* 必须先整组压到电机上限，再分配斜坡。原地转向、横移和场地减速沿用原控制。 */
+    if (nav_drive_request && !lat_phase && (field_limit == 0 || field_limit == 3) &&
+        fabsf(move_speed_y) > .1f && fabsf(move_speed_y) > fabsf(move_speed_x))
+        NavDrive_Slew(target_speed);
+#endif
+
 	/* 加速度限幅：每周期轮速变化不超过 BASEMOVE_SLEW_RATE，防冲击/打滑 */
 	for(int i=0;i<4;i++)
 	{
@@ -330,8 +379,8 @@ static void BaseMove_Output(float move_speed_x,float move_speed_y,float rotate_s
         /* 仅横移专项。模式2、3沿用原航向环和原四轮PID，按斜坡后的有符号转速补电流。 */
         float kv = EyeStation_GrabWheelKv(i) + EyeStation_StackWheelKv(i);
         float ka = EyeStation_GrabWheelKa(i) + EyeStation_StackWheelKa(i);
-        /* 放置P3沿用横移实测模式3的起步补偿，独立于面板专项试验参数。 */
-        if (place_ff)
+        /* 放置P3、抓回B7沿用实测起步补偿，航向仍由各自状态机控制。 */
+        if (align_ff)
         {
             kv = 0;
             ka = i < 2 ? 4.0f : 0;

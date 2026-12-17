@@ -3,8 +3,8 @@
   "start_area": 1,
   "profile_flags": [
     1,
-    0,
-    1
+    1,
+    0
   ],
   "boundary_mode": "center_safe_lines",
   "frame": "field_xy_reversed_initial_body_center",
@@ -32,8 +32,8 @@
     {
       "name": "material_1",
       "target": [
-        -105.996,
-        1024.97,
+        -59.976,
+        966.033,
         0.0
       ],
       "begin": [
@@ -108,8 +108,8 @@
     {
       "name": "material_2",
       "target": [
-        -151.031,
-        1063.701,
+        -1034.093,
+        1768.092,
         0.0
       ],
       "begin": [
@@ -186,7 +186,7 @@
       "target": [
         -200.0,
         1923.0,
-        0.0
+        90.0
       ],
       "begin": [
         0,

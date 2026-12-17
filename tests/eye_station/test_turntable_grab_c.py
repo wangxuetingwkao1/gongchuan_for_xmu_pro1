@@ -6,6 +6,14 @@ tree=ast.parse((ROOT/'tests/eye_station/test_actual_c.py').read_text(encoding='u
 d={n.targets[0].id:ast.literal_eval(n.value)for n in tree.body if isinstance(n,ast.Assign)
    and isinstance(n.targets[0],ast.Name)and n.targets[0].id in ('HEAD','MAIN')}
 code=d['MAIN'].split('int main(void){')[0]+r'''
+static int wheel_ff_seen;
+static void test_grab_output(void){
+ if(EyeStation_GrabDriveActive()){
+  assert(EyeStation_GrabWheelKa(0)==4 && EyeStation_GrabWheelKa(1)==4);
+  assert(EyeStation_GrabWheelKa(2)==0 && EyeStation_GrabWheelKv(0)==0);
+  wheel_ff_seen=1;
+ }
+}
 static void object(int x,int y){
  us+=30000;seq++;frame(1,1,x,y,eye_slot,EyeStation_VisionJob(),1);
 }
@@ -18,14 +26,24 @@ static void prepare(uint8_t step){
 }
 static void see(int x,int y){object(x,y);EyeStation_Update();}
 int main(void){
- assert(eye_grab_close_x==5&&eye_grab_close_y==5&&fabsf(eye_grab_yaw_floor-.04f)<.0001f);
+ assert(eye_grab_close_x==7&&eye_grab_close_y==5&&fabsf(eye_grab_yaw_floor-.04f)<.0001f);
  assert(eye_grab_kp_u==2 && fabsf(eye_grab_kp_v-1.8f)<.001f);
  // Grab lateral anti-sway must use the lateral mode-3 gain groups and four-wheel FF values.
  assert(fabsf(eye_grab_yaw_p-3.5f)<.001f && fabsf(eye_grab_yaw_d-.18f)<.001f);
  assert(fabsf(eye_grab_yaw_p_high-3.5f)<.001f && fabsf(eye_grab_yaw_d_high-.18f)<.001f);
- assert(fabsf(eye_grab_yaw_share-.8f)<.001f && fabsf(eye_grab_yaw_max-.4f)<.001f);
+ assert(fabsf(eye_grab_yaw_share-.45f)<.001f && fabsf(eye_grab_yaw_max-.4f)<.001f);
  assert(fabsf(eye_grab_slew_mix-.75f)<.001f);
  for(int i=0;i<4;i++)assert(eye_grab_wheel_kv[i]==0 && eye_grab_wheel_ka[i]==(i<2?4:0));
+ eye_grab_min_ext=10;eye_grab_feed_enable=1;
+ assert(fabsf(eye_grab_yaw_ff-.16f)<.0001f);
+ // 05:04:49 记录。X差7、Y差5，实际高度已到，允许闭爪。超窗和过期图不得闭爪。
+ prepare(3);pos.yaw=-1.07f;arm_lift_now=drop_lift=90.56f;lift_motor.Now_Angle=arm_lift_now;
+ int prior=close_calls;
+ see(-5,-3);assert(eye_step==3&&eye_block==61&&close_calls==prior);
+ see(-4,-2);assert(eye_step==3&&eye_block==62&&close_calls==prior);
+ eye_object.flags=3;us+=200000;EyeStation_Update();
+ assert(eye_step==3 && eye_block==16 && wz==0 && close_calls==prior);
+ see(-4,-3);assert(eye_step==5&&close_calls==prior+1&&wz==0);
  eye_grab_min_ext=0;eye_grab_feed_enable=0;
  eye_grab_low_x=20;eye_grab_low_y=30;eye_grab_close_x=eye_grab_close_y=3;
  // In-window X/Y must stop even when old PD velocities are still nonzero.
@@ -112,13 +130,16 @@ int main(void){
  eye_grab_speed_v=100;grab_yaw_us=0;BaseGoal();float low_wz=wz;
  pos.yaw=1;grab_yaw_us=0;eye_grab_speed_v=200;BaseGoal();float high_wz=wz;
  assert(fabsf(low_wz)>0 && fabsf(high_wz)>0 && fabsf(low_wz-high_wz)<.001f);
- // Low-speed yaw was entirely capped in CSV: allow a small correction budget, not a forced turn.
+ // 横移越慢，转向额度越小。前馈与反馈共用额度，0.04不能覆盖横移限幅。
  pos.yaw=3;grab_cmd_v=2;grab_yaw_us=0;eye_grab_speed_v=100;
- float saved_floor=eye_grab_yaw_floor;eye_grab_yaw_floor=0;BaseGoal();float old_cap_wz=fabsf(wz);
- eye_grab_yaw_floor=saved_floor;grab_yaw_us=0;BaseGoal();
- assert(wz<0&&fabsf(wz)>old_cap_wz&&fabsf(wz)<=saved_floor+.0001f);
- grab_cmd_v=grab_feed=0;grab_yaw_us=0;BaseGoal();assert(wz==0);
- // Persist the user's actual 5mm setting: 4mm image error may close at contact height.
+ BaseGoal();assert(wz<0 && fabsf(wz*235+2*.45f)<.001f);
+ pos.yaw=0;grab_cmd_v=100;grab_yaw_us=0;BaseGoal();assert(fabsf(wz*235-16)<.001f);
+ grab_cmd_v=-100;grab_yaw_us=0;BaseGoal();assert(fabsf(wz*235+16)<.001f);
+ eye_grab_yaw_ff=0;grab_yaw_us=0;BaseGoal();assert(wz==0);
+ eye_grab_yaw_ff=.16f;eye_grab_yaw_enable=0;BaseGoal();assert(wz==0);
+ eye_grab_yaw_enable=1;pos.yaw=5;grab_cmd_v=grab_feed=0;grab_yaw_us=0;BaseGoal();assert(wz==0);
+ assert(wheel_ff_seen && !EyeStation_GrabDriveActive()&&EyeStation_GrabWheelKa(0)==0);
+ // Panel override to 5 mm: 4 mm image error may close at contact height.
  prepare(3);eye_grab_close_x=eye_grab_close_y=5;
  arm_lift_now=drop_lift=eye_grab.contact_lift;lift_motor.Now_Angle=arm_lift_now;
  int before_close=close_calls;see(24,34);assert(eye_step==5&&close_calls==before_close+1);
@@ -144,6 +165,8 @@ int main(void){
 }
 
 '''
+code=code.replace('void BaseMove_BackRight(float back,float right,float z){',
+    'static void test_grab_output(void); void BaseMove_BackRight(float back,float right,float z){test_grab_output();')
 with tempfile.TemporaryDirectory(prefix='turntable_grab_')as folder:
  p=Path(folder)
  for n in ['eye_station.c','eye_station.h','eye_params.c','arm_preset.c','arm_preset.h','eye_link.c','eye_link.h']:shutil.copy2(ROOT/'USER'/n,p/n)

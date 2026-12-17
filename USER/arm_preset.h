@@ -3,6 +3,7 @@
 #include "eye_station.h"
 extern volatile uint8_t arm_preset_busy, arm_holding, arm_release_started;
 void ArmTransit_Start(ArmPose pose, float safe_lift);
+void ArmBackTransit_Start(ArmPose pose, float safe_lift, uint8_t ring);
 uint8_t ArmTransit_Update(void);
 void ArmPose_Move(ArmPose pose);
 uint8_t ArmPose_At(ArmPose pose);

@@ -62,6 +62,16 @@ int main(void){
  eye_verify_enable=1;reset(3);int old_done=done43;uint8_t held[3]={0};
  for(int n=0;n<22000&&eye_active;n++){
   tick(1);
+  // All three pieces, including travel both ways to the tray and the final return.
+  if(fabsf(gimbal_tar-arm_yaw_now)>.6f &&
+     (EyeBack_WideTurn(gimbal_tar)||EyeBack_WideTurn(arm_yaw_now))){
+    assert(arm_ext_now>=20 && ext_motor.Out_Angle>=20);
+    assert(fabsf(arm_lift_now-eye_back.safe_lift)<1.5f);
+  }
+  if(eye_step==5 && lift_motor.Out_Angle==eye_tray_pose.lift){
+    assert(fabsf(arm_ext_now-eye_tray_pose.ext)<1.5f);
+    assert(fabsf(arm_yaw_now-eye_tray_pose.yaw)<.6f);
+  }
   if(eye_active&&eye_step<=5){
    assert(fabsf(tray_tar-store_angle(eye_item))<.001f);
   }

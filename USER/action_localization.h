@@ -8,7 +8,8 @@
 /* 主表跑点独立门限。相对点动仍用上面的 0.5 mm / 0.5°。 */
 #define NAV_CORNER_MM 20.0f
 #define NAV_FINISH_MM 5.0f
-#define NAV_TURN_DEG 2.0f
+extern volatile float nav_turn_dead; /* 主表允许角差，度 */
+extern volatile float nav_turn_ff;   /* 原地慢转最低角速度，rad/s，0关闭 */
 #define NAV_TRIM_SPEED 60.0f  /* 到站转完后，小范围修正上限 mm/s */
 #define ACTION_MOVE_KP 10.0f
 #define ACTION_YAW_KP 6.0f
@@ -67,7 +68,7 @@ extern volatile Action_Pose action_localization_pose;
 extern volatile Action_Recovery_Record action_recovery;
 extern volatile uint8_t action_recovery_clear; /* 停止任务后写1，从当前Action坐标重新建立基准 */
 float Action_Localization_GetYaw(void); /* 标定后的全场定位yaw，过期或无帧返回NaN */
-extern volatile float nav_yaw_P; /* 跑点纠航向P，默认沿用6；角度转rad/s后限幅 */
+extern volatile float nav_yaw_P; /* 跑点纠航向P，默认2；角度转rad/s后限幅 */
 extern volatile float nav_yaw_error; /* 只读：最近跑点航向误差，度 */
 
 void Action_Localization_Init(void);
