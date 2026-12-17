@@ -131,3 +131,8 @@ extern volatile uint8_t field_reverse_y;
 uint8_t AgvNav_CheckAxes(void);
 void AgvNav_AxesRebase(void); /* 整套区域切换后重建轴向检查基准，不清采点 */
 #endif
+
+/* 普通跑点横移补偿；不改变lat专项或站内参数。 */
+extern volatile uint8_t nav_lat_enable, nav_lat_active;
+extern volatile float nav_lat_error, nav_lat_turn;
+extern volatile LatProfile nav_lat_cfg;

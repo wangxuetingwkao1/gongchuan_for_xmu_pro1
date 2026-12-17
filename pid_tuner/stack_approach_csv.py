@@ -18,7 +18,7 @@ PARAMS = [
     ('eye_stack_align_kd', 'S0底盘D', '', '按新图间隔计算'),
     ('eye_stack_align_accel', 'S0加速度', 'mm/s²', '限制平移速度变化'),
     ('eye_stack_base_speed', 'S0底盘XY最大速度', 'mm/s', '码垛S0专用，XY入窗停车'),
-    ('eye_stack_min_frames', 'XY确认新帧数', '', '独立2帧，不等yaw'),
+    ('eye_stack_min_frames', 'XY/yaw确认新帧数', '', '当前2帧，XY 3mm且yaw≤0.5°'),
     ('eye_stack_align_min_speed', '窗外最低微移', 'mm/s', '当前12，入窗停'),
     ('eye_stack_align_filter_ms', 'D项平滑', 'ms', '当前60，仅滤D'),
     ('eye_stack_yaw_p', '全程0度 P', '', '只用全场定位'),
@@ -136,7 +136,7 @@ class StackApproachPage(W.QWidget):
         self.calibration_path = None
         self.profile_owned = False
         layout = W.QVBoxLayout(self)
-        text = W.QLabel('当前码垛按1→2→3逐件对准底块，再回盘取料、固定绝对伸出放料。全程仅用定位锁0度；XY两帧入3mm窗即可取料，不等yaw。\n'
+        text = W.QLabel('当前码垛按1→2→3逐件对准底块，再回盘取料、固定绝对伸出放料。全程仅用定位锁0度；XY入3mm窗且yaw≤0.5°后确认取料。\n'
                         '本页直接改当前使用的S0参数、0度保持参数并记录CSV；每列带电脑接收年龄，过期读数不能当同一时刻的数据。')
         text.setWordWrap(True)
         layout.addWidget(text)

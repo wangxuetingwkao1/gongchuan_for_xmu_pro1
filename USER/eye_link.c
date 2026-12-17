@@ -6,6 +6,18 @@
 #include <string.h>
 EyeObservation eye_object, eye_circle, eye_wire, eye_circle_wire;
 EyeObservation eye_ring_view[3];
+/* 0x35 yaw：有效为-18000~18000（0.01度）；32767及任何越界值都按无效丢弃yaw，XY仍有效。 */
+#define EYE_YAW_VALID_MIN_CDEG (-18000)
+#define EYE_YAW_VALID_MAX_CDEG (18000)
+#define EYE_YAW_INVALID_CDEG (32767)
+#define EYE_YAW_INVALID_DEG (999.0f)
+static float EyeYawFromWire(int16_t yaw_cdeg)
+{
+    if (yaw_cdeg == EYE_YAW_INVALID_CDEG ||
+        yaw_cdeg < EYE_YAW_VALID_MIN_CDEG || yaw_cdeg > EYE_YAW_VALID_MAX_CDEG)
+        return EYE_YAW_INVALID_DEG;
+    return yaw_cdeg * 0.01f;
+}
 void EyeLink_ResetRings(void)
 {
     memset(eye_ring_view, 0, sizeof(eye_ring_view));
@@ -44,7 +56,7 @@ uint8_t EyeLink_Frame(uint8_t code, const uint8_t *d, uint8_t len, uint32_t stam
     }
     uint8_t type = d[2] >> 4;
     int16_t wire_yaw = (int16_t)((uint16_t)d[8] | ((uint16_t)d[9] << 8));
-    if (d[1] > 3 || d[10] > 5 || d[11] || wire_yaw < -18000 || wire_yaw > 18000 ||
+    if (d[1] > 3 || d[10] > 5 || d[11] ||
         (type != 1 && type != 2 && type != 3 && type != 4 && type != 6) ||
         (type == 6 ? d[3] != 0 : (d[3] < 1 || d[3] > 3)) || (d[2] & 8))
     {
@@ -54,7 +66,7 @@ uint8_t EyeLink_Frame(uint8_t code, const uint8_t *d, uint8_t len, uint32_t stam
     }
     eye_wire.u = (int16_t)((uint16_t)d[4] | ((uint16_t)d[5] << 8));
     eye_wire.v = (int16_t)((uint16_t)d[6] | ((uint16_t)d[7] << 8));
-    eye_wire.yaw = wire_yaw * 0.01f;
+    eye_wire.yaw = EyeYawFromWire(wire_yaw);
     eye_wire.seq = d[0];
     eye_wire.wire_job = d[1];
     eye_wire.station = d[10];
@@ -101,14 +113,14 @@ uint8_t EyeLink_Frame(uint8_t code, const uint8_t *d, uint8_t len, uint32_t stam
     int16_t u = (int16_t)((uint16_t)d[4] | ((uint16_t)d[5] << 8));
     int16_t v = (int16_t)((uint16_t)d[6] | ((uint16_t)d[7] << 8));
     int16_t yaw = (int16_t)((uint16_t)d[8] | ((uint16_t)d[9] << 8));
-    if (yaw < -18000 || yaw > 18000 || (type == 6 && d[3] != 0))
+    if (type == 6 && d[3] != 0)
     {
         eye_rx_bad++;
         return 1;
     }
     f->u = u;
     f->v = v;
-    f->yaw = yaw * 0.01f;
+    f->yaw = EyeYawFromWire(yaw);
     f->wire_job = d[1];
     f->station = d[10];
     f->seq = d[0];
@@ -127,6 +139,12 @@ uint8_t EyeLink_Frame(uint8_t code, const uint8_t *d, uint8_t len, uint32_t stam
 uint8_t EyeLink_Visible(const EyeObservation *f)
 {
     return f->count && f->job == eye_job && (f->flags & 1) && !(f->flags & 6) &&
+           (uint32_t)(RTOS_Get_RealTime_Us() - f->received_us) <= eye_frame_ms * 1000;
+}
+/* 后爪P3允许贴边图纠偏，同色歧义、不可见和过期仍停。 */
+uint8_t EyeLink_VisiblePlace(const EyeObservation *f)
+{
+    return f->count && f->job == eye_job && (f->flags & 1) && !(f->flags & 4) &&
            (uint32_t)(RTOS_Get_RealTime_Us() - f->received_us) <= eye_frame_ms * 1000;
 }
 uint8_t EyeLink_VisibleGrab(const EyeObservation *f)

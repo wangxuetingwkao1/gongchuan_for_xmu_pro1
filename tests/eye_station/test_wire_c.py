@@ -49,13 +49,23 @@ static void receive(uint8_t code,uint8_t n,int bad){
  assert(Vision_Comm_Pop(&f,&stamp));assert(stamp==123000&&f.function_code==code&&f.payload_len==n&&!memcmp(f.payload,d,n));
 }
 static void flush(void){int limit=1024;while(tx_on&&--limit)Vision_Comm_IRQHandler();assert(limit>0);}
+static void receive_yaw_sentinel(void){
+ uint8_t d[12]={0x0b,0x01,0x21,0x03,0x19,0x00,0xf4,0xff,0xff,0x7f,0x02,0x00};
+ uint8_t sum=0x35;
+ Vision_Comm_Receive_Byte(0x39);Vision_Comm_Receive_Byte(0x35);
+ for(uint8_t i=0;i<12;i++){Vision_Comm_Receive_Byte(d[i]);sum^=d[i];}
+ Vision_Comm_Receive_Byte(sum);Vision_Comm_Receive_Byte(0xff);
+ Vision_Comm_Rx f;uint32_t stamp;
+ assert(Vision_Comm_Pop(&f,&stamp));
+ assert(stamp==123000&&f.function_code==0x35&&f.payload_len==12&&!memcmp(f.payload,d,12));
+}
 int main(void){
  Vision_Comm_Init((RCS_PIN_USART){&uart,1,8,9});
  uint8_t short_codes[]={0x21,0x22,0x23,0x43,0x45,0x38};
  for(unsigned i=0;i<sizeof(short_codes);i++)receive(short_codes[i],6,0);
  uint8_t long_codes[]={0x31,0x33,0x36};
  for(unsigned i=0;i<sizeof(long_codes);i++)receive(long_codes[i],10,0);
- receive(0x35,12,0);receive(0x35,12,1);
+ receive(0x35,12,0);receive(0x35,12,1);receive_yaw_sentinel();
  receive(0x31,10,1);assert(vision_comm_rx.xor_error_count==2);
  uint8_t responses[]={0x39,0x40,0x43,0x45};
  for(unsigned i=0;i<sizeof(responses);i++){

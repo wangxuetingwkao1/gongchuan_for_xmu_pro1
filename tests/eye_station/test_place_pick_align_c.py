@@ -17,12 +17,12 @@ static void pickup_wait(uint8_t station,uint8_t item, uint8_t slot){
  arm_yaw_now=arm_ext_now=arm_lift_now=0;
  gimbal_motor.Speed=ext_motor.Speed=lift_motor.Speed=0;
  ArmMotor_Hold();
- ArmPose goal_pose={-24.44f,0,43.58f};
+ ArmPose goal_pose=(station==5)?(ArmPose){-24.44f,0,43.58f}:eye_place_pick_pose;
  ArmPreset_Start(goal_pose,1,0,1);
- assert(claw_tar==(item==0?eye_place_prepare_first:eye_place_prepare_next));
+ assert(claw_tar==((station==5)?(item==0?eye_place_prepare_first:eye_place_prepare_next):eye_place_pick_open_deg));
  /* Simulate a LONG return: startup's original 100ms has already elapsed. */
  us+=2000000;step=2;
- arm_yaw_now=goal_pose.yaw;claw_servo.Servo_angle=claw_tar;
+ arm_yaw_now=goal_pose.yaw;arm_ext_now=(station==5)?0:eye_place_retract_ext;claw_servo.Servo_angle=claw_tar;
  tray_servo.Servo_angle=tray_tar;
  int previous_close=close_calls;
  ArmPreset_Update();
@@ -38,10 +38,15 @@ static void pickup_wait(uint8_t station,uint8_t item, uint8_t slot){
  assert(step==4&&fabsf(lift_motor.Out_Angle-goal_pose.lift)<.001f);
  assert(close_calls==previous_close); /* No final closure while still high. */
  ArmPreset_Update();assert(step==4&&close_calls==previous_close);
- arm_lift_now=goal_pose.lift;ArmPreset_Update();
- assert(step==5&&claw_tar==eye_tray_pick_close_deg&&close_calls==previous_close+1);
- us+=99000;ArmPreset_Update();assert(step==5);
- us+=1000;ArmPreset_Update();assert(step==6);
+ arm_lift_now=goal_pose.lift;arm_ext_now=goal_pose.ext;ArmPreset_Update();
+ assert(step==5&&claw_tar==((station==5)?eye_tray_pick_close_deg:eye_place_pick_close_deg)&&close_calls==previous_close+1);
+ if(station==5){
+  us+=99000;ArmPreset_Update();assert(step==5);
+  us+=1000;ArmPreset_Update();assert(step==6);
+ }else{
+  us+=(uint32_t)(eye_place_pick_hold_ms*1000)-1000;ArmPreset_Update();assert(step==5);
+  us+=1000;ArmPreset_Update();assert(step==6);
+ }
  ArmPreset_Cancel();arm_holding=0;
 }
 int main(void){
@@ -76,12 +81,12 @@ int main(void){
  assert(reached);
  /* Full entry still requires actual fresh images and keeps the original window. */
  reset(2);Enter(0);eye_align_x=10;eye_align_y=8;eye_min_frames=2;
- us+=5000;seq++;frame(2,1,10,8,2,1,2);eye_object.yaw=20;
+ us+=5000;seq++;frame(2,1,10,8,eye_target_label,EyeStation_VisionJob(),2);eye_object.yaw=20;
  assert(!AlignBase(2)&&fabsf(wz)<=eye_align_yaw_max+.0001f);
- us+=60000;seq++;frame(2,1,10,8,2,1,2);eye_object.yaw=0;
+ us+=60000;seq++;frame(2,1,10,8,eye_target_label,EyeStation_VisionJob(),2);eye_object.yaw=0;
  assert(!AlignBase(2)&&eye_stable==1&&vx==0&&vy==0);
  assert(!AlignBase(2)&&eye_stable==1);
- us+=60000;seq++;frame(2,1,10,8,2,1,2);
+ us+=60000;seq++;frame(2,1,10,8,eye_target_label,EyeStation_VisionJob(),2);
  assert(AlignBase(2));
  /* Small outside-window errors must not command an ineffective ~1mm/s crawl. */
  AlignStop(0);us+=5000;eye_object.received_us=us;

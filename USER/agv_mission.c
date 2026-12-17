@@ -20,7 +20,7 @@ static const uint8_t station_zone[9] = {0, 1, 2, 3, 4, 2, 3, 4, 0};
 static const uint8_t station_point[9] = {0, 1, 2, 4, 5, 6, 8, 9, 11};
 static const uint8_t station_first_point[9] =
 {
-    0, 1, 2, AGV_NAV_RAW_TRANSITION_1, 5, 6, AGV_NAV_RAW_TRANSITION_2, 9, AGV_NAV_RETURN_TRANSITION
+    0, 1, 2, 4, 5, 6, 8, 9, AGV_NAV_RETURN_TRANSITION
 };
 volatile uint8_t mis_station; /* 当前站号1~8，区分同一区域的第几次到访 */
 volatile uint8_t mis_batch; /* 当前批次1或2 */

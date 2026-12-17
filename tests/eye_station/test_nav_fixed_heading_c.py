@@ -23,9 +23,12 @@ volatile float nav_yaw_P=4,nav_yaw_error;
 static uint8_t move_to_arrive_count;
 static float rear,right,w;
 static uint32_t stamp;
+static int nav_context,nav_context_calls;
+void BaseMove_NavBegin(float yaw,float speed,float cap){assert(!nav_context&&isfinite(yaw)&&speed>0&&cap>=0);nav_context=1;nav_context_calls++;}
+void BaseMove_NavEnd(void){assert(nav_context);nav_context=0;}
 Sample Loc_Get(void){return (Sample){stamp};}
 uint8_t Action_Localization_Ready(void){return 1;}
-void BaseMove_BackRight(float x,float y,float z){rear=x;right=y;w=z;}
+void BaseMove_BackRight(float x,float y,float z){assert(nav_context);rear=x;right=y;w=z;}
 void BaseMove_P2P(float x,float y,float z){assert(!x&&!y&&!z);rear=right=w=0;}
 '''
 body += profile[profile.index('volatile AgvRouteProfile nav_start_area2'):profile.index('static AgvRouteProfile area1')]
@@ -33,7 +36,7 @@ for name in ('Action_Localization_Limit_Angle','Action_Localization_ResetArrival
              'Action_Localization_FieldVelocityToBody','Action_MoveTo','Action_Localization_NavMoveTo'):
     body += function(name)
 body += r'''
-static int tick(int point){stamp+=5000;return AgvNav_Run(point,500,1);}
+static int tick(int point){stamp+=5000;int done=AgvNav_Run(point,500,1);assert(!nav_context);return done;}
 static void replay(void){
     AgvNav_Reset();
     action_localization_pose=(Action_Pose){-1891.366f,1208.93f,-179.56f};
@@ -96,6 +99,7 @@ int main(void){
             assert(fabsf(remainderf(g.yaw-action_localization_pose.yaw,360))<=2);
         }
     }
+    assert(nav_context_calls>0&&!nav_context);
     puts("PASS point 5 replay, locked heading, turn drift, fresh fix, 22 destinations");
 }
 '''

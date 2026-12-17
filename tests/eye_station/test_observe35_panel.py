@@ -64,6 +64,12 @@ class Observe35Test(unittest.TestCase):
             self.assertEqual(row['id'], '1')  # 按新版指令集，物料label就是车盘槽。
             self.assertEqual(row['frame_hex'], frame.hex().upper())
 
+    def test_unknown_yaw_preserves_xy(self):
+        self.feed(0x35, struct.pack('<BBBBhhhBB', 1, 1, 0x21, 1, 15, 31, 32767, 2, 0))
+        self.assertEqual(self.host.logs, [])
+        data = self.panel.last_frames[0x35]
+        self.assertEqual((data['x'], data['y'], data['yaw']), (15, 31, 999.0))
+
     def test_signed_mm_yaw_and_ring_identity(self):
         self.feed(0x35, struct.pack('<BBBBhhhBB', 255, 2, 0x21, 3, -123, 456, -1250, 2, 0))
         self.assertEqual(self.host.logs, [])

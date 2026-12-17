@@ -31,13 +31,13 @@ for kind in (1, 2, 3, 4):
         page = workspace.case_servos.area.widget()
         rendered = {name for name, cards in workspace.cards.items()
                     if any(page.isAncestorOf(card) for card in cards)}
-        expected = {name for _, fields in data.case_parameter_groups(kind, sorted(data.CASE_HELP[kind])[index])
+        expected = {name for _, fields in data.case_parameter_groups(kind, int(workspace.steps.item(index,0).text()))
                     for name in fields}
         assert rendered == expected, (kind, index, expected - rendered, rendered - expected)
         assert workspace.mechanics_tabs.currentWidget() is workspace.case_servos
-    assert workspace.steps.rowCount() == len(data.CASE_HELP[kind])
+    assert workspace.steps.rowCount() == len(action_tuner.case_comments(kind))
 catalog = action_tuner.local_catalog()
-for kind, step in ((1,1),(2,0),(3,0),(4,1)):
+for kind, step in ((1,1),(2,3),(3,0),(4,1)):
     fields = {n for _, names in data.case_parameter_groups(kind,step) for n in names}
     assert set(data.PD_GROUP[kind][1]) <= fields
 assert catalog['eye_grab_min_ext']['id'] == 8522
@@ -78,7 +78,7 @@ with tempfile.TemporaryDirectory() as folder:
 names = {n for groups in list(data.MECHANICS.values()) + list(data.APPROACH.values()) +
          [data.COMMON, data.MOTOR_GROUPS] for _, fields in groups for n in fields}
 assert not names - set(catalog), sorted(names - set(catalog))
-assert data.TARGETS[2] == ('eye_align_y', 'eye_align_x')
+assert data.TARGETS[2] == ('eye_place_target_u', 'eye_place_target_v')
 workspace.kind.setCurrentIndex(workspace.kind.findData(3))
 workspace.steps.selectRow(0)
 app.processEvents()
@@ -112,14 +112,18 @@ workspace.kind.setCurrentIndex(workspace.kind.findData(2))
 workspace.steps.selectRow(sorted(data.CASE_HELP[2]).index(3))
 workspace.eye_station_box.setCurrentIndex(workspace.eye_station_box.findData(4))
 app.processEvents()
-assert 'eye_temp_ring_ext_3' in workspace.case_servos.shown_names
-assert 'eye_place_ring_ext_3' not in workspace.case_servos.shown_names
+assert 'eye_temp_target_v' in workspace.case_servos.shown_names
+assert 'eye_place_target_v' not in workspace.case_servos.shown_names
 workspace.eye_station_box.setCurrentIndex(workspace.eye_station_box.findData(2))
 app.processEvents()
-assert 'eye_place_ring_ext_3' in workspace.case_servos.shown_names
-workspace.steps.selectRow(sorted(data.CASE_HELP[2]).index(0))
+assert 'eye_place_target_v' in workspace.case_servos.shown_names
+assert {'eye_place_fixed_ext','eye_place_min_ext','eye_place_observe_lift','eye_align_kp','eye_place_kp_v','eye_place_yaw_mode','eye_place_yaw_error'} <= set(workspace.case_servos.shown_names)
+assert not {'eye_place_extra_mm','eye_place_ext_share','eye_stack_align_kp'} & set(workspace.case_servos.shown_names)
+assert workspace.case_servos.case_test.run.isEnabled()
+workspace.steps.selectRow(sorted(data.CASE_HELP[2]).index(4))
 app.processEvents()
-assert {'eye_align_speed','eye_align_yaw_max','eye_align_d_filter_ms','eye_align_min_speed','eye_align_yaw_kd'} <= set(workspace.case_servos.shown_names)
+assert workspace.case_servos.case_test.run.isEnabled()
+assert 'eye_place_contact_lift' in workspace.case_servos.shown_names
 workspace.steps.selectRow(sorted(data.CASE_HELP[2]).index(2))
 app.processEvents()
 assert 'eye_pick_prepare_ms' in workspace.case_servos.shown_names
@@ -140,6 +144,9 @@ for code in ('111+123+111+321', '123+123+124+321'):
     except ValueError:
         pass
 assert host.ser is None
+# Keep the complete pose and freshness set inside the 43/12 fast channels used by the state page.
+assert {'loc_x','loc_y','loc_yaw','loc_valid','loc_zeroed','loc_age_ms'} <= set(action_tuner.LIVE[:43])
+assert {'loc_x','loc_y','loc_yaw','loc_valid','loc_zeroed','loc_age_ms'} <= set(host.action_ble_fast)
 # Diagnose the actual current grab blockers rather than equating received packets with visible objects.
 workspace._update_eye_status(dict(eye_station=1,eye_active=1,eye_step=1,eye_wait=102,eye_disk_flags=0,eye_obs_flags=0),0)
 assert '等有效新圆心' in workspace.eye_status.text()
@@ -154,3 +161,7 @@ assert workspace.pages.isTabEnabled(workspace.pages.indexOf(workspace.stack_csv)
 assert set(data.STACK_ZERO_FIELDS) <= {n for _, names in data.case_parameter_groups(3,0) for n in names}
 from stack_approach_csv import PARAMS as active_stack_params
 assert not {"eye_stack_kp_u","eye_stack_ext_speed"} & {n for n,*_ in active_stack_params}
+
+for kind,step,family in ((1,1,'grab'),(3,0,'stack')):
+ fields={n for _,items in data.case_parameter_groups(kind,step) for n in items}
+ assert {'eye_'+family+'_slew_mix','eye_'+family+'_ka1','eye_'+family+'_kv1'} <= fields

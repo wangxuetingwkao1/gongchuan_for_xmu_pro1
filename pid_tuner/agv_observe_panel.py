@@ -247,7 +247,7 @@ class ObservePanel(W.QWidget):
                 elif code == 0x35:
                     vision_seq, job, type_flags, label, x, y, yaw_cdeg, station, reserved = struct.unpack('<BBBBhhhBB', payload)
                     target_type, flags = type_flags >> 4, type_flags & 15
-                    yaw = yaw_cdeg / 100.0
+                    yaw = 999.0 if yaw_cdeg == 32767 else yaw_cdeg / 100.0
                     identity = ('圆环%d' % label if target_type == 2 else
                                 '圆心' if target_type == 6 else
                                 '取料槽%d' % label if target_type == 4 else '存料槽%d' % label)

@@ -22,6 +22,7 @@ extern volatile EyeSetting eye_grab, eye_place, eye_back, eye_stack, eye_temp;
 extern volatile ArmPose eye_tray_pose, eye_tray_pick_pose, eye_taught[3];
 extern volatile uint8_t eye_cmd, eye_station, eye_active, eye_step, eye_substep;
 extern volatile uint8_t eye_paused;
+extern volatile uint8_t eye_hold_case;
 extern volatile uint8_t eye_block; /* 只读：抓取实际卡点，见面板grab_diagnostics.py。 */
 extern volatile float eye_block_actual, eye_block_limit;
 extern volatile uint8_t eye_batch, eye_item, eye_done, eye_missing, eye_error, eye_wait;
@@ -149,6 +150,11 @@ extern volatile float eye_grab_lift_rpm;
 extern volatile float eye_pick_tray_deg[3], eye_tray_after_deg[3];
 extern volatile float eye_place_prepare_first, eye_place_prepare_next, eye_pick_prepare_ms;
 extern volatile float eye_stack_prepare_deg, eye_back_open_deg, eye_back_open_ms;
+extern volatile ArmPose eye_place_pick_pose;
+extern volatile float eye_place_pick_open_deg, eye_place_pick_close_deg, eye_place_release_deg;
+extern volatile float eye_place_pick_tray_deg[3];
+extern volatile float eye_place_ext_share;
+extern volatile float eye_place_fixed_ext, eye_place_min_ext, eye_place_retract_ext, eye_place_pick_hold_ms;
 
 extern volatile uint8_t eye_grab_yaw_enable;
 extern volatile float eye_grab_yaw_max;
@@ -162,9 +168,22 @@ extern volatile float eye_grab_yaw_floor; /* 抓取平移中的低速纠航可�
 /* 码垛S0独立横移纠航/前馈，其他Case不启用。 */
 extern volatile float eye_stack_move_yaw_p, eye_stack_move_yaw_d, eye_stack_yaw_share, eye_stack_move_yaw_max, eye_stack_slew_mix, eye_stack_yaw_cap;
 extern volatile float eye_stack_wheel_kv[4], eye_stack_wheel_ka[4];
+uint8_t EyeStation_PlaceDriveActive(void);
 uint8_t EyeStation_StackDriveActive(void);
 float EyeStation_StackWheelKv(uint8_t index);
 float EyeStation_StackWheelKa(uint8_t index);
 float EyeStation_StackSlewMix(void);
 
 extern volatile float eye_grab_confirm_ms; /* 高位一次漏检只保留确认，不延长控制帧龄。 */
+
+extern volatile float eye_place_lost_back_mm, eye_place_lost_back_speed;
+
+extern volatile float eye_place_release_ms;
+
+extern volatile float eye_back_assist_step_mm, eye_back_assist_limit_mm;
+
+extern volatile float eye_work_yaw;
+void EyeStation_SetRouteYaw(uint8_t station, uint8_t batch, float yaw);
+
+extern volatile uint8_t eye_place_yaw_mode;
+extern volatile float eye_place_yaw_error;

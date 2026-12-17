@@ -28,7 +28,7 @@ def grab_condition_text(values):
     if step == 251:
         return '已锁定在故障Case251，错误%s；后续帧不会恢复动作，需先复位。' % values.get('eye_error', '--')
     if not values.get('eye_active'):
-        return '尚未启动抓取。'
+        return '本站未启动。'
     code = values.get('eye_block')
     if code is None:
         return '当前固件缺少明确卡点字段；先看顶部实际Case和等待号，不以选中的参数页判断。'
@@ -37,11 +37,15 @@ def grab_condition_text(values):
     if code == 36:return '伸缩端点，底盘申请补位%.1f mm/s（正前负后），限速%.1f。' % (a,b)
     if code == 37:return '底盘前后限位，当前或请求X %.2fmm，限制后目标X %.2fmm。' % (a,b)
     if code == 90:return '放置P0等三环新参考：位图%.0f/%.0f（1=环1、2=环2、4=环3）；此时不取料。' % (a,b)
-    if code == 91:return '放置视觉回准：本环距各自参考XY还差%.2fmm，允许%.2fmm。' % (a,b)
-    if code == 92:return '放置视觉回准：相对yaw差%.2f°，允许%.2f°。' % (a,b)
-    if code == 93:return '放置视觉XY/yaw入窗，已确认%.0f/%.0f张新图。' % (a,b)
-    if code == 94:return '放置P1等本件有效环图（当前标签%.0f，目标环%.0f）；检查站/件号/帧龄。' % (a,b)
-    if code == 95:return '放置P1先回统一观察姿态；伸缩当前%.2f，观察目标%.2fmm。' % (a,b)
+    if code == 91:return 'P3底盘对环，距目标XY还差%.2fmm，允许%.2fmm。' % (a,b)
+    if code == 92:return '放置等%s：距目标还差%.2f°，允许%.2f°。' % ('首件视觉相对yaw' if values.get('eye_place_yaw_mode') == 1 else '记录的定位航向',a,b)
+    if code == 93:return 'P3放置XY与当前采用的航向均入窗，已确认%.0f/%.0f张新图。' % (a,b)
+    if code == 94:return 'P3等本件有效环图（当前标签%.0f，目标环%.0f）；检查站/件号/帧龄。' % (a,b)
+    if code == 95:return 'P3等待观察姿态到位；伸缩当前%.2f，观察目标%.2fmm。' % (a,b)
+    if code == 99:return 'P3丢图小退找环：已退%.2f / %.2fmm，见环立即恢复对准；本次只退一次。' % (a,b)
+    if code == 98:return 'P3圆环贴边：允许底盘纠偏并确认下降。距目标%.2fmm，窗口%.2fmm；贴边图入窗也计确认。' % (a,b)
+    if code == 96:return 'P4先伸出：当前%.2f / 目标%.2fmm；到位才下降。' % (a,b)
+    if code == 97:return 'P4保持伸出下降，当前%.2f mm，目标%.2f mm。三轴到位才松爪。' % (a,b)
     if code == 70:return '放料前底盘离记录车位%.2f mm，允许%.2f mm。' % (a,b)
     if code == 71:return '放料前底盘航向误差%+.2f度，允许%.2f度。' % (a,b)
     if code == 60:return 'G1 等实际观察高度到位：当前%.1f，目标%.1f mm' % (a,b)
@@ -87,6 +91,8 @@ def grab_condition_text(values):
     if code == 33:return '伸缩实际%.2fmm越过允许边界%.2fmm，暂不闭爪。' % (a,b)
     if code == 35:return '固定抓取时伸缩仍在运动：%.0frpm，要求小于%.0frpm。' % (a,b)
     if code == 30:return '全场定位无效，圆心逼近暂停。'
+    if code == 31 and int(values.get('eye_station',0)) == 3 and step == 7:
+        return 'B7中心对中（job0）：相机X误差%.2fmm，仅底盘左右；Y误差%.2fmm不参与本步。对中43不计抓回件数。' % (a,b)
     if code == 31:
         text=('物块跟随已执行；X误差%.2fmm，Y误差%.2fmm。' if step in (2,3) else '本帧继续跟随；相机X误差%.2fmm，Y误差%.2fmm。') % (a,b)
         if 'arm_ext_now' in values and 'eye_ext_error' in values:
@@ -96,5 +102,5 @@ def grab_condition_text(values):
         return text
     wait=int(values.get('eye_wait',0))
     return {100:'还在回初始姿态，尚未开始跟物块。',101:'观察姿态还未完成机构到位确认。',
-            113:'第三件在车盘开20度放下，再抬最高并开140度。',114:'抬升收缩到位后发0x2C入槽复核。',118:'抓回放料收尾：先抬最高，料盘转避碰角，再回工作角和伸缩0，回位完成才发43。',115:'等待匹配0x37；失败回工作位重抓本件，超时保持。',117:'复核失败，云台回工作观察位；不换件/槽位，回位后等本件新坐标继续抓。',116:'已完成上一件，等待下一件job切换，禁止重复抓取。',107:'高位已确认，下降继续跟随；高度与当前图低位XY到位立即闭爪，漏图暂停不抬升。',108:'伸缩还未到当前目标。',109:'已闭爪，正在等夹紧保持时间。',
+            113:'第三件在车盘开20度放下，再抬最高并开140度。',114:'抬升收缩到位后发0x2C入槽复核。',119:'B7等中心物块job0/type3，label为任务码中物理2号环对应槽。对中只发一次43，不计抓回件数。',118:'抓回放料收尾：先抬最高，料盘转避碰角，再回工作角和伸缩0，回位完成才发43。',115:'等待匹配0x37；失败回工作位重抓本件，超时保持。',117:'复核失败，云台回工作观察位；不换件/槽位，回位后等本件新坐标继续抓。',116:'已完成上一件，等待下一件job切换，禁止重复抓取。',107:'高位已确认，下降继续跟随；高度与当前图低位XY到位立即闭爪，漏图暂停不抬升。',108:'伸缩还未到当前目标。',109:'已闭爪，正在等夹紧保持时间。',
             110:'底盘原位停车，机构回车盘放料。',111:'已抓稳，正在抬高。',112:'G1高位跟随，等两张入窗且帧间变化合格的新图。'}.get(wait,'本步执行或正在切换。')

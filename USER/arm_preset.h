@@ -6,6 +6,8 @@ void ArmTransit_Start(ArmPose pose, float safe_lift);
 uint8_t ArmTransit_Update(void);
 void ArmPose_Move(ArmPose pose);
 uint8_t ArmPose_At(ArmPose pose);
+uint8_t ArmRear_View(volatile EyeSetting *p, uint8_t slot, volatile uint8_t *phase);
+uint8_t ArmRear_Extended(ArmPose target, float observe_lift);
 void ArmPreset_Start(ArmPose pose, uint8_t close, float safe_lift, uint8_t wait_tray);
 uint8_t ArmPreset_Update(void);
 void ArmPreset_Cancel(void);

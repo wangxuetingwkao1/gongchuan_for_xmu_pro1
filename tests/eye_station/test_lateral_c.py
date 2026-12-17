@@ -7,11 +7,12 @@ exec(source.split('with tempfile.TemporaryDirectory')[0].replace("ROOT = Path(__
 header=(root/'USER/agv_navigation.h').read_text(encoding='utf-8-sig')
 lat=header[header.index('#define AGV_LAT_V1'):header.index('extern volatile uint32_t lat_gyro_stamp;')]
 base=(root/'RCSLIB/RCS_BaseMove.c').read_text(encoding='utf-8-sig')
-mix=base[base.index('static void BaseMove_Output'):base.index('void BaseMove_P2P(')]
+mix=base[base.index('/* 跑点模式3独立参数'):base.index('void BaseMove_P2P(')]
 init=base[base.rindex('static void Wheel_Init'):].split('\n}')[0]+'\n}'
 test=HEAD+lat+decls+''.join(function(n) for n in ('Base_Rel_Finish','Base_Rel_Update'))+r'''
 #include <stdlib.h>
-static uint8_t test_grab_active, test_stack_active;
+static uint8_t test_grab_active, test_stack_active, test_place_active;
+uint8_t EyeStation_PlaceDriveActive(void){return test_place_active;}
 static float test_stack_ka[4],test_stack_kv[4];
 volatile float stack_sp_P=6,stack_sp_I=.15f,stack_sp_D=.2f;
 static float used_p[4],used_i[4],used_d[4];
@@ -185,6 +186,49 @@ int main(void){
  }
  test_stack_active=0;BaseMove_Output(0,0,0);
  for(int i=0;i<4;i++)assert(used_p[i]==8&&base_move_node[i].Current==0);
+ test_place_active=1;
+ for(int sign=-1;sign<=1;sign+=2){
+  BaseMove_Output(sign*100,0,0);
+  for(int i=0;i<4;i++)assert(base_move_node[i].Current==(i<2?-240*sign:0)&&used_p[i]==8);
+  BaseMove_Output(0,0,0);BaseMove_Output(0,100,0);
+  for(int i=0;i<4;i++)assert(base_move_node[i].Current==0);
+  BaseMove_Output(0,0,0);
+ }
+ test_place_active=0;BaseMove_Output(100,0,0);
+ for(int i=0;i<4;i++)assert(base_move_node[i].Current==0);
+
+ // Main-route context uses its independent measured 1000mm/s mode3 profile.
+ lat_phase=0;test_place_active=test_stack_active=test_grab_active=0;field_limit=0;
+ for(int i=0;i<4;i++){test_grab_ka[i]=test_grab_kv[i]=0;}
+ assert(nav_lat_enable==1&&nav_lat_cfg.sway_p==3.5f&&fabsf(nav_lat_cfg.sway_d-.18f)<.00001f);
+ for(int i=0;i<4;i++)assert(nav_lat_cfg.wheel_ka[i]==(i<2?4:0));
+ for(int sign=-1;sign<=1;sign+=2){
+  BaseMove_Output(0,0,0);action_localization_pose.yaw=40;nav_yaw_error=-90; // deliberately stale old nav error
+  BaseMove_NavBegin(40+sign*2,1000,.4f);
+  now+=7000;BaseMove_Output(sign*1000,0,sign*.1f);
+  assert(nav_lat_active&&fabsf(nav_lat_error-sign*2)<.001f);
+  assert(fabsf(base_body_w-sign*7*.01745329252f)<.001f);
+  assert(base_move_node[0].Current!=0||base_move_node[1].Current!=0);
+  assert(base_move_node[2].Current==0&&base_move_node[3].Current==0);
+  for(int k=0;k<160;k++){now+=7000;BaseMove_Output(sign*1000,0,sign*.1f);}
+  float steady=base_body_w;
+  action_localization_pose.yaw+=sign*.5f;now+=10000;
+  BaseMove_NavBegin(40+sign*2,1000,.4f);BaseMove_Output(sign*1000,0,0);
+  assert(sign*base_body_w>0&&fabsf(base_body_w)<fabsf(steady));
+  BaseMove_NavEnd();BaseMove_Output(sign*1000,0,.1f);
+  assert(!nav_lat_active&&fabsf(base_body_w-.1f)<.0001f);
+  for(int i=0;i<4;i++)assert(base_move_node[i].Current==0);
+  BaseMove_Output(0,0,0);
+ }
+ BaseMove_NavBegin(43,1000,.4f);BaseMove_Output(0,0,.3f);
+ assert(!nav_lat_active&&fabsf(base_body_w-.3f)<.0001f); // pure turn unchanged
+ BaseMove_Output(0,1000,.2f);assert(!nav_lat_active&&fabsf(base_body_w-.2f)<.0001f); // longitudinal unchanged
+ for(int i=0;i<4;i++)assert(base_move_node[i].Current==0);
+ BaseMove_NavEnd();BaseMove_Output(0,0,0);
+ nav_lat_enable=0;BaseMove_NavBegin(50,1000,.4f);BaseMove_Output(1000,0,.2f);
+ assert(!nav_lat_active&&fabsf(base_body_w-.2f)<.0001f);
+ BaseMove_NavEnd();nav_lat_enable=1;
+
  puts("PASS lateral: yaw budget, baseline, legacy, four-wheel FF, start, brake, reversal, zero, bounds, stop");
 }
 '''

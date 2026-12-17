@@ -26,7 +26,7 @@ static ArmPose Targets(void)
 /* 放置P3/P4单Case与正式放料采用同一组实际机构容差。 */
 static uint8_t CasePoseAt(ArmPose p)
 {
-    if (eye_test_station == 2 && (eye_test_case == 3 || eye_test_case == 4))
+    if ((eye_test_station == 2 || eye_test_station == 4) && (eye_test_case == 3 || eye_test_case == 4))
         return ArmMotor_Ready() && fabsf(p.yaw - arm_yaw_now) <= eye_place_pose_deg &&
                fabsf(p.ext - arm_ext_now) <= eye_place_pose_mm &&
                fabsf(p.lift - arm_lift_now) <= eye_place_pose_mm;
@@ -138,26 +138,14 @@ static void Start(void)
         case 0:
             Move((ArmPose){arm_work_yaw, setting->observe_ext, setting->observe_lift}, 1, 1);
             break;
-        case 2: Preset(eye_tray_pick_pose, 1, 1); break;
-        case 3: /* 放置用当前环固定姿态；暂存保留原单步观察位。 */
-            if (st == 2)
-                Move((ArmPose){arm_work_yaw + setting->ring_yaw[eye_test_ring - 1],
-                               setting->ring_ext[eye_test_ring - 1],
-                               eye_place_ring_lift[eye_test_ring - 1]}, 1, 0);
-            else
-                Move((ArmPose){arm_work_yaw, eye_temp_view_ext, setting->approach_lift}, 1, 0);
+        case 2: Preset(eye_place_pick_pose, 1, 1); break;
+        case 3: /* 复用正式观察动作，单步不驱动底盘。 */
+            goal = (ArmPose){arm_work_yaw, setting->observe_ext, setting->observe_lift};
+            mode = 8;
             break;
-        case 4: /* 手动对好XY后，仅验证补伸和下降。 */
-            if (st == 2)
-                goal = (ArmPose){arm_work_yaw + setting->ring_yaw[eye_test_ring - 1],
-                                 setting->ring_ext[eye_test_ring - 1],
-                                 eye_place_ring_lift[eye_test_ring - 1]};
-            else
-            {
-                goal.ext += eye_temp_extra_mm;
-                goal.lift = setting->contact_lift;
-            }
-            Move(goal, 0, 0);
+        case 4: /* 先在观察高度伸到放料伸出，再下降，不松爪。 */
+            goal = (ArmPose){arm_work_yaw, eye_place_fixed_ext, setting->contact_lift};
+            mode = 9;
             break;
         case 1: Finish(4, 0); return;
         default: Finish(5, 6); return;
@@ -251,6 +239,22 @@ uint8_t EyeCaseTest_Update(void)
     if (mis_stop || route_estop) { Finish(3, 3); return 1; }
     if (!ArmMotor_Ready()) { Finish(5, 2); return 1; }
     if (eye_test_ms > eye_timeout_ms) { Finish(5, 7); return 1; }
+    if (mode == 8 || mode == 9)
+    {
+        if (!(eye_place_min_ext >= eye_ext_min && goal.ext >= eye_ext_min && goal.ext <= eye_place_fixed_ext) || !Range((ArmPose){goal.yaw, goal.ext, setting->observe_lift}))
+        {
+            Finish(5, 4);
+            return 1;
+        }
+        if (mode == 8)
+        {
+            if (ArmRear_View(setting, eye_test_slot, &eye_test_phase)) Finish(2, 0);
+            return 1;
+        }
+        if (!ArmRear_Extended(goal, setting->observe_lift)) return 1;
+        eye_test_phase = 2;
+        mode = 1;
+    }
     if (mode == 7)
     {
         if (ArmFixedPlace_Update()) Finish(2, 0);

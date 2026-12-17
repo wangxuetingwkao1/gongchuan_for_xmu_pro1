@@ -18,8 +18,8 @@ int main(void){
  arm_ext_zero=12345;arm_lift_zero=-23456;ArmMotor_Hold();
  eye_place_calibrated=eye_temp_calibrated=eye_stack_calibrated=1;
  for(uint8_t s=1;s<=5;s++)finish(s);
- assert(done43==15);
- puts("PASS signed actual five-station paths: source mm/rotor factors, negative extension/lift directions, nonzero origins, 15 real completion events, actual close/release gates");
+ assert(done43==16);
+ puts("PASS signed actual five-station paths: source mm/rotor factors, negative extension/lift directions, nonzero origins, 16 real completion events (back center43 + 15 item events), actual close/release gates");
  return 0;
 }
 '''

@@ -3,6 +3,7 @@
 #include "rcs.h"
 #include "vision_cmd.h"
 #include "agv_actions.h"
+#include "agv_navigation.h"
 
 volatile Action_Pose action_localization_pose;
 volatile Action_Recovery_Record action_recovery;
@@ -412,8 +413,12 @@ uint8_t Action_Localization_RelativeMoveTo(float x, float y, float yaw, float sp
 /* 仅主表跑点使用。起转、分段和最终复核统一门限，连续3个控制周期确认。 */
 uint8_t Action_Localization_NavMoveTo(float x, float y, float yaw, float speed, float turn_speed, uint8_t longitudinal)
 {
-    return Action_MoveTo(x, y, yaw, speed, turn_speed, longitudinal ? 2U : 1U,
-                         NAV_FINISH_MM, NAV_TURN_DEG, 3U);
+    /* 范围只包住本次主表跑点，返回即撤销，不串入相对点动或四状态机。 */
+    BaseMove_NavBegin(yaw, speed, turn_speed);
+    uint8_t arrived = Action_MoveTo(x, y, yaw, speed, turn_speed, longitudinal ? 2U : 1U,
+                                  NAV_FINISH_MM, NAV_TURN_DEG, 3U);
+    BaseMove_NavEnd();
+    return arrived;
 }
 
 uint8_t Action_Localization_LongitudinalMoveTo(float x, float y, float yaw, float speed, float turn_speed)

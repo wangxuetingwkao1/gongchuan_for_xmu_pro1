@@ -1,4 +1,4 @@
-#include "route_exec.h"
+﻿#include "route_exec.h"
 #include "mech_calibration.h"
 #include "agv_actions.h"
 #include "agv_mission.h"
@@ -349,6 +349,13 @@ uint8_t RouteExec_OnFrame(uint8_t code, const uint8_t *d, uint8_t len)
         RequestPath(d, 1);
         return 1;
     }
+    if (code == 0x46 && len == 6)
+    {
+        /* 视觉强启：与板端启动/45同走视觉全流程入口，不当作未知区域。 */
+        if (d[0] == 1U)
+            (void)RouteExec_StartVisionFlow();
+        return 1;
+    }
     if (len != 6)
         return 0;
     if (code == 0x21)
@@ -517,7 +524,15 @@ static uint8_t Move(float x, float y, float yaw, float speed, float dead)
     float right, front;
     float scale = dist > 0 ? v / dist : 0;
     Action_Localization_FieldVelocityToBody(dx * scale, dy * scale, &right, &front);
+    /* 节点跑点也使用同组补偿；搜索22/粗移23继续走各自原控制。 */
+#ifdef AGV_LAT_V1
+    if (route_busy && !shift_pending && ring_shift_state != 2 && !search_active)
+        BaseMove_NavBegin(yaw, route_speed, route_turn_speed);
+#endif
     BaseMove_BackRight(-front, right, Clamp(err * 2 * DEG2RAD, route_turn_speed));
+#ifdef AGV_LAT_V1
+    BaseMove_NavEnd();
+#endif
     return 0;
 }
 static void StationAt(uint8_t station, uint8_t batch)
@@ -533,6 +548,9 @@ static void StationAt(uint8_t station, uint8_t batch)
         route_phase = 8;
     if (!station || !route_auto_work)
         return;
+    /* 路径模式用本次路径终点角；原跑点模式用最终作业点表角。 */
+    float work_yaw = mode == 1 ? points[route_count - 1].yaw : AgvNav_Get_Target(legacy_point).yaw;
+    EyeStation_SetRouteYaw(station, batch, work_yaw);
     eye_station = station;
     eye_batch = batch;
     eye_cmd = 1;
@@ -823,10 +841,8 @@ uint8_t RouteExec_Update(void)
         legacy_pending = 0;
         legacy_leg = 0;
         have_path = 0;
-        legacy_point = legacy_step == 3   ? 3
-                       : legacy_step == 6 ? 7
-                       : legacy_step == 8 ? 10
-                                          : legacy_points[legacy_step - 1];
+        /* 原料→粗加工不再经过过渡点3/7；返程过渡点10仍保留。 */
+        legacy_point = legacy_step == 8 ? 10 : legacy_points[legacy_step - 1];
         mis_station = legacy_step;
         mis_zone = legacy_zones[legacy_step - 1];
         mis_phase = 1;

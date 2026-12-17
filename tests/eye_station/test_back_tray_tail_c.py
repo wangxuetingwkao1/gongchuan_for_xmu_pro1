@@ -47,6 +47,7 @@ static void back_tray_trace(float angle){
 }
 static void back_done_trace(void){
  if(!eye_active||eye_station!=3)return;
+ if(eye_step==7){assert(eye_item==0);return;} /* 中间物块对中独立43，不计入三件 */
  assert(eye_item<3&&eye_step==6&&!arm_preset_busy);
  assert(deposits[eye_item]==1&&avoidances[eye_item]==1);
  assert(fabsf(arm_yaw_now-arm_work_yaw)<.6f);
@@ -75,10 +76,10 @@ int main(void){
    held[item]=1;
   }
  }
- assert(!eye_active&&eye_done==3&&done43-old_done==3);
+ assert(!eye_active&&eye_done==3&&done43-old_done==4);
  for(int i=0;i<3;i++)assert(completed[i]==1&&held[i]);
  assert(vx==0&&vy==0&&wz==0&&!arm_preset_busy);
- puts("PASS real back flow: early storage angles25/140/260, no avoidance before deposit, release160/160/20, lift before avoidance0/124/252, all three home before exactly43, delayed-tray hold, no verification dependency");
+ puts("PASS real back flow: center43 plus three item43, early storage angles25/140/260, no avoidance before deposit, release160/160/20, lift before avoidance0/124/252, all three home before item43, delayed-tray hold, no verification dependency");
 }
 '''
 with tempfile.TemporaryDirectory(prefix='back_tray_tail_') as folder:

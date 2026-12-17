@@ -1,0 +1,113 @@
+diff --git a/agv_vision/agv_vision/serial_bridge_node.py b/agv_vision/agv_vision/serial_bridge_node.py
+index bccc46b..dd87ed3 100644
+--- a/agv_vision/agv_vision/serial_bridge_node.py
++++ b/agv_vision/agv_vision/serial_bridge_node.py
+@@ -129,7 +129,7 @@ class SerialBridgeNode(ImuSerialMixin, Node):
+ 
+         格式:
+           "MOVE_ABS x_mm y_mm yaw_cdeg" - 场地绝对位姿；航向逆时针为正
+-          "MOVE_ABS zone_id" - 起点 0 或暂存区 4
++          "MOVE_ABS zone_id" - 区域号 0~4，由下位机查实测跑点表
+           "MOVE_REL x y time" - 相对移动
+           "ROTATE angle speed" - 旋转
+           "LED on/off" - LED
+diff --git a/agv_vision/agv_vision/serial_protocol.py b/agv_vision/agv_vision/serial_protocol.py
+index 82613bc..7e753a6 100644
+--- a/agv_vision/agv_vision/serial_protocol.py
++++ b/agv_vision/agv_vision/serial_protocol.py
+@@ -717,10 +717,8 @@ class STM32Protocol(VisionObservationMixin, RingShiftProtocolMixin):
+         return self._send_frame(self.CMD_CRANE_EXECUTE, bytes([action, slot]) + bytes(4))
+ 
+     def car_move_to_zone(self, zone_id):
+-        """0x21：起点和暂存区仍由 STM32 查表。"""
++        """0x21：区域号 0~4 由 STM32 查本站实测跑点表。"""
+         zone = self._int_field(zone_id, 0, 4, 'zone_id')
+-        if zone not in (0, 4):
+-            raise ValueError('zones 1–3 require absolute field coordinates')
+         self.is_car_reached = False
+         return self._send_frame(self.CMD_MOVE_ABS, bytes([zone]) + bytes(5))
+ 
+diff --git a/agv_vision/agv_vision/task_manager_node_manual.py b/agv_vision/agv_vision/task_manager_node_manual.py
+index 1b3bdce..cf5a42b 100644
+--- a/agv_vision/agv_vision/task_manager_node_manual.py
++++ b/agv_vision/agv_vision/task_manager_node_manual.py
+@@ -2,8 +2,8 @@
+ """完整任务状态机（手动按键推进导航版本）。
+ 
+ 导航指令按原任务逻辑发送，通过手动按键补充 car_reach 信号推进地点间的状态转移。
+-默认 send_nav_cmd=true，每次进入导航阶段连发 10 条 MOVE_ABS，由串口桥编码为 0x21。
+-仅测试手动状态、不发导航时，可用 --ros-args -p send_nav_cmd:=false。
++默认 send_nav_cmd=true，每次进入导航阶段连发 10 条 MOVE_ABS 区域号，由串口桥编码为 0x21。
++区域号 0~4 由下位机查本站实测跑点表；仅测试手动状态、不发导航时，可用 --ros-args -p send_nav_cmd:=false。
+ 可从当前目录直接运行:
+   python3 task_manager_node_manual.py
+ 本节点复用 /camera/image_raw，需另外启动 camera_node 和 serial_bridge_node。
+@@ -944,12 +944,8 @@ class TaskManagerNodeManual(HeartbeatTaskMixin, Node):
+         self._nav_prompt_shown = False
+ 
+         if self.send_nav_cmd:
+-            if zone_id in (1, 2, 3):
+-                batch = 1 if zone_id == 1 else self.current_batch
+-                x_mm, y_mm, yaw_cdeg = self.nav_targets[(zone_id, batch)]
+-                command = f'MOVE_ABS {x_mm} {y_mm} {yaw_cdeg}'
+-            else:
+-                command = f'MOVE_ABS {zone_id}'
++            # 下位机当前只按旧区域号查实测跑点表；不要发送视觉坐标，避免帧/目的地不一致。
++            command = f'MOVE_ABS {zone_id}'
+             for _ in range(10):
+                 self.pub_serial_cmd.publish(String(data=command))
+             self.get_logger().info(f'区域 {zone_id} 导航指令已发布: {command} ×10 '
+diff --git a/agv_vision/test/test_serial_protocol_frames.py b/agv_vision/test/test_serial_protocol_frames.py
+index ac9b774..1e27c9a 100644
+--- a/agv_vision/test/test_serial_protocol_frames.py
++++ b/agv_vision/test/test_serial_protocol_frames.py
+@@ -87,6 +87,9 @@ class SerialProtocolFrameTest(unittest.TestCase):
+             ('MOVE_ABS 76 -1097 0', '39 21 4c 00 b7 fb 00 00 21 ff'),
+             ('MOVE_ABS 1930 -1054 18000', '39 21 8a 07 e2 fb 50 46 a3 ff'),
+             ('MOVE_ABS 0', '39 21 00 00 00 00 00 00 21 ff'),
++            ('MOVE_ABS 1', '39 21 01 00 00 00 00 00 20 ff'),
++            ('MOVE_ABS 2', '39 21 02 00 00 00 00 00 23 ff'),
++            ('MOVE_ABS 3', '39 21 03 00 00 00 00 00 22 ff'),
+             ('MOVE_ABS 4', '39 21 04 00 00 00 00 00 25 ff'),
+         ):
+             with self.subTest(command=command):
+@@ -95,11 +98,11 @@ class SerialProtocolFrameTest(unittest.TestCase):
+                 self.assertEqual(self.frame(protocol, 10, 0x21), bytes.fromhex(expected))
+                 protocol._serial.write.reset_mock()
+ 
+-    def test_move_abs_rejects_zone_only_1_to_3_and_ambiguous_or_invalid_coordinates(self):
++    def test_move_abs_accepts_legacy_zones_and_rejects_ambiguous_or_invalid_coordinates(self):
+         protocol = self.protocol()
+         logger = Mock()
+         node = SimpleNamespace(stm32=protocol, get_logger=lambda: logger)
+-        for command in ('MOVE_ABS 1', 'MOVE_ABS 2', 'MOVE_ABS 3', 'MOVE_ABS 0 0 0',
++        for command in ('MOVE_ABS 5', 'MOVE_ABS 0 0 0',
+                         'MOVE_ABS 4 0 0', 'MOVE_ABS 32768 0 0', 'MOVE_ABS 30 -50 18001'):
+             with self.subTest(command=command):
+                 SerialBridgeNode.cmd_callback(node, SimpleNamespace(data=command))
+diff --git a/agv_vision/test/test_task_manager_manual.py b/agv_vision/test/test_task_manager_manual.py
+index c826d26..d1b727b 100644
+--- a/agv_vision/test/test_task_manager_manual.py
++++ b/agv_vision/test/test_task_manager_manual.py
+@@ -98,15 +98,15 @@ class TaskManagerManualTest(unittest.TestCase):
+         for p in reversed(self.patches):
+             p.stop()
+ 
+-    def test_navigation_uses_area1_field_coordinates_for_each_batch(self):
++    def test_navigation_uses_legacy_regions_for_each_batch(self):
+         node = self.node
+         node.send_nav_cmd = True
+         for zone, batch, command in (
+-            (1, 1, 'MOVE_ABS 1024 -102 0'),
+-            (2, 1, 'MOVE_ABS 76 -1097 0'),
+-            (3, 1, 'MOVE_ABS 1930 -1054 18000'),
+-            (2, 2, 'MOVE_ABS 109 -1081 0'),
+-            (3, 2, 'MOVE_ABS 1950 -1006 18000'),
++            (1, 1, 'MOVE_ABS 1'),
++            (2, 1, 'MOVE_ABS 2'),
++            (3, 1, 'MOVE_ABS 3'),
++            (2, 2, 'MOVE_ABS 2'),
++            (3, 2, 'MOVE_ABS 3'),
+             (4, 2, 'MOVE_ABS 4'),
+             (0, 2, 'MOVE_ABS 0'),
+         ):

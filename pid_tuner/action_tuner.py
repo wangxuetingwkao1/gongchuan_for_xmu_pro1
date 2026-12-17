@@ -20,14 +20,14 @@ from chassis_csv import CORE as CHASSIS_CORE, FAST as CHASSIS_FAST, FIELDS as CH
 from back_approach_csv import BackApproachPage, FIELDS as BACK_CSV_FIELDS, PARAMS as BACK_CSV_PARAMS
 from stack_approach_csv import StackApproachPage, PARAMS as STACK_CSV_PARAMS, FIELDS as STACK_CSV_FIELDS, CAL_FIELDS
 from action_tuning_data import (HELP, MECHANICS, APPROACH, COMMON, MOTOR_GROUPS,
-                                TARGETS, MEASURE_FIELDS, CASE_HELP, description, PLACE_REFERENCE_FIELDS)
+                                TARGETS, MEASURE_FIELDS, CASE_HELP, description)
 
 ROOT = Path(__file__).resolve().parents[1]
 CHASSIS_CSV_DIR = ROOT / 'pid_tuner' / 'logs' / 'chassis'
 # 眼在手上固件(eye_station.c)：站内四动作状态/视觉/定位字段名，全部来自 USER/eye_debug_table.inc。
 MECHANISM_LIVE = [
     'arm_ext_now', 'arm_lift_now', 'arm_yaw_now', 'eye_tray_soft', 'eye_claw_soft']
-FAST = MECHANISM_LIVE + ['eye_active', 'eye_step', 'eye_substep', 'eye_station', 'eye_error', 'eye_disk_u', 'eye_disk_v', 'eye_back_cmd_yaw', 'eye_back_cmd_ext', 'eye_back_goal_yaw', 'eye_back_goal_ext', 'eye_du', 'eye_dv', 'eye_disk_flags', 'eye_wait', 'eye_home_done', 'eye_front_valid', 'eye_stable', 'eye_block', 'eye_block_actual', 'eye_block_limit', 'eye_obs_u', 'eye_obs_v', 'eye_obs_flags', 'eye_obs_seq', 'eye_rx_reason', 'eye_target_type', 'eye_target_label', 'eye_ext_error', 'eye_lift_error', 'base_body_right', 'base_body_front', 'base_body_turn', 'loc_x', 'loc_y', 'loc_yaw', 'loc_valid', 'eye_obs_job', 'eye_state_ms', 'eye_wire_count', 'eye_slot', 'eye_test_active', 'eye_test_state', 'eye_test_error']
+FAST = MECHANISM_LIVE + ['loc_x', 'loc_y', 'loc_yaw', 'loc_valid', 'loc_zeroed', 'loc_age_ms', 'eye_hold_case', 'eye_active', 'eye_step', 'eye_substep', 'eye_station', 'eye_error', 'eye_disk_u', 'eye_disk_v', 'eye_back_cmd_yaw', 'eye_back_cmd_ext', 'eye_back_goal_yaw', 'eye_back_goal_ext', 'eye_du', 'eye_dv', 'eye_disk_flags', 'eye_wait', 'eye_home_done', 'eye_front_valid', 'eye_stable', 'eye_block', 'eye_block_actual', 'eye_block_limit', 'eye_obs_u', 'eye_obs_v', 'eye_obs_flags', 'eye_obs_seq', 'eye_rx_reason', 'eye_target_type', 'eye_target_label', 'eye_ext_error', 'eye_lift_error', 'base_body_right', 'base_body_front', 'base_body_turn', 'eye_obs_job', 'eye_state_ms', 'eye_wire_count', 'eye_slot', 'eye_test_active', 'eye_test_state', 'eye_test_error']
 # 机构与圆心优先进入R/B；剩余字段由后台Q持续读回。
 LIVE = FAST + [
     'eye_disk_count', 'arm_feedback_ok', 'eye_ext_error', 'eye_lift_error', 'eye_yaw_target_legacy',
@@ -42,7 +42,9 @@ LIVE = FAST + [
     'eye_wire_color', 'eye_wire_slot', 'eye_wire_ring', 'eye_wire_job', 'eye_wire_station',
     'eye_qr_count', 'eye_qr_bad', 'eye_qr_result', 'arm_work_yaw',
     'eye_setup_ready', 'eye_task_valid', 'eye_min_frames']
-LIVE += PLACE_REFERENCE_FIELDS
+REAR_LIVE = ['eye_place_yaw_mode','eye_place_yaw_error','eye_work_yaw','eye_place_fixed_ext','eye_place_min_ext','eye_align_dead','eye_stack_min_frames'] + [
+    'eye_'+area+'_'+suffix for area in ('place','temp')
+    for suffix in ('target_v','target_u','observe_lift','observe_ext','contact_lift')]
 LIVE += ['eye_verify_state','eye_verify_seq','eye_verify_result','eye_verify_seen','eye_verify_retries']
 LIVE += ['eye_test_station', 'eye_test_case', 'eye_test_slot', 'eye_test_ring', 'eye_test_active', 'eye_test_state', 'eye_test_error', 'eye_test_phase', 'eye_test_ms', 'eye_test_mask']
 LIVE += ['manual_send_state', 'manual_tx39_count', 'manual_tx43_count', 'manual_tx45_count']
@@ -526,7 +528,7 @@ class ActionWorkspace(W.QWidget):
         self.close_diagnosis.setStyleSheet("color:#8a5300;font-size:15px")
         layout.addWidget(self.close_diagnosis)
         self.close_diagnosis.hide()
-        self.visual = W.QLabel('眼在手上：站内四动作 G/P/B/S 用例；参数取自 eye_debug_table.inc（G0~G9 / P0~P4 / B0~B6 / S0~S5）。')
+        self.visual = W.QLabel('眼在手上：站内四动作 G/P/B/S 用例；参数取自 eye_debug_table.inc（G0~G9 / P2~P4 / B0~B6 / S0~S5）。')
         self.visual.setWordWrap(True)
         layout.addWidget(self.visual)
         # 眼在手上入口：站/轮次/命令 + 实时状态 + 收帧摘要（常驻，不随“展开设置”收起）
@@ -561,23 +563,11 @@ class ActionWorkspace(W.QWidget):
         self.skip_align.setVisible(False)
         bar.addWidget(self.skip_align)
         self.freeze_start = W.QCheckBox('到所选Case先暂停')
-        self.freeze_start.setToolTip('眼状态机不支持按 Case 暂停；用“停止/复位”控制。此项无效。')
-        self.freeze_start.setVisible(False)
+        self.freeze_start.setToolTip('启动本站/所选动作时写入eye_hold_case：到所选Case执行前冻结；继续、停止或复位会清除暂停点。')
         bar.addWidget(self.freeze_start)
         self.button(bar, '启动所选动作（eye_cmd=1）', self.start_batch)
         self.button(bar, '停止（eye_cmd=2）', self.eye_stop)
         layout.addLayout(bar)
-        axis_bar = W.QHBoxLayout()
-        axis_bar.addWidget(W.QLabel('放置/暂存轴反向（立即写RAM）：'))
-        self.axis_x_inv = W.QCheckBox('X反向')
-        self.axis_x_inv.setToolTip('勾选写 eye_align_x_dir=-1，取消写 +1；只影响放置与暂存的2号环对齐')
-        self.axis_y_inv = W.QCheckBox('Y反向')
-        self.axis_y_inv.setToolTip('勾选写 eye_align_y_dir=-1，取消写 +1；只影响放置与暂存的2号环对齐')
-        self.axis_x_inv.toggled.connect(lambda checked: self.set_axis_dir('eye_align_x_dir', checked))
-        self.axis_y_inv.toggled.connect(lambda checked: self.set_axis_dir('eye_align_y_dir', checked))
-        axis_bar.addWidget(self.axis_x_inv)
-        axis_bar.addWidget(self.axis_y_inv)
-        layout.addLayout(axis_bar)
         quick = W.QHBoxLayout()
         self.batch_buttons = {}
         for value, name, code in [(1, '抓取', '站1'), (2, '放置', '站2'), (4, '抓回', '站3'), (3, '码垛', '站5')]:
@@ -684,12 +674,14 @@ class ActionWorkspace(W.QWidget):
         会写 eye_colors/eye_rings(批1/批2)+eye_task_valid=1；若真实扫码走 0x81，固件会自行填好。</li>
         <li>入口选定“站/轮次”，勾选“已核对零位方向”，点“启动”即可自动写 eye_station/eye_batch/eye_cmd=1，无需逐项手填。</li>
         <li>抓取 G1高位两帧入窗就下降；G3下降继续低位跟随，实际高度和当前图低位XY到位立即闭爪。②视觉PD / 目标里选择行程组采点。</li>
-        <li>放置与暂存共用P0，码垛独立S0。空爪对中后走固定三环；抓回B1独立调云台和伸缩。</li>
+        <li>放置与暂存已改后爪：P2回车盘取料，P3观察位只对目标环XY并用全场定位yaw纠航，P4先伸出再下降松爪；码垛独立S0。</li>
         <li>回盘：eye_grab_place/ring 角 + 料盘 tray_id1/2/3_deg + eye_tray_* 示教点；夹爪 eye_open/close/release_deg 与 eye_claw_close_ms。</li></ol>
         <h3>状态与视觉</h3><p>状态看 eye_active/eye_step/eye_substep/eye_wait/eye_error/eye_done/eye_missing；
         收帧看 eye_rx_count/bad/old、eye_obs_seq/job/flags/u/v、eye_disk_u/v（圆心X/Y），rx_count 2 秒不涨显示“停”。</p>
         <h3>全场定位</h3><p>loc_* 实时；field_reverse_x/y 与 field_axes_confirmed 决定车体X/Y翻转与方向确认；
         loc_request(1Action/2G431)、loc_zero_cmd(1停区1清零/2停区2对齐)、zone2_x/y/yaw。</p>
+        <h3>Case暂停/复位</h3><p>“当前Case”在下一个调度周期冻结当前Case；“所选Case”把暂停点设到左侧选中的Case执行前，不重启流程。
+        “继续/取消”清除Case暂停并恢复继续，不重置进度；“复位进度”复位本站并清暂停。启动时勾选“到所选Case先暂停”会把暂停点随启动写入。</p>
         <h3>点动与保存</h3><p>跑点后到③机构点动 / 测距离，点“退出跑点，切换机构点动”，等回读确认后再点动。
         应用并回读=写板上RAM；保存JSON=备份已回读参数；加载JSON仅填输入框；写回源码需重编烧录。</p>''')
         self.pages.addTab(help_page, '怎么调 / 参数保存')
@@ -801,6 +793,18 @@ class ActionWorkspace(W.QWidget):
         row.addStretch(1)
         if hasattr(layout, 'addLayout'):
             layout.addLayout(row)
+        case_row = W.QHBoxLayout()
+        case_row.addWidget(W.QLabel('Case暂停/复位：'))
+        self.case_hold_current_button = self.button(case_row, '当前Case', self.hold_current)
+        self.case_hold_current_button.setToolTip('请求在当前眼状态机Case执行前冻结；到点后底盘停车、机构保持，点“继续/取消”恢复。')
+        self.case_hold_selected_button = self.button(case_row, '所选Case', self.hold_selected)
+        self.case_hold_selected_button.setToolTip('请求到左侧所选Case执行前冻结；不重启流程，点“继续/取消”恢复。')
+        self.case_continue_button = self.button(case_row, '继续/取消', self.eye_continue)
+        self.case_continue_button.setToolTip('清除Case暂停并继续；也恢复eye_paused，不重置进度。')
+        self.case_reset_button = self.button(case_row, '复位进度', self.reset_progress)
+        self.case_reset_button.setToolTip('复位本站进度并清除Case暂停；不启动。')
+        case_row.addStretch(1)
+        layout.addLayout(case_row)
         # 任务码：15字符 "CCC+RRR+CCC+RRR"（批1颜色+批1环+批2颜色+批2环）。
         code_row = W.QHBoxLayout()
         code_row.addWidget(W.QLabel('任务码'))
@@ -835,6 +839,35 @@ class ActionWorkspace(W.QWidget):
             self.panel.fail(str(error))
             return False
 
+    def supports_case_hold(self):
+        if any(item['name'] == 'eye_hold_case' for item in self.host.table.values()):
+            return True
+        if not self.host.link:
+            # 离线时按本工程源码预览；正式连接后只认板上参数表。
+            try:
+                return 'eye_hold_case' in local_catalog()
+            except Exception:
+                return False
+        return False
+
+    def selected_case_step(self):
+        row = self.steps.currentRow() if hasattr(self, 'steps') else -1
+        if row < 0:
+            return None
+        item = self.steps.item(row, 0)
+        if item is None:
+            return None
+        try:
+            return int(item.text())
+        except ValueError:
+            return None
+
+    def selected_hold_payload(self):
+        if not getattr(self, 'freeze_start', None) or not self.freeze_start.isChecked():
+            return 0
+        step = self.selected_case_step()
+        return 0 if step is None else step + 1
+
     def eye_start(self):
         values = []
         if getattr(self, 'eye_setup_chk', None) is not None and self.eye_setup_chk.isChecked():
@@ -842,7 +875,12 @@ class ActionWorkspace(W.QWidget):
         if getattr(self, 'eye_task_chk', None) is not None and self.eye_task_chk.isChecked():
             values.append(('eye_task_valid', 1))
         values += [('eye_station', self.eye_station_box.currentData()),
-                   ('eye_batch', self.eye_batch_box.currentData()), ('eye_cmd', 1)]
+                   ('eye_batch', self.eye_batch_box.currentData())]
+        if self.supports_case_hold():
+            values.append(('eye_hold_case', self.selected_hold_payload()))
+        elif getattr(self, 'freeze_start', None) and self.freeze_start.isChecked():
+            self.host.log('当前固件没有eye_hold_case，Case启动暂停未写入；请重烧新固件')
+        values.append(('eye_cmd', 1))
         self.eye_write(values, '启动')
 
     def eye_stop(self):
@@ -852,15 +890,15 @@ class ActionWorkspace(W.QWidget):
         self.eye_write([('eye_cmd', 4)], '暂停')
 
     def eye_continue(self):
-        self.eye_write([('eye_cmd', 5)], '继续')
+        self.eye_write([('eye_cmd', 5)], '继续/清除Case暂停')
 
     def eye_reset(self):
-        self.eye_write([('eye_cmd', 3)], '复位')
+        self.eye_write([('eye_cmd', 3)], '复位/清除Case暂停')
 
     def read_eye_status(self):
         if not self.panel.begin_operation():
             return
-        wanted = ['eye_active', 'eye_paused', 'eye_step', 'eye_substep', 'eye_error', 'eye_wait', 'eye_done', 'eye_missing',
+        wanted = ['eye_active', 'eye_paused', 'eye_hold_case', 'eye_step', 'eye_substep', 'eye_error', 'eye_wait', 'eye_done', 'eye_missing',
                   'eye_station', 'eye_batch', 'loc_valid', 'arm_feedback_ok',
                   'eye_rx_count', 'eye_rx_bad', 'eye_rx_old', 'eye_obs_seq', 'eye_obs_job', 'eye_obs_flags',
                   'eye_obs_u', 'eye_obs_v', 'eye_disk_u', 'eye_disk_v', 'eye_wire_count', 'eye_rx_reason',
@@ -870,7 +908,7 @@ class ActionWorkspace(W.QWidget):
                    'eye_circle_stop_v', 'eye_circle_stop_u', 'eye_circle_dead', 'eye_min_frames', 'eye_frame_ms',
                    'eye_front_x', 'eye_front_y', 'eye_front_yaw',
                    'base_body_right', 'base_body_front', 'base_body_turn', 'eye_ext_error', 'eye_lift_error']
-        wanted += MECHANISM_LIVE + PLACE_REFERENCE_FIELDS
+        wanted += MECHANISM_LIVE + REAR_LIVE
         present = {item['name'] for item in self.host.table.values()}
         names = [name for name in wanted if name in present]
         try:
@@ -943,10 +981,19 @@ class ActionWorkspace(W.QWidget):
                      106:'高位确认相对稳定', 107:'下降继续低位跟随，高度和XY到位立即闭爪',
                      108:'等实际伸缩到当前目标', 109:'闭爪保持等待',
                      110:'底盘原位停车，机构回车盘放料', 111:'抓稳后抬高', 112:'高位跟随物块，等XY进窗'}
+        hold = int(d.get('eye_hold_case', 0))
+        if hold:
+            if int(d.get('eye_active', 0)) and int(d.get('eye_step', 0)) == hold - 1:
+                self.eye_status.setText(self.eye_status.text() + '\nCase暂停：已冻结在 Case%d，点“继续/取消”恢复。' % (hold - 1))
+            else:
+                self.eye_status.setText(self.eye_status.text() + '\nCase暂停：计划在 Case%d 执行前冻结。' % (hold - 1))
         if int(d.get('eye_station', 0)) == 1 and int(d.get('eye_active', 0)) and int(d.get('eye_step', 0)) < 250:
             self.eye_status.setText(self.eye_status.text() + '\n抓取正在等：' + grab_wait.get(int(d.get('eye_wait', 0)), '本步执行/切换'))
         if int(d.get('eye_station', 0)) in (2,4):
-            self.eye_status.setText(self.eye_status.text() + '\n三环参考位图 %s/7；当前回准环%s，目标相机XY=(%s,%s)。P0收参考，P1逐件视觉回准，取料后固定姿态放料。' % (num('eye_place_ref_mask'),num('eye_place_align_ring'),num('eye_place_align_x'),num('eye_place_align_y')))
+            area = 'eye_temp_' if int(d['eye_station']) == 4 else 'eye_place_'
+            self.eye_status.setText(self.eye_status.text() + '\n后爪 P3 固定伸出 %s mm，观察高 %s mm，底盘对环 XY=(%s, %s)，半径 %s mm，%s 张新图，同时要求路线yaw到位。P4 先伸到 %s mm，再下降到 %s mm。' % (
+                num(area+'observe_ext',2),num(area+'observe_lift',2),num(area+'target_v',2),num(area+'target_u',2),
+                num('eye_stack_align_dead',2),num('eye_stack_min_frames'),num('eye_place_fixed_ext',2),num(area+'contact_lift',2)))
         if int(d.get('eye_step', 0)) == 251 or int(d.get('eye_station', 0)) in (1,2,4) or (int(d.get('eye_station', 0)) == 5 and int(d.get('eye_step', 0)) in (0, 250)):
             self.eye_status.setText(self.eye_status.text() + '\n【当前条件】' + grab_condition_text(d))
         if int(d.get('eye_error', 0)) == 31:
@@ -973,7 +1020,7 @@ class ActionWorkspace(W.QWidget):
         def flag_text(name):
             if name not in d: return '--'
             flags = int(d[name])
-            return '%d（%s）' % (flags, '不可见' if not flags & 1 else '触边/歧义，不用于抓取' if flags & 6 else '标记可见，仍需新帧与任务匹配')
+            return '%d（%s）' % (flags, '不可见' if not flags & 1 else '同色多目标' if flags & 4 else '贴边，P3可纠偏并确认下降' if flags & 2 else '标记可见，仍需新帧与任务匹配')
         self.eye_vision.setText(self.eye_vision.text() + '\n圆心原帧标志=%s；本件物块缓存标志=%s。' % (flag_text('eye_disk_flags'), flag_text('eye_obs_flags')))
 
 
@@ -1239,7 +1286,15 @@ class ActionWorkspace(W.QWidget):
             self.eye_write([('test_send_resp', value)], '发0x%02X；不改变板端进度' % code)
 
     def hold_selected(self):
-        self.eye_reset()
+        if not self.supports_case_hold():
+            self.host.log('当前固件没有eye_hold_case；请重烧新固件后再用Case暂停')
+            return
+        step = self.selected_case_step()
+        if step is None:
+            self.host.log('没有选中Case，无法设置Case暂停')
+            return
+        self.eye_write([('eye_hold_case', step + 1)], '到所选Case暂停')
+        self.notice.setText('已设置到 Case%d 执行前冻结（不重启流程）；点“继续/取消”清除暂停并继续。' % step)
 
     def visual_flow_text(self):
         d, now = self.host.mission_values, time.monotonic()
@@ -1258,7 +1313,30 @@ class ActionWorkspace(W.QWidget):
             done, miss, wait, err, ('已停止，需复位' if step == 250 else '故障锁定，需复位' if step == 251 else '运行中') if active else '空闲'))
 
     def hold_current(self):
-        self.eye_stop()
+        if not self.supports_case_hold():
+            self.host.log('当前固件没有eye_hold_case；请重烧新固件后再用Case暂停')
+            return
+        if not self.panel.begin_operation():
+            return
+        def checked():
+            d = self.panel.cache
+            if not int(d.get('eye_active', 0)) or int(d.get('eye_step', 0)) >= 250:
+                self.panel.fail('当前没有正在执行的眼动作Case')
+                return
+            step = int(d.get('eye_step', 0))
+            try:
+                self.panel.transact(
+                    self.panel.commands([('eye_hold_case', step + 1)]) + self.panel.queries(['eye_hold_case']),
+                    self.panel.end_operation)
+            except ValueError as error:
+                self.panel.fail(str(error))
+                return
+            self.host.log('已请求在当前Case%d执行前冻结；点“继续/取消”清除暂停并继续' % step)
+            self.notice.setText('已请求在当前 Case%d 执行前冻结；机构已下发的目标继续到位，点“继续/取消”恢复。' % step)
+        try:
+            self.panel.transact(self.panel.queries(['eye_active', 'eye_step']), checked)
+        except ValueError as error:
+            self.panel.fail(str(error))
 
     def guarded_command(self, command, *, idle_only=False):
         """新版先在板端结束其他任务，再发一次点动。"""
@@ -1722,19 +1800,28 @@ class ActionWorkspace(W.QWidget):
         fam = KIND_FAMILY[kind]
         def val(name, dec=3):
             return '--' if name not in self.host.value_times or name not in d else ('%.*f' % (dec, d[name]))
-        if kind in (2, 3):
+        if kind == 3:
             stack = kind == 3
             fam = 'stack' if stack else ('temp' if self.eye_station_box.currentData() == 4 else 'place')
             base = 'eye_stack_align_' if stack else 'eye_align_'
             key = 'eye_' + fam + '_'
             text = '%s 空爪对中 XY=(%s, %s) mm，%s' % (
                 'S0' if stack else 'P0', val(base+'x'), val(base+'y'),
-                '全场定位航向0°' if stack else '视觉相对yaw纠偏')
+                '路线表作业航向' if stack else '视觉相对yaw纠偏')
             text += '\n底盘 P=%s D=%s，%s。先抬净，再按固定三环放到%s mm。' % (
                 val(base+'kp'), val(base+'kd'), '倍率='+val('eye_stack_base_gain') if stack else '放置与暂存共用',val(key+'contact_lift'))
+        elif kind == 2:
+            area = 'eye_temp_' if self.eye_station_box.currentData() == 4 else 'eye_place_'
+            text = 'P3 目标 X向右=%s / Y向下=%s mm。底盘调两轴；首件视觉校正yaw，后两件按记录航向；到位才下降松爪。XY 半径 %s mm，确认 %s 张新图。固定伸出 %s mm，升降 %s → %s mm。' % (
+                val(area+'target_v'), val(area+'target_u'), val('eye_align_dead'),val('eye_stack_min_frames',0),
+                val(area+'observe_ext'),val(area+'observe_lift'),val(area+'contact_lift'))
         else:
             text = '%s：相机目标 X向右=%s / Y向下=%s mm' % (KINDS[kind], val(ty), val(tx))
-        if not d.get('eye_active') or int(d.get('eye_step', 0)) >= 250 or int(d.get('eye_obs_flags', 0)) != 1:
+        flags = int(d.get('eye_obs_flags', 0))
+        usable = bool(flags & 1) and not bool(flags & (4 if kind == 2 else 6))
+        if kind in (2,3): text += '\n定位保持yaw=%s°，容差=%s°。' % (val('eye_work_yaw'),val('eye_stack_yaw_dead'))
+        if kind == 2: text += '\n航向来源=%s（0路线/1首件视觉/2记录定位），当前误差=%s°。' % (val('eye_place_yaw_mode',0),val('eye_place_yaw_error'))
+        if not d.get('eye_active') or int(d.get('eye_step', 0)) >= 250 or not usable:
             text += '\n当前没有有效逼近，以下为最后控制误差。'
         text += '\n控制误差 Y=%s / X=%s mm' % (val('eye_du'), val('eye_dv'))
         if kind in (1, 4):
@@ -1837,8 +1924,8 @@ def configure_action_window(host):
     host.telemetry_names = LIVE
     host.fast_telemetry_names = FAST
     # BLE每帧12路。采行程时位置和航向必须来自同一帧，不能等慢通道轮询。
-    host.action_ble_fast = MECHANISM_LIVE + ['eye_step','eye_disk_u','eye_disk_v',
-                                             'loc_x','loc_y','loc_yaw','loc_valid']
+    host.action_ble_fast = MECHANISM_LIVE + ['loc_x','loc_y','loc_yaw','loc_valid',
+                                             'loc_zeroed','loc_age_ms','eye_step']
     blocked = host.tabs.blockSignals(True)
     navigation = configure_mission_window(host)
     host.tabs.setTabText(host.tabs.indexOf(navigation), '跑点与全流程')
@@ -1885,13 +1972,9 @@ def configure_action_window(host):
                    if any(card.isVisibleTo(workspace) for card in cards)]
         targets = set(TARGETS[workspace.selected_kind()]) | set(FLOW_FIELDS) | {'loc_x', 'loc_y', 'mis_loc_age_ms', 'dbg_err', 'ring_shift_id', 'ring_shift_state', 'ring_shift_reason', 'ring_shift_wait_cause', 'ring_shift_wait_ms'}
         if workspace.selected_kind() == 2:
-            targets.update(PLACE_REFERENCE_FIELDS)
-        if workspace.selected_kind() in (2, 3):
-            stack = workspace.selected_kind() == 3
-            area = 'stack' if stack else ('temp' if workspace.eye_station_box.currentData() == 4 else 'place')
-            targets.update('eye_'+area+'_'+k for k in ('target_v','target_u','extra_mm','calibrated','view_ext','contact_lift'))
-            if stack:
-                targets.update(['eye_stack_align_x','eye_stack_align_y'])
+            targets.update(REAR_LIVE)
+        if workspace.selected_kind() == 3:
+            targets.update(['eye_work_yaw','eye_stack_align_x','eye_stack_align_y','eye_stack_contact_lift','eye_stack_view_ext'])
         if workspace.pages.currentWidget() is workspace.back_csv:
             targets.update(BACK_CSV_FIELDS)
         if workspace.pages.currentWidget() is workspace.stack_csv:

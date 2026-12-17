@@ -15,6 +15,7 @@ HEAD=r'''
 #define AGV_ACT_NONE 0
 #define VISION_COMM_RESPONSE_CRANE_DONE 0x43
 #define UPCTRL_TASK_CYCLE_MS 5
+#define AGV_LAT_V1 1
 typedef struct {float Out_Angle,Now_Angle;int Speed;} Motor_Ctrl_Node;
 typedef struct {float P,I,D,Limit_Output;} PID_Struct;
 typedef struct {float Servo_angle,Servo_Max_Angle;} PWM_Device_t;
@@ -41,6 +42,7 @@ uint8_t ArmMotor_Ready(void);uint8_t ArmMotor_Settled(void);void ArmMotor_Hold(v
 uint8_t Loc_Ready(void);Loc_Pose Loc_Get(void);
 void Action_Localization_FieldVelocityToBody(float,float,float*,float*);
 void BaseMove_P2P(float,float,float);void BaseMove_BackRight(float,float,float);
+void BaseMove_NavBegin(float,float,float);void BaseMove_NavEnd(void);
 Vec3 Cam_Vec_To_Base(Vec3);
 void RouteExec_Status(uint8_t*);
 void Action_PlaceAlign_Reset(void);
@@ -117,6 +119,9 @@ uint8_t Loc_Ready(void){return pos.valid;}
 Loc_Pose Loc_Get(void){return pos;}
 void Action_Localization_FieldVelocityToBody(float x,float y,float*bx,float*by){float a=pos.yaw*DEG2RAD;*bx=-sinf(a)*x+cosf(a)*y;*by=-(cosf(a)*x+sinf(a)*y);}
 void BaseMove_P2P(float x,float y,float z){vx=x;vy=y;wz=z;}
+static int nav_comp_calls,nav_comp_context;
+void BaseMove_NavBegin(float yaw,float speed,float cap){assert(isfinite(yaw)&&speed>0&&cap>=0);nav_comp_calls++;nav_comp_context=1;}
+void BaseMove_NavEnd(void){nav_comp_context=0;}
 void BaseMove_BackRight(float back,float right,float z){vx=-back;vy=-right;wz=z;}
 Vec3 Cam_Vec_To_Base(Vec3 v){return v;}
 
@@ -218,14 +223,10 @@ int main(void){
  clear();assert(RouteExec_StartVisionFlow());uint8_t region[6]={1};RouteExec_OnRx(us);RouteExec_OnFrame(0x21,region,6);
  run(1);pos.valid=0;action_recovery.state=1;for(int i=0;i<30;i++)run(1);assert(route_busy&&route_state!=5&&vx==0&&vy==0);
  pos.valid=1;action_recovery.state=0;n=4000;while(route_state!=3&&--n)run(1);assert(n>0&&old_run[old_runs-1]==1);
- clear();route_owner=2;eye_place_calibrated=1;eye_station=2;eye_cmd=1;EyeStation_Update();
- n=10000;while(!(eye_step==2&&arm_preset_busy)&&--n)run(1);assert(n>0);
- uint8_t shift[6]={0,0,100,0,0,31};RouteExec_OnFrame(0x23,shift,6);assert(ring_shift_state==1);
- uint32_t before=eye_complete_count;for(int i=0;i<10;i++)run(1);assert(ring_shift_state==1&&eye_complete_count==before);
- n=20000;while(ring_shift_state!=3&&ring_shift_state!=5&&ring_shift_state!=6&&--n)run(1);
- assert(n>0&&ring_shift_state==3&&eye_item==1&&eye_step==2&&eye_target_label==eye_ring);
- float saved=ring_shift_target_y;RouteExec_OnFrame(0x23,shift,6);for(int i=0;i<10;i++)run(1);assert(ring_shift_target_y==saved&&ring_shift_state==3);
- clear();eye_station=3;eye_cmd=1;EyeStation_Update();uint8_t shift2[6]={0,0,50,0,0,32};
+ clear();eye_station=3;eye_cmd=1;EyeStation_Update();
+ // Center step7 must finish its own job0/43 before ordinary coarse search can start.
+ n=4000;while(eye_step!=1&&--n)run(1);assert(n>0&&eye_active&&!arm_holding);
+ uint8_t shift2[6]={0,0,50,0,0,32};
  RouteExec_OnFrame(0x23,shift2,6);int d39=done39,d43=done43;
  n=15000;while(ring_shift_state!=3&&--n)run(1);assert(n>0&&done39==d39&&done43==d43);
  assert(pose28>0&&node2b==18);
@@ -236,7 +237,21 @@ int main(void){
  assert(n&&route_busy);run(1);assert(fabsf(route_target_yaw-90)<.1f);
  pos.x+=55;run(1);assert(route_stage==1&&fabsf(route_target_yaw-90)<.1f);
  n=6000;while(route_busy&&--n)run(1);assert(n&&route_state==3);
- puts("PASS actual route: path validity/duplicates/owner, automatic work, panel pause/stop, legacy21 Action recovery, queued23/idempotence/no false completion, 25Hz28, boot node table");
+ // A node-route work yaw must override the unrelated legacy point table.
+ clear();route_auto_work=1;route_owner=1;pos.x=pos.y=pos.yaw=0;
+ route_nodes[16]=(RouteNode){0,0,90,1};pathcmd(42,1,17,0);
+ n=8000;while(!eye_active&&--n)run(1);
+ assert(n>0&&eye_station==2&&fabsf(eye_work_yaw-90)<.001f);
+ route_nodes[16].yaw=180;assert(fabsf(eye_work_yaw-90)<.001f);
+ clear();
+ // 视觉强启 0x46 同样走视觉全流程入口；payload不是1时不启动。
+ uint8_t force46[6]={1,0,0,0,0,0},force46off[6]={0};
+ RouteExec_OnRx(us);
+ assert(RouteExec_OnFrame(0x46,force46off,6));assert(route_owner==2);
+ assert(RouteExec_OnFrame(0x46,force46,6));assert(route_owner==1&&route_phase==1&&!route_busy);
+ clear();
+ assert(nav_comp_calls>0&&!nav_comp_context);
+ puts("PASS actual route: path validity/duplicates/owner, automatic work, panel pause/stop, legacy21 Action recovery, queued23/idempotence/no false completion, 25Hz28, boot node table, vision 46 start");
  return 0;
 }
 '''

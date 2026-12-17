@@ -1,4 +1,4 @@
-﻿#include "agv_navigation.h"
+#include "agv_navigation.h"
 #include "loc_source.h"
 #include "rcs.h"
 #include "GPS_Action.h"
@@ -24,11 +24,11 @@ volatile Action_Pose raw_exit_1 = {-1010.094f, 1050.0f, 180.0f};
 volatile AgvNav_Setting raw_exit_1_route = {NAV_YX, 1U};
 
 /* 点4：第一轮粗加工。 */
-volatile Action_Pose process_1 = {-1891.427f, 1209.347f, 180.0f};
+volatile Action_Pose process_1 = {-1815.648f, 1002.975f, 180.0f};
 volatile AgvNav_Setting process_1_route = {NAV_XY, 1U};
 
 /* 点5：第一轮暂存。 */
-volatile Action_Pose storage_1 = {-979.513f, 1935.436f, 90.0f};
+volatile Action_Pose storage_1 = {-1033.073f, 1788.047f, 90.0f};
 volatile AgvNav_Setting storage_1_route = {NAV_YX, 1U};
 
 /* 点6：第二轮原料。 */
@@ -40,11 +40,11 @@ volatile Action_Pose raw_exit_2 = {-1010.359f, 1050.0f, 180.0f};
 volatile AgvNav_Setting raw_exit_2_route = {NAV_YX, 1U};
 
 /* 点8：第二轮粗加工。 */
-volatile Action_Pose process_2 = {-1875.562f, 1229.617f, 180.0f};
+volatile Action_Pose process_2 = {-1808.772f, 985.537f, 180.0f};
 volatile AgvNav_Setting process_2_route = {NAV_XY, 1U};
 
 /* 点9：第二轮码垛。 */
-volatile Action_Pose storage_2 = {-931.465f, 2001.996f, 90.0f};
+volatile Action_Pose storage_2 = {-1033.073f, 1788.046f, 90.0f};
 volatile AgvNav_Setting storage_2_route = {NAV_YX, 1U};
 
 /* 点10：返程过渡。 */
@@ -52,7 +52,7 @@ volatile Action_Pose to_start = {-200.0f, 1923.0f, 0.0f};
 volatile AgvNav_Setting to_start_route = {NAV_XY, 1U};
 
 /* 点11：返回所选启停区。 */
-volatile Action_Pose start_point = {141.053f, 99.575f, 0.0f};
+volatile Action_Pose start_point = {53.658f, 20.815f, 0.0f};
 volatile AgvNav_Setting start_point_route = {NAV_YX, 1U};
 
 const AgvNav_Point nav_points[AGV_NAV_POINT_COUNT] = {
@@ -323,17 +323,18 @@ Action_Pose AgvNav_Get_Target(uint8_t point)
 /* 固定段航向表：[启停区1/2][点号][X/Y轴段]。
  * 运行时不再根据当前位姿自动挑转向方向；改点位后如航向也要变，必须同步改表。
  * 区1点2固定为先Y(-90°)再X(0°)，到站不再多转180°。
- * 区2点7的Y段较长，固定为90°到180°，与区1的短Y段不同。 */
+ * 点4/8原料到粗加工直连：第一段保持原料区0°，两轴拐角再转180°；区2旧点7的90/180不用于直连。
+ * 点3/7过渡点退出运行路径，点表和对应旧航向保留兼容。 */
 static const float nav_segment_yaw[2][AGV_NAV_POINT_COUNT][NAV_AXIS_SEGMENTS] =
 {
     {
-        {0.0f, -90.0f}, {-90.0f, 0.0f}, {0.0f, 0.0f}, {180.0f, 180.0f},
-        {90.0f, 0.0f}, {0.0f, 90.0f}, {0.0f, 0.0f}, {180.0f, 180.0f},
+        {0.0f, -90.0f}, {-90.0f, 0.0f}, {0.0f, 0.0f}, {0.0f, 180.0f},
+        {90.0f, 0.0f}, {0.0f, 90.0f}, {0.0f, 0.0f}, {0.0f, 180.0f},
         {90.0f, 0.0f}, {0.0f, 90.0f}, {90.0f, 0.0f}
     },
     {
-        {0.0f, -90.0f}, {-90.0f, 0.0f}, {0.0f, 0.0f}, {180.0f, 180.0f},
-        {90.0f, 0.0f}, {0.0f, 90.0f}, {90.0f, 180.0f}, {180.0f, 180.0f},
+        {0.0f, -90.0f}, {-90.0f, 0.0f}, {0.0f, 0.0f}, {0.0f, 180.0f},
+        {90.0f, 0.0f}, {0.0f, 90.0f}, {90.0f, 180.0f}, {0.0f, 180.0f},
         {90.0f, 0.0f}, {0.0f, 90.0f}, {90.0f, 0.0f}
     }
 };

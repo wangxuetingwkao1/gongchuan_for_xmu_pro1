@@ -37,3 +37,10 @@ for code in (61,62):
  assert '误差' in explain(dict(base,eye_block=code))
 for code in (63,64):
  assert '已停用' in explain(dict(base,eye_block=code))
+
+assert '贴边' in explain(dict(base,eye_station=2,eye_step=3,eye_block=98))
+assert '入窗也计确认' in explain(dict(base,eye_station=2,eye_step=3,eye_block=98))
+
+assert '定位航向' in explain(dict(base,eye_station=2,eye_step=4,eye_block=92,eye_block_actual=1,eye_block_limit=.5))
+
+assert '首件视觉相对yaw' in explain(dict(base,eye_block=92,eye_place_yaw_mode=1))

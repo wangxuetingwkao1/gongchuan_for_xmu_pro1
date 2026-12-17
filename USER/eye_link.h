@@ -22,6 +22,7 @@ void EyeLink_Status(void);
 void EyeLink_Tick(uint8_t station);
 uint8_t EyeLink_Frame(uint8_t code, const uint8_t *data, uint8_t len, uint32_t received_us);
 uint8_t EyeLink_Visible(const EyeObservation *frame);
+uint8_t EyeLink_VisiblePlace(const EyeObservation *frame); /* 放置P3贴边图可纠偏并确认，仍拒不可见/同色歧义/过期。 */
 uint8_t EyeLink_VisibleGrab(const EyeObservation *frame); /* 抓取：目标可见即用，不因贴边/多目标标志丢弃。 */
 #endif
 

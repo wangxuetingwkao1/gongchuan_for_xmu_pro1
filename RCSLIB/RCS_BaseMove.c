@@ -84,6 +84,35 @@ void M_BaseMove_Init(void)
 	@param:float move_speed_y						底盘平移速度(mm/s)
 	@param:float rotate_speed            旋转角速度(rad/s，顺时针为负)
 **/
+/* 跑点模式3独立参数：沿用1000mm/s实测组，不读取横移专项的临时RAM配置。 */
+volatile uint8_t nav_lat_enable = 1;
+volatile uint8_t nav_lat_active;
+volatile float nav_lat_error, nav_lat_turn;
+volatile LatProfile nav_lat_cfg = {
+    .mode = 3,
+    .wheel_kv = {0, 0, 0, 0},
+    .wheel_ka = {4, 4, 0, 0},
+    .yaw_share = .8f,
+    .sway_p = 3.5f,
+    .sway_d = .18f,
+    .slew_mix = .75f,
+    .low_p = 4.0f,
+    .low_d = .25f
+};
+static uint8_t nav_comp_request;
+static float nav_comp_error, nav_comp_speed, nav_comp_turn_limit;
+void BaseMove_NavBegin(float target_yaw, float speed, float turn_limit)
+{
+    nav_comp_request = nav_lat_enable;
+    nav_comp_error = remainderf(target_yaw - action_localization_pose.yaw, 360.0f);
+    nav_comp_speed = fabsf(speed);
+    nav_comp_turn_limit = fabsf(turn_limit);
+}
+void BaseMove_NavEnd(void)
+{
+    nav_comp_request = 0;
+}
+
 static void BaseMove_Output(float move_speed_x,float move_speed_y,float rotate_speed)
 {
 #ifdef AGV_LAT_V1
@@ -91,6 +120,7 @@ static void BaseMove_Output(float move_speed_x,float move_speed_y,float rotate_s
     extern float EyeStation_GrabWheelKv(uint8_t index);
     extern float EyeStation_GrabSlewMix(void);
     extern uint8_t EyeStation_GrabDriveActive(void);
+    extern uint8_t EyeStation_PlaceDriveActive(void);
     extern uint8_t EyeStation_StackDriveActive(void);
     extern float EyeStation_StackWheelKa(uint8_t index);
     extern float EyeStation_StackWheelKv(uint8_t index);
@@ -100,7 +130,23 @@ static void BaseMove_Output(float move_speed_x,float move_speed_y,float rotate_s
     static float previous[4];
     static uint8_t tuned;
     uint8_t use = lat_phase && lat_run.mode == 1;
-    uint8_t wheel_ff = lat_phase && (lat_run.mode == 2 || lat_run.mode == 3) && move_speed_x != 0 && field_limit == 0;
+    /* 只在本次跑点调用且横移为主时接入；纯纵向和原地转向保持原输出。 */
+    uint8_t nav_ff = nav_comp_request && !lat_phase && field_limit == 0 &&
+                     fabsf(move_speed_x) > .1f && fabsf(move_speed_x) >= fabsf(move_speed_y);
+    LatProfile nav_profile;
+    const LatProfile *ff = &lat_run;
+    if (nav_ff)
+    {
+        nav_profile = nav_lat_cfg;
+        nav_profile.speed = nav_comp_speed;
+        ff = &nav_profile;
+    }
+    nav_lat_active = nav_ff;
+    nav_lat_error = nav_ff ? nav_comp_error : 0;
+    nav_lat_turn = 0;
+    uint8_t wheel_ff = nav_ff || (lat_phase && (lat_run.mode == 2 || lat_run.mode == 3) && move_speed_x != 0 && field_limit == 0);
+    uint8_t place_ff = !lat_phase && field_limit == 0 && fabsf(move_speed_x) > .1f &&
+                       EyeStation_PlaceDriveActive();
     uint8_t moving = use && move_speed_x != 0 && field_limit == 0;
     lat_request = rotate_speed;
     /* 模式3仅用于横移专项。定位yaw逆时针增加，回正时用角速度提前减力。
@@ -108,7 +154,7 @@ static void BaseMove_Output(float move_speed_x,float move_speed_y,float rotate_s
     static uint8_t yaw_started;
     static uint32_t last_us;
     static float last_yaw, yaw_rate;
-    if (wheel_ff && lat_run.mode == 3)
+    if (wheel_ff && ff->mode == 3)
     {
         extern volatile float nav_yaw_error;
         extern volatile float lat_turn_cap;
@@ -130,18 +176,20 @@ static void BaseMove_Output(float move_speed_x,float move_speed_y,float rotate_s
             last_yaw = yaw;
             last_us = now;
         }
-        float error = fabsf(nav_yaw_error) < .1f ? 0 : nav_yaw_error;
+        float yaw_error = nav_ff ? nav_comp_error : nav_yaw_error;
+        float error = fabsf(yaw_error) < .1f ? 0 : yaw_error;
         /* 按本趟设定限速选增益，高速刹车时不切回低速参数。100以下用低速组，200起用原高速组。 */
-        float blend = fmaxf(0, fminf(1, (lat_run.speed - 100.0f) / 100.0f));
-        float kp = lat_run.low_p + blend * (lat_run.sway_p - lat_run.low_p);
-        float kd = lat_run.low_d + blend * (lat_run.sway_d - lat_run.low_d);
+        float blend = fmaxf(0, fminf(1, (ff->speed - 100.0f) / 100.0f));
+        float kp = ff->low_p + blend * (ff->sway_p - ff->low_p);
+        float kd = ff->low_d + blend * (ff->sway_d - ff->low_d);
         float w = (kp * error - kd * yaw_rate) * .01745329252f;
         /* 纠航不挤掉横移轮速。平移到位后，原地回正仍由原位置环处理。 */
         float lever = (BASE_LENGTH + BASE_WIDTH) * .5f;
-        float limit = lat_run.yaw_share * fabsf(move_speed_x) / lever;
-        if (lat_turn_cap > 0)
-            limit = fminf(limit, lat_turn_cap);
+        float limit = ff->yaw_share * fabsf(move_speed_x) / lever;
+        float turn_cap = nav_ff ? nav_comp_turn_limit : lat_turn_cap;
+        if (turn_cap > 0) limit = fminf(limit, turn_cap);
         rotate_speed = fmaxf(-limit, fminf(limit, w));
+        if (nav_ff) nav_lat_turn = rotate_speed;
     }
     else
         yaw_started = 0;
@@ -205,8 +253,10 @@ static void BaseMove_Output(float move_speed_x,float move_speed_y,float rotate_s
         mix = EyeStation_GrabSlewMix() * fminf(1.0f, (fabsf(move_speed_x) - 100.0f) / 100.0f);
     if (EyeStation_StackDriveActive() && field_limit == 0 && fabsf(move_speed_x) > 100.0f)
         mix = EyeStation_StackSlewMix() * fminf(1.0f, (fabsf(move_speed_x) - 100.0f) / 100.0f);
-    if (wheel_ff && lat_run.mode == 3 && fabsf(move_speed_x) > 100.0f)
-        mix = lat_run.slew_mix * fminf(1.0f, (fabsf(move_speed_x) - 100.0f) / 100.0f);
+    if (place_ff && fabsf(move_speed_x) > 100.0f)
+        mix = .75f * fminf(1.0f, (fabsf(move_speed_x) - 100.0f) / 100.0f);
+    if (wheel_ff && ff->mode == 3 && fabsf(move_speed_x) > 100.0f)
+        mix = ff->slew_mix * fminf(1.0f, (fabsf(move_speed_x) - 100.0f) / 100.0f);
 
     if ((moving || mix > 0.0f) && max_speed <= MAX_2006_SPEED)
     {
@@ -280,10 +330,16 @@ static void BaseMove_Output(float move_speed_x,float move_speed_y,float rotate_s
         /* 仅横移专项。模式2、3沿用原航向环和原四轮PID，按斜坡后的有符号转速补电流。 */
         float kv = EyeStation_GrabWheelKv(i) + EyeStation_StackWheelKv(i);
         float ka = EyeStation_GrabWheelKa(i) + EyeStation_StackWheelKa(i);
-        if (wheel_ff)
+        /* 放置P3沿用横移实测模式3的起步补偿，独立于面板专项试验参数。 */
+        if (place_ff)
         {
-            kv = lat_run.wheel_kv[i];
-            ka = lat_run.wheel_ka[i];
+            kv = 0;
+            ka = i < 2 ? 4.0f : 0;
+        }
+        else if (wheel_ff)
+        {
+            kv = ff->wheel_kv[i];
+            ka = ff->wheel_ka[i];
         }
         else if (moving && i >= 2)
         {

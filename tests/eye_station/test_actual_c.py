@@ -87,7 +87,7 @@ void Claw_Move_Abs(float x){
   assert(fabsf(arm_lift_now-(lift_motor.Out_Angle-arm_lift_zero)*lift_k/lift_dir)<=((eye_active&&eye_station==1)?eye_grab_lift_dead+.001f:1.5f));
   assert(fabsf(arm_yaw_now-gimbal_tar)<.6f);
  }
- if(x==eye_close_deg || x==eye_tray_pick_close_deg){
+ if(x==eye_close_deg || x==eye_tray_pick_close_deg || x==eye_place_pick_close_deg){
   assert(fabsf(arm_yaw_now-gimbal_tar)<.6f);
   close_calls++;
   assert(fabsf(arm_ext_now-(ext_motor.Out_Angle-arm_ext_zero)*ext_k/ext_dir)<1.5f);
@@ -107,6 +107,8 @@ void Action_Localization_FieldVelocityToBody(float x,float y,float*bx,float*by){
 void BaseMove_P2P(float x,float y,float z){vx=x;vy=y;wz=z;}
 void BaseMove_BackRight(float back,float right,float z){vx=-back;vy=-right;wz=z;}
 Vec3 Cam_Vec_To_Base(Vec3 v){return v;}
+static Action_Pose test_nav_targets[12];
+Action_Pose AgvNav_Get_Target(uint8_t point){return test_nav_targets[point];}
 void RouteExec_Status(uint8_t*d){(void)d;}
 void Action_PlaceAlign_Reset(void){}
 void Screen_ReportGrabSuccess(void){}void Screen_ReportPlaceSuccess(void){}
@@ -139,11 +141,6 @@ static void camera(void){
   float k=fmaxf(0,fminf(1,(arm_lift_now-eye_grab.observe_lift)/(eye_grab.contact_lift-eye_grab.observe_lift)));
   x=lroundf(p->target_v+k*(eye_grab_low_x-p->target_v));y=lroundf(p->target_u+k*(eye_grab_low_y-p->target_u));
  }
- if((eye_station==2||eye_station==4)&&eye_step==0){
-   for(uint8_t ring=1;ring<=3;ring++)frame(2,1,lroundf(eye_align_x)+(ring-2)*80,lroundf(eye_align_y),ring,EyeStation_VisionJob(),eye_station);
-   return;
-  }
-  if((eye_station==2||eye_station==4)&&eye_step==1){x=lroundf(eye_place_ref_x[eye_ring-1]);y=lroundf(eye_place_ref_y[eye_ring-1]);}
  if(eye_station==5&&eye_step==0){x=lroundf(eye_stack_align_x);y=lroundf(eye_stack_align_y);}
  frame(eye_target,1,x,y,eye_target_label,EyeStation_VisionJob(),eye_station);
  if(eye_station==1)frame(6,1,lroundf(eye_circle_stop_v),lroundf(eye_circle_stop_u),0,EyeStation_VisionJob(),1);
@@ -156,7 +153,7 @@ static void finish(uint8_t station){
  eye_verify_enable=0;reset(station);int old=done43,n=16000;
  while(eye_active&&eye_step<250&&--n)tick(1);
  if(eye_active)printf("stuck station=%d step=%d sub=%d err=%d us=%u\n",station,eye_step,eye_substep,eye_error,us);
- assert(n>0&&!eye_active&&eye_done==3&&done43-old==3);
+ assert(n>0&&!eye_active&&eye_done==3&&done43-old==(station==3?4:3));
  if(station==1){
   assert(fabsf(arm_lift_now-eye_lift_min)<1.5f);
   assert(claw_tar==eye_release_deg);
@@ -169,13 +166,13 @@ static void tray_pick_order(uint8_t slot,uint8_t pickup){
  arm_yaw_now=arm_ext_now=arm_lift_now=0;
  gimbal_tar=0;ext_motor.Out_Angle=lift_motor.Out_Angle=0;
  gimbal_motor.Speed=ext_motor.Speed=lift_motor.Speed=0;
- float initial=eye_pick_tray_deg[slot-1];
+  float initial=eye_place_pick_tray_deg[slot-1];
  Tray_Move_Abs(initial);tray_servo.Servo_angle=initial;
  claw_tar=claw_servo.Servo_angle=eye_release_deg;
  int old=close_calls,n=5000;uint32_t started=us;
  eye_tray_ms=3000;
- ArmPreset_Start((ArmPose){0,10,20},pickup,0,1);
- float prepare=slot==1?eye_place_prepare_first:eye_place_prepare_next;
+  ArmPreset_Start(eye_place_pick_pose,pickup,0,1);
+  float prepare=eye_place_pick_open_deg;
  if(pickup)assert(claw_tar==prepare);
  while(arm_preset_busy&&--n){
   plant();ArmPreset_Update();
@@ -185,7 +182,7 @@ static void tray_pick_order(uint8_t slot,uint8_t pickup){
  }
  assert(n>0&&close_calls==old+pickup);
  assert((uint32_t)(us-started)<3000000);
- if(pickup)assert(claw_tar==eye_tray_pick_close_deg);else assert(claw_tar==eye_tray_open_deg);
+  if(pickup)assert(claw_tar==eye_place_pick_close_deg);else assert(claw_tar==eye_tray_open_deg);
  eye_tray_ms=0;
 }
 int main(void){
@@ -201,10 +198,11 @@ int main(void){
  assert(fabsf(eye_grab_lateral_max*2-240.5f)<.001f);
  const float pe[3]={123.90f,71.73f,121.90f},py[3]={-117.37f,-155.85f,-189.80f};
  for(int i=0;i<3;i++){assert(fabsf(eye_place.ring_ext[i]-pe[i])<.001f);assert(fabsf(-155+eye_place.ring_yaw[i]-py[i])<.001f);}
- assert(fabsf(eye_place.contact_lift-166.33f)<.001f);
- assert(eye_temp.contact_lift==eye_place.contact_lift);
+ // Two stations may have different field-written lowering heights.
+ assert(isfinite(eye_place.contact_lift)&&eye_place.contact_lift>=eye_lift_min&&eye_place.contact_lift<=eye_lift_max);
+ assert(isfinite(eye_temp.contact_lift)&&eye_temp.contact_lift>=eye_lift_min&&eye_temp.contact_lift<=eye_lift_max);
  const float te[3]={102.31f,40.35f,104.72f};for(int i=0;i<3;i++)assert(fabsf(eye_temp.ring_ext[i]-te[i])<.001f);
- eye_active=0;frame(6,1,123,-45,0,1,1);
+  eye_active=0;frame(6,1,123,-45,0,1,1);
  assert(eye_circle_wire.u==123&&eye_circle_wire.v==-45&&eye_circle_wire.count);
  assert(eye_circle.count==0&&!eye_active);
 
@@ -228,10 +226,9 @@ int main(void){
  // No image at actual fixed extension/contact height must not close the claw.
  reset(1);eye_home_done=1;Enter(2);eye_grab_fixed_mode=1;arm_ext_now=eye_grab_extend_mm;arm_lift_now=eye_grab.contact_lift;arm_yaw_now=arm_work_yaw;ArmMotor_Hold();ext_motor.Speed=lift_motor.Speed=0;
  int old=close_calls;for(int i=0;i<10;i++)tick(0);assert(close_calls==old);eye_grab_fixed_mode=0;
- // New fixed-pose placement/stack no longer uses the old vision/extra/calibrated gates.
- // The actual fixed ring extension still has to be inside the mechanism range at start.
- eye_cmd=3;EyeStation_Update();float saved_ring=eye_temp.ring_ext[1];eye_temp.ring_ext[1]=eye_ext_max+1;
- eye_station=4;eye_cmd=1;EyeStation_Update();assert(!eye_active&&eye_error==35);eye_temp.ring_ext[1]=saved_ring;
+  // 后爪放置改用带料视觉，旧固定三环极限值不再阻止启动。
+  eye_cmd=3;EyeStation_Update();float saved_ring=eye_temp.ring_ext[1];eye_temp.ring_ext[1]=eye_ext_max+1;
+  eye_station=4;eye_cmd=1;EyeStation_Update();assert(eye_active);eye_temp.ring_ext[1]=saved_ring;
  // Calibration confirmation flags are retained for compatibility only and must not block the process.
  eye_place_calibrated=eye_temp_calibrated=eye_stack_calibrated=0;
  // Stack S0 target label must follow the current item slot, not storage_color[1].
@@ -250,9 +247,8 @@ int main(void){
  // Claw closure can hide the target; stop tracking and finish the existing close wait.
  reset(1);int wait=6000;while(eye_step!=5&&eye_step<250&&--wait)tick(1);assert(wait>0&&eye_step==5);
  eye_object.flags=0;for(int i=0;i<(int)(eye_claw_close_ms/5)+10&&eye_step==5;i++)tick(0);assert(eye_step==6&&arm_holding);
- // Place must not start tray pickup while actual base has drifted away.
- reset(2);int n=6000;while(eye_step!=2&&eye_step<250&&--n)tick(1);assert(n>0&&eye_step==2);
- old=close_calls;pos.x+=10;for(int i=0;i<10;i++){tick(0);assert(fabsf(vx)+fabsf(vy)>0);}assert(close_calls==old&&eye_step==2);
+  // 后爪放置从取料直接开始，不再有取料前P0车位回位。
+  reset(2);int n=6000;while(eye_step!=2&&eye_step<250&&--n)tick(1);assert(n>0&&eye_step==2);
  // New grab waits for objects directly, without any circle frame or old timeout.
  reset(1);eye_home_done=1;Enter(1);eye_object.flags=0;eye_timeout_ms=20;
  for(int i=0;i<100;i++)tick(0);assert(eye_step==1&&eye_wait==105&&eye_error==0);
@@ -276,7 +272,7 @@ int main(void){
   arm_feedback_ok=1;arm_bad_id=0;tick(0);assert(eye_step==251&&eye_block==66&&eye_block_limit==7);
  }
  reset(1);pos.valid=0;tick(0);assert(eye_step==251&&eye_error==2);pos.valid=1;
- puts("PASS actual C: QR/slot mapping, task latch, 16B35 XY, reject reasons, all five fixed-pose stations, grab wait, place base gate, no unilateral missing-job advance, periodic29");
+ puts("PASS actual C: QR/slot mapping, task latch, 16B35 XY, reject reasons, all five station actions, grab wait, rear place flow, no unilateral missing-job advance, periodic29");
  return 0;
 }
 '''

@@ -66,7 +66,7 @@ TRACE_NAMES = (
     'eye_du', 'eye_dv', 'arm_ext_now', 'arm_lift_now', 'arm_yaw_now', 'eye_ext_error', 'eye_lift_error',
     *LOC_RECOVERY_NAMES,
 )
-TRACE_NAMES = tuple(dict.fromkeys(list(TRACE_NAMES) + ['eye_place_ref_mask', 'eye_place_ref_x1', 'eye_place_ref_y1', 'eye_place_ref_x2', 'eye_place_ref_y2', 'eye_place_ref_x3', 'eye_place_ref_y3', 'eye_place_align_ring', 'eye_place_align_x', 'eye_place_align_y', 'eye_ring', 'eye_slot', 'eye_target_label', 'eye_item']))
+TRACE_NAMES = tuple(dict.fromkeys(list(TRACE_NAMES) + ['eye_place_ref_mask', 'eye_place_ref_x1', 'eye_place_ref_y1', 'eye_place_ref_x2', 'eye_place_ref_y2', 'eye_place_ref_x3', 'eye_place_ref_y3', 'eye_place_align_ring', 'eye_place_align_x', 'eye_place_align_y', 'eye_ring', 'eye_slot', 'eye_target_label', 'eye_item', 'eye_work_yaw', 'eye_place_yaw_mode', 'eye_place_yaw_error', 'eye_align_kp', 'eye_align_kd', 'eye_align_accel', 'eye_align_speed', 'eye_align_min_speed', 'eye_align_d_filter_ms', 'eye_place_kp_v', 'eye_place_kd_v', 'nav_lat_enable', 'nav_lat_active', 'nav_lat_error', 'nav_lat_turn', 'nav_lat_p', 'nav_lat_d', 'nav_lat_low_p', 'nav_lat_low_d', 'nav_lat_share', 'nav_lat_mix', *['nav_lat_'+k+str(i) for i in range(1,5) for k in ('kv','ka')]]))
 
 
 class MissionWorkspace(W.QWidget):
@@ -77,6 +77,7 @@ class MissionWorkspace(W.QWidget):
         self.trace_session = None
         self.last_trace = 0
         self.speed_dirty = set()
+        self.nav_comp_dirty = False
         self.speed_session = None
         self.preflight_session = None
         outer = W.QVBoxLayout(self)
@@ -172,6 +173,21 @@ class MissionWorkspace(W.QWidget):
         self.speed_actual = W.QLabel('板上：未读取')
         speed_bar.addWidget(self.speed_actual)
         layout.addWidget(speed)
+        nav_comp = W.QGroupBox('跑点横移模式3：1000mm/s实测组')
+        nav_comp_layout = W.QHBoxLayout(nav_comp)
+        self.nav_comp_enable = W.QCheckBox('启用跑点横移补偿')
+        self.nav_comp_enable.setChecked(True)
+        self.nav_comp_enable.setToolTip('1000mm/s实测组：只影响跑点横移为主时的纠航/轮速分配；不改变当前跑点限速，纯纵向和原地转向不加补偿。')
+        self.nav_comp_enable.toggled.connect(self._nav_comp_toggled)
+        nav_comp_layout.addWidget(self.nav_comp_enable)
+        nav_comp_apply = W.QPushButton('应用开关并回读')
+        nav_comp_apply.clicked.connect(self.apply_nav_comp)
+        nav_comp_layout.addWidget(nav_comp_apply)
+        self.nav_comp_actual = W.QLabel('板上：未读取；1000mm/s实测组，参数在固件 nav_lat_*')
+        self.nav_comp_actual.setWordWrap(True)
+        self.nav_comp_actual.setToolTip('显示板上开关/生效、1000mm/s组P/D/低速P/D/share/mix/Ka，以及本周期模式3限幅后的纠航角速度与航向误差。')
+        nav_comp_layout.addWidget(self.nav_comp_actual, 1)
+        layout.addWidget(nav_comp)
 
         extra = W.QGroupBox('单独验证四个状态机 / 手动发信号（展开使用）')
         extra.setCheckable(True)
@@ -287,12 +303,49 @@ class MissionWorkspace(W.QWidget):
         except ValueError as error:
             self.panel.fail(str(error))
 
+    def _nav_comp_toggled(self, checked):
+        self.nav_comp_dirty = True
+
+    def apply_nav_comp(self):
+        if any(int(self.host.mission_values.get(n, 0)) for n in ('act_kind', 'mis_nav_running', 'base_rel_active', 'route_busy')):
+            self.host.log('请等停车后再切换跑点横移补偿')
+            return
+        if not self.panel.begin_operation(): return
+        names = ['nav_lat_enable','nav_lat_active','nav_lat_p','nav_lat_d','nav_lat_low_p','nav_lat_low_d',
+                 'nav_lat_share','nav_lat_mix','nav_lat_ka1','nav_lat_ka2','nav_lat_ka3','nav_lat_ka4',
+                 'nav_lat_error','nav_lat_turn']
+        def readback():
+            def done():
+                self.nav_comp_dirty = False
+                self.panel.end_operation()
+            self.panel.transact(self.panel.queries(names), done)
+        try:
+            self.panel.transact(self.panel.commands([('nav_lat_enable',int(self.nav_comp_enable.isChecked()))]), readback)
+        except ValueError as error:
+            self.panel.fail(str(error))
+
     def tick(self):
         d = self.host.mission_values
+        if not self.panel.operation_busy and not self.nav_comp_dirty and 'nav_lat_enable' in d:
+            blocked = self.nav_comp_enable.blockSignals(True)
+            self.nav_comp_enable.setChecked(bool(d['nav_lat_enable']))
+            self.nav_comp_enable.blockSignals(blocked)
         def value(name, digits=1):
             if name not in d: return '--'
             if name=='mis_vision_age_ms' and d[name]>1000000000:return '--'
             return ('%.*f' % (digits, d[name])) if digits else str(int(d[name]))
+        def short(name):
+            if name not in d: return '--'
+            v = d[name]
+            if isinstance(v, (int, float)):
+                s = ('%.3f' % v).rstrip('0').rstrip('.')
+                return s if s not in ('', '-0') else '0'
+            return str(v)
+        self.nav_comp_actual.setText(
+            '板上开关=%s / 当前生效=%s；P=%s D=%s，低速P=%s D=%s；占比=%s 优先=%s；Ka=%s/%s/%s/%s；本周期纠航=%s rad/s 误差=%s°'
+            % tuple(short(k) for k in ('nav_lat_enable','nav_lat_active','nav_lat_p','nav_lat_d','nav_lat_low_p',
+                                       'nav_lat_low_d','nav_lat_share','nav_lat_mix','nav_lat_ka1','nav_lat_ka2',
+                                       'nav_lat_ka3','nav_lat_ka4','nav_lat_turn','nav_lat_error')))
         station = int(d.get('mis_station', 0))
         station_text = STATIONS[station - 1] if 1 <= station <= 8 else '未进站'
         area=int(d.get('nav_start_area',1))

@@ -1,0 +1,32 @@
+--- a/agv_vision/serial_protocol.py
++++ b/agv_vision/serial_protocol.py
+@@ -203,8 +203,8 @@
+             x, y, yaw = 0, 0, 0
+         else:
+             x, y = (max(-32768, min(32767, round(value))) for value in xy)
+-            if not math.isfinite(yaw_deg):
+-                yaw = 0
++            if not math.isfinite(yaw_deg) or yaw_deg == 999:
++                yaw = 32767  # invalid relative yaw; preserve usable XY
+             else:
+                 wrapped_yaw = ((yaw_deg + 180.0) % 360.0) - 180.0
+                 if wrapped_yaw == -180.0 and yaw_deg > 0:
+@@ -672,7 +672,7 @@
+             return False
+         if not flags & 1:
+             x_mm = y_mm = yaw_cdeg = 0
+-        if not (-32768 <= x_mm <= 32767 and -32768 <= y_mm <= 32767 and -18000 <= yaw_cdeg <= 18000):
++        if not (-32768 <= x_mm <= 32767 and -32768 <= y_mm <= 32767 and (yaw_cdeg == 32767 or -18000 <= yaw_cdeg <= 18000)):
+             return False
+         return self._send_frame(
+             self.CMD_VISION_OBS,
+--- a/agv_vision/detection_filter.py
++++ b/agv_vision/detection_filter.py
+@@ -137,6 +137,6 @@
+             ring_count = max(len(result.get('centers_2', ())), len(result.get('centers_3', ())))
+         if ring_count < 2 or angle is None or not math.isfinite(angle):
+             self.reset()
+-            return 0.0
++            return 999.0
+         angle = (angle + 180.0) % 360.0 - 180.0
+         return self.kalman.update((angle,))[0]

@@ -11,6 +11,7 @@ static uint32_t began;
 static uint8_t pickup_slot;
 static float prepare_angle;
 static uint8_t preset_station, preset_slot, last_grab_release;
+static uint8_t preset_rear; /* 放置/暂存取车盘走后爪版姿态与舵机角。 */
 static uint8_t pickup_before_down, pickup_ready;
 static uint32_t pickup_ready_us;
 
@@ -37,6 +38,39 @@ static uint8_t PresetAt(ArmPose p)
                fabsf(p.lift - arm_lift_now) < 1.5f;
     return ArmPose_At(p);
 }
+/* 放置P3与单Case共用。先抬净车盘，转料盘并收至安全伸出，再转云台。 */
+uint8_t ArmRear_View(volatile EyeSetting *p, uint8_t slot, volatile uint8_t *phase)
+{
+    if (!ArmMotor_Ready() || slot < 1 || slot > 3) return 0;
+    if (*phase == 0)
+    {
+        lift_motor.Out_Angle = arm_lift_zero + p->safe_lift / lift_k * lift_dir;
+        if (fabsf(arm_lift_now - p->safe_lift) >= 1.5f) return 0;
+        Tray_Move_Abs(eye_tray_after_deg[slot - 1]);
+        *phase = 1;
+        return 0;
+    }
+    ArmPose view = {arm_work_yaw, p->observe_ext, p->observe_lift};
+    if (*phase == 1)
+    {
+        ext_motor.Out_Angle = arm_ext_zero + eye_place_min_ext / ext_k * ext_dir;
+        if (fabsf(arm_ext_now - eye_place_min_ext) >= 1.5f ||
+            fabsf(tray_servo.Servo_angle - tray_tar) > 1) return 0;
+        *phase = 2;
+    }
+    Gimbal_Move_Abs(view.yaw);
+    if (fabsf(arm_yaw_now - view.yaw) >= .6f) return 0;
+    ArmPose_Move(view);
+    return ArmPose_At(view) && fabsf(arm_ext_now - view.ext) <= eye_place_pose_mm;
+}
+/* P4先在观察高度到固定伸出，实测到位后才能下降。 */
+uint8_t ArmRear_Extended(ArmPose target, float observe_lift)
+{
+    target.lift = observe_lift;
+    ArmPose_Move(target);
+    return ArmMotor_Ready() && fabsf(arm_ext_now - target.ext) <= eye_place_pose_mm &&
+           fabsf(arm_lift_now - target.lift) < 1.5f && fabsf(arm_yaw_now - target.yaw) < .6f;
+}
 void ArmPreset_Start(ArmPose p, uint8_t close, float safe, uint8_t tray)
 {
     arm_release_started = 0;
@@ -50,6 +84,7 @@ void ArmPreset_Start(ArmPose p, uint8_t close, float safe, uint8_t tray)
     last_grab_release = (preset_station == 1 || preset_station == 3) && !close && tray &&
                         (eye_test_active ? eye_test_slot == 3 : eye_item == 2);
     pickup_slot = close && tray ? eye_slot : 0;
+    preset_rear = pickup_slot && (preset_station == 2 || preset_station == 4);
     /* 抓回提前转存料角；0/124/252避碰角留到放料抬高后再转。 */
     if (preset_station == 3 && !close && tray)
         Tray_Move_Abs(preset_slot == 1 ? tray_id1_deg : preset_slot == 2 ? tray_id2_deg : tray_id3_deg);
@@ -62,8 +97,10 @@ void ArmPreset_Start(ArmPose p, uint8_t close, float safe, uint8_t tray)
         prepare_angle = (preset_station == 2 || preset_station == 4 || preset_station == 5) ?
                         (eye_item == 0 ? eye_place_prepare_first : eye_place_prepare_next) :
                         eye_tray_pick_open_deg;
+        if (preset_rear)
+            prepare_angle = eye_place_pick_open_deg;
         Claw_Move_Abs(prepare_angle);
-        Tray_Move_Abs(eye_pick_tray_deg[pickup_slot - 1]);
+        Tray_Move_Abs(preset_rear ? eye_place_pick_tray_deg[pickup_slot - 1] : eye_pick_tray_deg[pickup_slot - 1]);
     }
     step = 0;
     arm_preset_busy = 1;
@@ -87,12 +124,12 @@ uint8_t ArmPreset_Update(void)
         lift_motor.Out_Angle = arm_lift_zero+safe_height / lift_k * lift_dir;
         if (!PresetAt(p))
             break;
-        p.ext = 0;
+        p.ext = preset_rear ? eye_place_retract_ext : 0;
         ArmPose_Move(p);
         step = 1;
         break;
-    case 1: /* 最高位缩回到原位。 */
-        p.ext = 0;
+    case 1: /* 最高位缩回到原位；后爪放置用标定的绝对收回伸出。 */
+        p.ext = preset_rear ? eye_place_retract_ext : 0;
         if (!PresetAt(p))
             break;
         p.yaw = goal.yaw;
@@ -100,7 +137,7 @@ uint8_t ArmPreset_Update(void)
         step = 2;
         break;
     case 2: /* 必须在最高位转云台，不能边转边下降。 */
-        p.ext = 0;
+        p.ext = preset_rear ? eye_place_retract_ext : 0;
         p.yaw = goal.yaw;
         p.lift = safe_height;
         ArmPose_Move(p);
@@ -129,8 +166,8 @@ uint8_t ArmPreset_Update(void)
         ArmPose_Move(p);
         step = 4;
         break;
-    case 3: /* 云台到位后再下降，伸缩仍为0。 */
-        p.ext = 0;
+    case 3: /* 云台到位后再下降，伸缩保持收回位。 */
+        p.ext = preset_rear ? eye_place_retract_ext : 0;
         p.yaw = goal.yaw;
         p.lift = goal.lift;
         ArmPose_Move(p);
@@ -148,7 +185,7 @@ uint8_t ArmPreset_Update(void)
         if (!PresetAt(goal))
             break;
 
-        Claw_Move_Abs(close_claw ? (wait_tray ? eye_tray_pick_close_deg : eye_close_deg)
+        Claw_Move_Abs(close_claw ? (wait_tray ? (preset_rear ? eye_place_pick_close_deg : eye_tray_pick_close_deg) : eye_close_deg)
                                  : (wait_tray ? (last_grab_release ? eye_grab_last_clear_deg : eye_tray_open_deg) : eye_release_deg));
         if (!close_claw)
             arm_release_started = 1;
@@ -161,7 +198,8 @@ uint8_t ArmPreset_Update(void)
         if (!PresetAt(goal))
             break;
         if ((uint32_t)(RTOS_Get_RealTime_Us() - began) <
-            (uint32_t)((close_claw ? (pickup_slot ? eye_pick_prepare_ms : eye_claw_close_ms) :
+            (uint32_t)((close_claw ? (preset_rear ? eye_place_pick_hold_ms :
+                                      (pickup_slot ? eye_pick_prepare_ms : eye_claw_close_ms)) :
                         (last_grab_release ? eye_grab_last_clear_ms : eye_claw_open_ms)) * 1000))
             break;
         step = 6;

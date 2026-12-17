@@ -34,16 +34,14 @@ int main(void){
  request(1,6,1,1);complete();request(1,7,1,1);complete();assert(claw_tar==160&&!arm_holding);
  request(1,5,1,1);assert(eye_test_state==5&&eye_test_error==8);
  for(int slot=1;slot<=3;slot++){
-  request(2,2,slot,slot);complete();assert(claw_tar==eye_tray_pick_close_deg&&arm_holding);
-  request(2,3,slot,slot);complete();assert(claw_tar==eye_tray_pick_close_deg&&arm_holding);
+  request(2,2,slot,slot);complete();assert(claw_tar==eye_place_pick_close_deg&&arm_holding);
+  request(2,3,slot,slot);complete();assert(claw_tar==eye_place_pick_close_deg&&arm_holding);
   eye_place_extra_mm=12;
-  request(2,4,slot,slot);complete();assert(fabsf(arm_ext_now-eye_place.ring_ext[slot-1])<1.5f&&arm_holding);
-  assert(fabsf(arm_lift_now-eye_place_ring_lift[slot-1])<1.5f);arm_holding=0;
+  request(2,4,slot,slot);complete();assert(fabsf(arm_ext_now-eye_place_fixed_ext)<1.5f&&arm_holding);
+  assert(fabsf(arm_lift_now-eye_place.contact_lift)<1.5f);arm_holding=0;
  }
  request(4,0,1,1);complete(); // Real temporary-placement defaults now match process placement.
- request(4,3,1,1);complete();assert(claw_tar==eye_open_deg);
- float saved_temp=eye_temp_view_ext;eye_temp_view_ext=eye_ext_max+1;
- request(4,3,1,1);assert(eye_test_state==5&&eye_test_error==4);eye_temp_view_ext=saved_temp;
+ request(4,3,1,1);complete();assert(fabsf(arm_ext_now-eye_temp.observe_ext)<1.5f);
  request(3,0,2,2);complete();request(3,1,2,2);assert(eye_test_state==4);
  request(3,2,2,2);complete();request(3,3,2,2);complete();
  request(3,4,2,2);complete();assert(arm_holding);request(3,5,2,2);complete();assert(claw_tar==160);
