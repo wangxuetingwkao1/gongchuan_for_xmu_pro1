@@ -58,20 +58,20 @@ void NMI_Handler(void)
 
 /**
  * @name:HardFault_Callback
- * @brief:��Ӳ������ʱ,���øûص������Ե�����м�ɲ
- * @usage:Ϊ�˱��⳵�����ˣ���weak���������ں��ʵĵط������ض��壬���ں�����ʵ��ȫ������ͣ
+ * @brief 发生 HardFault 时，向 CAN1、CAN2 的电调发送零电流指令。
+ * @note 这是弱定义。需要自定义故障处理时，在其他文件提供同名函数。
  **/
 #include "cmsis_armclang.h"
 #include "RCS_MOTOR.h"
 __WEAK void HardFault_Callback(void)
 {
-  //Ĭ�ϵ�����ͣ����
+  // 每条总线分别发送 ID 1～4 和 ID 5～8 两组电流。
   //printf("ERROR:Hard Fault Occured!!\n\r");
   Motor_Send(0,0,0,0);
   Motor_Send_ADD(0,0,0,0);
   Motor_Send2(0,0,0,0);
   Motor_Send2_ADD(0,0,0,0);
-  /* ????(USART1)?????: ???????? ERR HARDFAULT ??MCU??? */
+  /* 尝试用 USART1 逐字节输出故障提示，然后停在此处。 */
   { const char* m = "ERR HARDFAULT\r\n"; uint8_t k;
     for (k = 0U; k < 15U; k++)
     {
@@ -92,13 +92,13 @@ void HardFault_Handler(void)
   { 
     HardFault_Callback();                
 		                 
-    //2023-11-20����Inf��������/��NaN�������� ���½���HardFault---------����ǳ���������/������,����C/0=Inf,tan(0.5pi)=NaN
-    //                                                                ע�⸡����һ�㲻ʹ��==�������жϣ�����ʹ�����֮�����ֵС��һ����С�����������ж�
-    //                                                                �����ж�x�Ƿ��п��ܵ���0.5pi����������if (fabsf(x-0.5*pi)<=FLOATING_ZERO)
+    // 2023-11-20 排查记录：检查输入和中间结果是否出现 Inf 或 NaN。
+    // 对接近奇点的浮点输入，以容差判断，避免依赖精确相等。
+    // 示例：if (fabsf(x-0.5*pi)<=FLOATING_ZERO)
     
-    //2024-2-23:  ��ͼ����һ���յĺ���ָ�뵼�½���HardFault     ---------Ϊ�˱���Ұָ�룬�ڶ�һ��ָ��ptrȡ*����ʱ����Ҫд��if (ptr==NULL)
+    // 2024-02-23 曾调用空函数指针。间接调用前先确认指针有效。
 
-    //2024-6-13�� ����sprintf�ı����ǷǾ�̬�ֲ�����,��ջ�ռ䱬�� --------�����ڷǱ�Ҫʱ���ֲ�����ȫ������Ϊ��̬
+    // 2024-06-13 曾在使用 sprintf 时发生栈溢出。检查局部缓冲区和任务剩余栈空间。
   }
 }
 

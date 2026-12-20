@@ -1,11 +1,11 @@
-/* ===========头锟侥硷拷=============================================*/
+/* 旧版串口波形任务。当前主工程将 USART3 留给视觉，未创建本任务。 */
 #include "rcs.h"
 #include "BleTask.h"
 #include "RCS_DT35.h"
-/* ============私锟斤拷全锟街憋拷锟斤拷========================================*/
+/* uC/OS-II 分配给该任务的独立栈。 */
 static OS_STK bluetooth_task_stk[NORMAL_TASK_STK_SIZE];
 
-/* =============锟矫伙拷全锟街憋拷锟斤拷=======================================*/
+/* 调试变量 */
 uint32_t ble_tick;
 //char     oled_str[30];
 //extern int8_t state_findball;
@@ -20,7 +20,7 @@ uint32_t ble_tick;
 //extern float test_Y1;
 //extern float test_Y2;
 //extern uint8_t klklklk[3];
-/* ============锟斤拷锟斤拷锟剿碉拷锟斤拷锟斤拷锟斤拷=======================================*/
+/* 旧底盘测试写入的六路数据。 */
 extern float printfxingxi[6];
 void bluetooth_task(void *p_arg)
 {
@@ -42,21 +42,21 @@ void bluetooth_task(void *p_arg)
 //		OLED_ShowStr(0,5,oled_str,1);
 
 //		
-		/*----------锟斤拷锟斤拷锟斤拷锟斤拷锟较?--------------------------------*/
+        /* 直接向 USART3 发六路浮点数，与视觉协议共用会混入无关数据。 */
 		//RCS_Shell_Main(Get_Core407_Debug_View());
 		JustFloat_Printf(&printfxingxi,6,USART3_MAP);
 		
 		
-		/*-----------200Hz锟截达拷帧锟斤拷-------------------------------*/
+        /* 每轮发送后按配置延时，单位为毫秒。 */
 		delay_ms(BLE_TASK_CYCLE_MS);
 	}
 }
 
-/* =============锟斤拷锟斤拷锟斤拷锟斤拷锟绞硷拷锟?=====================================*/
+/* 仅旧版波形调试使用。 */
 void BleTask_Init()
 {
-	/*-----锟皆讹拷锟斤拷锟绞硷拷锟斤拷锟斤拷锟?-------------------------------------*/		
-	/*-----RTOS锟斤拷锟斤拷锟绞硷拷锟斤拷锟斤拷锟?------------------------------------*/
+
+    /* 向 uC/OS-II 注册任务，栈指针指向数组末端。 */
 	OSTaskCreate(bluetooth_task,
 				(void *)0,
 				&bluetooth_task_stk[NORMAL_TASK_STK_SIZE - 1],

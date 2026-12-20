@@ -1,4 +1,4 @@
-/* ===========澶存枃浠?=============================================*/
+/* ===========头文件=============================================*/
 #include "UpctrlTask.h"
 #include "mech_calibration.h"
 #include "route_exec.h"
@@ -19,19 +19,19 @@
 #include "screen_hmi.h"
 #include "agv_route_profiles.h"
 
-/* ============鍏叡鎺у埗鍙傛暟========================================*/
+/* ============公共控制参数========================================*/
 extern volatile float servo_step_scale;
-/* 鍘嗗彶鍙橀噺鍚嶄繚鐣欙紝褰撳墠浣滀负闈炴姄鍙栧姩浣滅殑鏂欑洏鍊嶇巼锛屾姄鍙栨枡鐩樹娇鐢╣rab_servo_scale銆?*/
-volatile float servo_scale_stack = 1.5f; /* 闈炴姄鍙栨枡鐩樺€嶇巼锛涘す鐖?浜戝彴鍚勭敤鐙珛鍊嶇巼 */
+/* 保留原面板变量名。抓取使用 grab_servo_scale，其他动作使用下方的料盘倍率。 */
+volatile float servo_scale_stack = 1.5f; /* 只影响料盘，不改变夹爪和云台。 */
 
-/* ============绉佹湁鍙橀噺============================================*/
+/* ============任务栈和手动发帧状态================================*/
 OS_STK upctrl_task_stk[NORMAL_TASK_STK_SIZE];
-/* 鎵嬪姩鍗曟瑙﹀彂锛?鍙?9锛?鍙?3锛?鍙?5锛?鍙戠湡瀹?5锛?閲嶅彂褰撳墠24锛涗笉鏀逛换鍔¤繘搴︺€?*/
+/* test_send_resp 写一次后自动清零。1 发 0x39，3 发 0x43，4 启动全流程并发 0x45，5 已停用，6 重发 0x24。 */
 volatile uint8_t test_send_resp;
 volatile uint32_t manual_tx39_count;
 volatile uint32_t manual_tx43_count;
 volatile uint32_t manual_tx45_count;
-volatile uint8_t manual_send_state; /* 0鏃?宸插叆闃?鏃犵矖绉昏褰?鏃犳晥鍛戒护4鏃犲惎鍔ㄧ紪鍙?闃熷垪蹇?鍚姩琚崰鐢?鍋滄鎷︽埅 */
+volatile uint8_t manual_send_state; /* 0 未操作，1 已受理，2 无粗移记录，3 命令无效，4 心跳停用，5 队列忙，6 启动被拦截。 */
 static void Manual_Response_Update(void)
 {
     uint8_t cmd = test_send_resp;
@@ -71,7 +71,7 @@ static void Manual_Response_Update(void)
     if (cmd && drops != vision_tx_queue_drops) manual_send_state = 5U;
 }
 
-/* 涓插彛灞忔寜閽細鍚姩閿厛寮€鏀惧畬鏁磋瑙夋祦绋嬶紝鍐嶅彂0x45锛涗笌闈㈡澘鎸夐挳浣跨敤鍚屼竴鍚姩鍒ゅ畾銆?*/
+/* UART4 仅在屏幕模式下接收屏幕按钮。 */
 static void Screen_HandleButtons(void)
 {
     Screen_Event evt;
@@ -93,19 +93,19 @@ static void Screen_HandleButtons(void)
 }
 
 //@name  upctrl_task
-//@brief 5ms涓诲惊鐜細鎺ユ敹瀹氫綅/瑙嗚锛屾洿鏂版満鏋勪笌闈㈡澘锛屾墽琛屾湰绔欒窇鐐规垨鍔ㄤ綔銆?
+//@brief 每轮更新定位、视觉、机构和面板，再调度跑点或站内动作，末尾延时 5 ms。
 
 void upctrl_task(void *p_arg)
 {
     (void)p_arg;
     while (1)
     {
-        /* 1. 搴旂敤鏈懆鏈熸帶鍒跺弬鏁帮紝璇诲彇鏈€鏂板畾浣嶅拰瑙嗚鍛戒护銆?*/
+        /* 1. 应用本轮控制参数，先更新定位，再处理视觉命令。 */
         BaseMove_BeginCycle();
         AgvAction_ApplyBasePid();
         servo_step_scale = act_kind == AGV_ACT_GRAB ? grab_servo_scale : servo_scale_stack;
         uint8_t previous_area = nav_start_area;
-        AgvRouteProfiles_Update(); /* 鍋滆溅鏃跺垏鍚仠鍖猴紝瀹氫綅鍘熺偣鐢辩幇鍦哄缓绔嬨€?*/
+        AgvRouteProfiles_Update(); /* 停车时切换启停区，定位起点另行建立。 */
         if (previous_area != nav_start_area || (action_recovery_clear && mis_stop))
         {
             Action_Localization_ClearAlignment();
@@ -115,10 +115,10 @@ void upctrl_task(void *p_arg)
         VisCmd_Update();
         Screen_HandleButtons();
 
-        /* 2. 鏇存柊鏈烘瀯闂幆銆佽瘖鏂拰鏈湴璋冭瘯闈㈡澘銆?*/
+        /* 2. 更新机构闭环、调试数据和面板命令。 */
         Action_Stack_ErrorTick();
         tray_err_now = fabsf(tray_servo.Servo_angle - tray_tar);
-        /* 45 uses the existing wire response and the new execution owner. */
+        /* 手动启动时先让板端接管全流程，成功后才发 0x45。 */
         Manual_Response_Update();
         Mech_Update();
         DbgLink_Update();
@@ -127,7 +127,7 @@ void upctrl_task(void *p_arg)
             AgvMission_Stop();
         }
 
-        /* 3. 浠诲姟璋冨害鎵ц璺戠偣鎴栨満姊板姩浣滐紝搴曠洏涓庢満鏋勫垎鍒彂閫佺數娴併€?*/
+        /* 3. 依次检查单步测试、相对移动、机构采集和正式任务，避免同时控制底盘。 */
         if (EyeCaseTest_Update()) { /* 单Case仅拥有机构，底盘保持零速。 */ }
         else if (!AgvMission_RelativeUpdate())
         {
@@ -151,29 +151,29 @@ void upctrl_task(void *p_arg)
                 }
             }
         }
-        if (!mech_cal_enabled) BaseMove_KeepIdle(); /* Keep zero-speed feedback active without overwriting owner/calibration commands. */
-        DbgLink_SampleWheels(); /* sample after current base target is applied; avoid one-cycle stale CSV. */
+        if (!mech_cal_enabled) BaseMove_KeepIdle(); /* 本轮无人给底盘发指令时补零速，采集模式自行控制。 */
+        DbgLink_SampleWheels(); /* 本轮轮速目标确定后再采样，避免 CSV 中的目标慢一轮。 */
         EyeLink_Status();
-        AgvObserve_Update(); /* 鍙璁板綍褰撳墠姝ラ銆佺瓑寰呭師鍥犲拰鏈鑰楁椂銆?*/
-        /* heartbeat removed: state changes are sent via 0x29 */
+        AgvObserve_Update(); /* 记录当前步骤、等待原因和本步耗时。 */
+        /* 任务状态变化由 0x29 上报。 */
 
         delay_ms(UPCTRL_TASK_CYCLE_MS);
     }
 }
 
 //@name  UpCtrlTask_Init
-//@brief 鍒濆鍖栧簳鐩樸€佹満鏋勩€佸畾浣嶃€佽皟璇曞彛銆佽瑙夊彛涓庨檧铻轰华锛屽苟鍒涘缓涓讳换鍔°€?
+//@brief 初始化底盘、机构、定位和串口，然后创建主控任务。
 
 void UpCtrlTask_Init(void)
 {
     PID_Struct speed_pid;
     extern PID_Struct base_speed_pid[4];
-    McuHeartbeat_Init(); /* Flash鍚姩鏃ュ織鍦ㄦ満鏋勬帶鍒跺惎鍔ㄥ墠鍐欏叆銆?*/
+    McuHeartbeat_Init(); /* 在机构开始控制前，将本次上电编号写入 Flash。 */
     M_BaseMove_Init();
 
-    /* 涓庡疄缂栫増鏈竴鑷达細鐮佸灈鍒濆閫熷害鐜部鐢ㄩ粯璁M2006閫熷害鐜弬鏁般€?*/
+    /* 码垛读取已初始化的底盘轮速 PID，其余三种动作使用 RM2006 默认速度环参数。 */
     speed_pid = PID_Get_RM2006_Speed_Pid();
-    stack_sp_P = base_speed_pid[0].P; /* 新码垛S0独立入口，默认沿用已初始化四轮6/.15/.20。 */
+    stack_sp_P = base_speed_pid[0].P; /* 取第一只轮的初始参数作为码垛默认值。 */
     stack_sp_I = base_speed_pid[0].I;
     stack_sp_D = base_speed_pid[0].D;
     grab_sp_P = speed_pid.P;
@@ -187,12 +187,12 @@ void UpCtrlTask_Init(void)
     back_sp_D = speed_pid.D;
 
     Mech_Init();
-    Action_Localization_Init(); /* 鍏ㄥ満瀹氫綅锛歎SART2锛孭D5/PD6 */
-    DbgLink_Init(USART1_MAP); /* 鏈湴璋冭瘯闈㈡澘锛歎SART1锛?60800娉㈢壒鐜?*/
-    Vision_Comm_Init(USART3_MAP); /* 瑙嗚锛歎SART3锛孭D8鍙戦€併€丳D9鎺ユ敹銆?*/
-    Screen_Init(USART4_MAP); /* 涓插彛灞忥細UART4锛孭C10鍙戦€併€丳C11鎺ユ敹锛?15200銆?*/
-    /* USART3鏀规帴瑙嗚锛屽閮ㄩ檧铻轰华鍋滅敤銆?*/
-    /* heartbeat removed: no 0x25 on boot */ /* 涓插彛鍙敤鍚庡厛鍙戦€佸垵濮嬪寲鐘舵€併€?*/
+    Action_Localization_Init(); /* 全场定位使用 USART2，PD5 发、PD6 收。 */
+    DbgLink_Init(USART1_MAP); /* U1 默认接 CH343，PA9 发、PA10 收，460800 波特。 */
+    Vision_Comm_Init(USART3_MAP); /* 视觉使用 USART3，PD8 发、PD9 收。 */
+    Screen_Init(USART4_MAP); /* 仅旧屏幕模式使用 UART4。 */
+    /* USART3 已分配给视觉，不在此处初始化外接陀螺仪。 */
+    /* 上电不发送 0x25 心跳。 */
 
     OSTaskCreate(upctrl_task, (void *)0, &upctrl_task_stk[NORMAL_TASK_STK_SIZE - 1], upctrl_task_PRIO);
 }
